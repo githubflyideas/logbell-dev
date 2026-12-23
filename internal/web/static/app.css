@@ -68,7 +68,7 @@ nav{display:flex;gap:2px}
 #top a:hover{color:var(--fg)}
 #top a.on{background:var(--acc);color:var(--acc-fg);box-shadow:var(--sh1)}
 /* Wide screens: the top navigation sits at the true center of the column. */
-@media(min-width:1240px){#top{position:absolute;left:50%;transform:translateX(-50%);margin-inline:0}header .kbtn{min-width:0}header .kbtn kbd{display:none}html[lang=en] header .kbtn span{display:none}header #who{max-width:12ch}}
+@media(min-width:1240px){#top{position:absolute;left:50%;transform:translateX(-50%);margin-inline:0}header .kbtn{min-width:0}header .kbtn kbd{display:none}html[lang=en] header .kbtn span{display:none}header #who{max-width:28ch}}
 #sub{display:flex;gap:var(--s1);padding:8px var(--page-inset);border-bottom:1px solid var(--line);background:var(--card);margin-left:0;overflow-x:auto;scrollbar-width:none}
 #sub::-webkit-scrollbar{display:none}
 #sub>span{display:flex;gap:2px}
@@ -125,7 +125,7 @@ a.btn:hover{background:var(--raised)}
 .backup-picker:focus-within{box-shadow:var(--ring)}
 #rsFile{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 #rsName,#rsMsg,#archDir,#who{min-width:0;overflow-wrap:anywhere}
-#who{max-width:20ch;overflow:hidden;text-overflow:ellipsis}
+#who{max-width:36ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sys-bak .toolbar{gap:12px}
 #sys-bak .hint{max-width:84ch;line-height:1.75}
 #sys-bak a.btn{background:var(--acc);border-color:var(--acc);color:var(--acc-fg)}

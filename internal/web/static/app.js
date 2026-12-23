@@ -312,7 +312,7 @@ function condHtml(x){
  return parts.join('<br>')||'-';
 }
 function trig(x){if(x.absent)return LBF('Absent for more than {1}',esc(x.absent));let s=x.ratio_pct>0?LBF('Ratio ≥ {2}% within {1}',esc(x.window),x.ratio_pct):LBF('At least {2} times within {1}',esc(x.window),x.count);
- if(x.group_fields&&x.group_fields.length)s+='<br><span class="hint">'+LBF('counted separately by {1}',x.group_fields.map(f=>LB.tr(FIELDS[f]||f)).join(', '))+'</span>';return s}
+ if(x.group_fields&&x.group_fields.length)s+='<br><span class="hint">'+LBF('counted separately by {1}',x.group_fields.map(f=>esc(LB.tr(FIELDS[f]||f))).join(', '))+'</span>';return s}
 let RULE_HEALTH={},RULE_SORT={key:'seq',dir:1};
 function durSec(v){const m=String(v||'').match(/^(\d+(?:\.\d+)?)(ms|s|m|h|d)$/);if(!m)return 0;return +m[1]*({ms:.001,s:1,m:60,h:3600,d:86400}[m[2]]||1)}
 const SEV_ORD={critical:3,warning:2,info:1};

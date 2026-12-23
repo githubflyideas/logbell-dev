@@ -229,3 +229,11 @@ func TestListInputsAcceptTheFullWidthComma(t *testing.T) {
 		t.Error("a list input splits on the ASCII comma only")
 	}
 }
+
+// Group field names are free text typed by an operator and end up in the rules table.
+func TestGroupFieldNamesAreEscaped(t *testing.T) {
+	js := asset(t, "app.js")
+	if !strings.Contains(js, `x.group_fields.map(f=>esc(LB.tr(FIELDS[f]||f)))`) {
+		t.Error("group field names must be escaped before they are placed in markup")
+	}
+}

@@ -5,3 +5,4 @@
 /cmd/logbell/logbell.exe
 /dist/
 *.test
+node_modules/

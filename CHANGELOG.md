@@ -18,6 +18,8 @@ versioning.
 
 ### Fixed
 
+- The account name in the header is no longer cut off on wide screens.
+- Operator-typed group field names are escaped in the rules table.
 - An invalid backup file shows a translated message instead of the browser's JSON error.
 - A long option no longer widens the system page on phones.
 - Lists typed with full-width punctuation are still split into separate values.
