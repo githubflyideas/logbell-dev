@@ -1,0 +1,351 @@
+{
+  "rules": [
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Device restart",
+      "events": [
+        "reboot"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "warning",
+      "name": "Port down",
+      "events": [
+        "port_down"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "group_fields": [
+        "interface"
+      ],
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Port flapping (4 or more up/down in 10 minutes)",
+      "events": [
+        "port_down",
+        "port_up"
+      ],
+      "logic": "all",
+      "count": 4,
+      "window": "10m",
+      "group_by": "host",
+      "group_fields": [
+        "interface"
+      ],
+      "cooldown": "30m"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Port error-disabled (err-disable)",
+      "events": [
+        "port_errdisable"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "group_fields": [
+        "interface"
+      ],
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Optical module fault",
+      "events": [
+        "optic_alarm"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "30m"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "BGP neighbor down",
+      "events": [
+        "bgp_down"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "OSPF / IS-IS neighbor down",
+      "events": [
+        "ospf_down",
+        "isis_down"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "BFD / LDP / VPN tunnel down",
+      "events": [
+        "bfd_down",
+        "ldp_down",
+        "vpn_down"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Loop / MAC flapping / broadcast storm",
+      "events": [
+        "loop"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Active/standby switchover",
+      "events": [
+        "ha_switch"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Frequent spanning tree changes (5 or more in 10 minutes)",
+      "events": [
+        "stp_change"
+      ],
+      "logic": "all",
+      "count": 5,
+      "window": "10m",
+      "group_by": "host",
+      "cooldown": "30m"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "IP address conflict",
+      "events": [
+        "arp_conflict"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "30m"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Forwarding table full (ARP / MAC / route / TCAM)",
+      "events": [
+        "table_full"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "30m"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Power / fan / temperature / UPS fault",
+      "events": [
+        "power_fail",
+        "fan_fail",
+        "temp_high",
+        "ups_battery"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "High CPU or memory usage",
+      "events": [
+        "cpu_high",
+        "mem_high"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "30m"
+    },
+    {
+      "enabled": false,
+      "severity": "info",
+      "name": "Configuration changed",
+      "events": [
+        "config_change"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "1m"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Emergency or alert severity log",
+      "events": [
+        "emergency"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Error log flood (100 or more in 5 minutes)",
+      "events": [
+        "error_or_above"
+      ],
+      "logic": "all",
+      "count": 100,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "info",
+      "name": "Successful device login",
+      "events": [
+        "login_ok"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "group_fields": [
+        "user"
+      ],
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Login brute force (5 or more failures from one source in 5 minutes)",
+      "events": [
+        "login_fail"
+      ],
+      "logic": "all",
+      "count": 5,
+      "window": "5m",
+      "group_by": "host",
+      "group_fields": [
+        "src_ip"
+      ],
+      "cooldown": "30m"
+    },
+    {
+      "enabled": false,
+      "severity": "critical",
+      "name": "Login failure flood (20 or more failures from one source in 5 minutes)",
+      "events": [
+        "login_fail"
+      ],
+      "logic": "all",
+      "count": 20,
+      "window": "5m",
+      "group_by": "host",
+      "group_fields": [
+        "src_ip"
+      ],
+      "cooldown": "30m"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Upgrade test rule: core switch",
+      "hosts": [
+        "SW-Core-01"
+      ],
+      "events": [
+        "port_down"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "5m"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Upgrade test rule: backup missing",
+      "match": "backup completed",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "5m",
+      "absent": "26h"
+    }
+  ],
+  "notify": [
+    {
+      "enabled": false,
+      "name": "On-call DingTalk",
+      "type": "dingtalk",
+      "url": "enc:v1:7T54ku0zlSAdpGD/7OHiglQnNNppnsGl//T1d5gmyYTEeSeJP7iGZAYJyn8/wrDsQojwTzbXT5CqQd6iaR0mCidWhLcVkJjCsFJY50dk7laK6M4mgutrntM",
+      "secret": "enc:v1:LHzlXJQ2ul516oUNC6/5ktbFdAVOZovjazK9oN/hMbZPh0/EsTs"
+    },
+    {
+      "enabled": false,
+      "name": "On-call Telegram",
+      "type": "telegram",
+      "url": "",
+      "secret": "",
+      "params": {
+        "bot_token": "enc:v1:RRddbXnCMm8bgCLvXpA3+nZnRZULYD5aG+YJg5O6JREtDNnmRVcdHJbz9Q",
+        "chat_id": "-1001"
+      }
+    }
+  ]
+}
