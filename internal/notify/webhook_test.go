@@ -54,7 +54,7 @@ func TestWebhookPresetMultipart(t *testing.T) {
 func TestWebhookCustomBody(t *testing.T) {
 	ct, hdr, body := captureWebhook(t, map[string]string{
 		"body_type": "custom",
-		"body":      `{"touser":"fengyongxiao","text":"{{msg}}","severity":"{{severity}}"}`,
+		"body":      `{"touser":"ops-user","text":"{{msg}}","severity":"{{severity}}"}`,
 		"headers":   "Authorization: Bearer abc\nX-Team: ops",
 	})
 	if ct != "application/json" || hdr.Get("Authorization") != "Bearer abc" || hdr.Get("X-Team") != "ops" {
@@ -64,7 +64,7 @@ func TestWebhookCustomBody(t *testing.T) {
 	if err := json.Unmarshal(body, &m); err != nil {
 		t.Fatalf("custom body not valid JSON after escaping: %v\n%s", err, body)
 	}
-	if m["touser"] != "fengyongxiao" || m["severity"] != "critical" || !strings.Contains(m["text"], "Port down") {
+	if m["touser"] != "ops-user" || m["severity"] != "critical" || !strings.Contains(m["text"], "Port down") {
 		t.Fatalf("body=%s", body)
 	}
 }
@@ -72,7 +72,7 @@ func TestWebhookCustomBody(t *testing.T) {
 func TestWebhookHeadersJSONHint(t *testing.T) {
 	// The exact mistake from the field: a JSON body pasted into headers.
 	tg := Target{Name: "wer", Type: "webhook", URL: "https://example.com/hook",
-		Params: map[string]string{"headers": "{\n\"touser\": \"fengyongxiao\",\n}"}}
+		Params: map[string]string{"headers": "{\n\"touser\": \"ops-user\",\n}"}}
 	err := Validate([]Target{tg})
 	if err == nil || !strings.Contains(err.Error(), "custom content") || !strings.Contains(err.Error(), "Name: value") {
 		t.Fatalf("want hint error, got %v", err)
