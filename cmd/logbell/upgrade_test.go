@@ -169,8 +169,8 @@ func checkUpgrade(t *testing.T, dir string) {
 	checkPortMonSealed(t, filepath.Join(dir, "data", "portmon.json"), filepath.Join(data, "portmon.json"))
 }
 
-// checkPortMonSealed: SNMP credentials that an old version stored in plaintext are sealed on disk
-// after the upgrade, and still open, with the upgraded data directory's own key, to the original values.
+// checkPortMonSealed: SNMP credentials of an old version are not in plaintext on disk after the upgrade,
+// and still open, with the upgraded data directory's own key, to the original values.
 func checkPortMonSealed(t *testing.T, before, after string) {
 	t.Helper()
 	raw, err := os.ReadFile(before)
@@ -192,7 +192,21 @@ func checkPortMonSealed(t *testing.T, before, after string) {
 	if err := pm.Load(); err != nil {
 		t.Fatalf("upgraded portmon.json does not load: %v", err)
 	}
+	// Releases from 3.0.0 on seal credentials themselves: open them with the key the fixture carries,
+	// so that the comparison is between the credentials, not between their stored forms.
 	for _, d := range old {
+		for _, p := range []*string{&d.Community, &d.V3AuthPass, &d.V3PrivPass} {
+			if !secret.Sealed(*p) {
+				continue
+			}
+			box, err := secret.Load(filepath.Dir(before))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if *p, err = box.Open(*p); err != nil {
+				t.Fatalf("the fixture's own SNMP credential of %s does not open: %v", d.Addr, err)
+			}
+		}
 		for _, v := range []string{d.Community, d.V3AuthPass, d.V3PrivPass} {
 			if v != "" && !secret.Sealed(v) && strings.Contains(string(now), `"`+v+`"`) {
 				t.Errorf("SNMP credential of %s still in plaintext after upgrade", d.Addr)
