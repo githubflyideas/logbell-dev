@@ -1,0 +1,5 @@
+{"vendor":"mikrotik","sources":[],"messages":[
+{"module":"interface","mnemonic":"link_down","severity":6,"templates":["[IFACE] link down"],"example":"ether1 link down","kind":"keyword","source":"https://manual.mikrotik.com/docs/diagnostics-monitoring-and-troubleshooting/log/","note":"接口掉线；上联掉线时 WAN 口会连续出现 link down / link up。","event":"port_down"},
+{"module":"interface","mnemonic":"link_up","severity":6,"templates":["[IFACE] link up (speed [SPEED], [duplex])"],"example":"ether1 link up (speed 1G, full duplex)","kind":"keyword","source":"https://manual.mikrotik.com/docs/diagnostics-monitoring-and-troubleshooting/log/","note":"接口恢复，括号里是协商出的速率和双工；速率反复在 10M 与 1G 之间跳是线缆问题的典型表现。","event":"port_up"},
+{"module":"system","mnemonic":"login_failure","severity":3,"templates":["login failure for user [USER] via [METHOD]"],"example":"login failure for user admin via local","kind":"keyword","source":"https://manual.mikrotik.com/docs/diagnostics-monitoring-and-troubleshooting/log/","note":"登录失败；手册说明加上 with-extra-info 还能看到来源地址。","event":"login_fail"}
+]}

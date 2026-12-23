@@ -1,0 +1,49 @@
+package web
+
+import (
+	"strings"
+	"testing"
+)
+
+// The monitored-ports page, run-mode column and log hit fields are part of
+// the shipped surface: nav-linked, sortable, and present in the detail.
+func TestMonitoredPortsAndRuleModeSurface(t *testing.T) {
+	html := asset(t, "index.html")
+	for _, want := range []string{`href="#monitored"`, `id="p-monitored"`, `id="mon_q"`, `id="mon_dev"`, `id="mon_status"`, `id="monTbl"`, `id="monErr"`} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("index.html missing %s", want)
+		}
+	}
+	js := asset(t, "app.js")
+	for _, want := range []string{
+		"th('mode','Mode')", "case 'mode':", "MODE_SHORT[ruleModeOf(x)]",
+		"Rule matched", "Matched rule ID", "Rule run mode", "matchFieldsHtml", "matchIdsHtml", "matchModesHtml",
+		"source:m.source", "retryMatch", "Rule check failed:",
+		"loadMonitored", "renderMonitored", "monSort", "Monitored {1} ports",
+		// No bandwidth number must say why, never a bare dash.
+		"rateCell", "No data:", "SNMP polling failed", "Waiting for first poll", "Device returned no counter", "Unknown (not polled yet)", "MON_ERRS",
+		// Duplicate add opens the existing device; refresh cannot overlap
+		// or let a stale reply win; zero times never render as year 1.
+		"That address is already added", "pmAddrKey(x.addr,x.port)===pmAddrKey(addr,port)", "MON_LOADING", "MON_SEQ",
+		"auto-refresh every 5s", "Never polled", "getFullYear()<2000", "Discovering ports…",
+	} {
+		if !strings.Contains(js, want) {
+			t.Fatalf("app.js missing %s", want)
+		}
+	}
+}
+
+// The alerts select-all label belongs to the live page only; it must not
+// leak over the monitored-ports page after a route change.
+func TestSelectAllDoesNotLeakAcrossPages(t *testing.T) {
+	js := asset(t, "app.js")
+	for _, want := range []string{"aBatchWrap", "location.hash||'#mon')!=='#mon'"} {
+		if !strings.Contains(js, want) {
+			t.Fatalf("app.js missing %s", want)
+		}
+	}
+	css := asset(t, "app.css")
+	if !strings.Contains(css, ".page:not(.on){display:none!important}") {
+		t.Fatal("app.css must hard-hide non-current pages")
+	}
+}

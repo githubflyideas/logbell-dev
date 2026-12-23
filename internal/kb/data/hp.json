@@ -1,0 +1,5 @@
+{"vendor":"hp","sources":[],"messages":[
+{"module":"FFI","mnemonic":"excessive_broadcasts","severity":4,"templates":["port [N]-Excessive Broadcasts"],"example":"port 24-Excessive Broadcasts","kind":"keyword","source":"https://community.hpe.com/t5/hpe-aruba-networking-provision/stp-issue/m-p/6735782","note":"故障发现器（FFI）报端口广播过多；开机瞬间偶尔出现可以忽略，持续出现要查环路。","event":"loop"},
+{"module":"ports","mnemonic":"port_offline","severity":6,"templates":["port [N] is now off-line"],"example":"port 20 is now off-line","kind":"keyword","source":"https://community.hpe.com/t5/hpe-aruba-networking-provision/stp-issue/m-p/6735782","note":"HP / Aruba ProCurve 的端口掉线写法，不是 up/down。","event":"port_down"},
+{"module":"ports","mnemonic":"port_online","severity":6,"templates":["port [N] is now on-line"],"example":"port 20 is now on-line","kind":"keyword","source":"https://community.hpe.com/t5/hpe-aruba-networking-provision/stp-issue/m-p/6735782","note":"端口恢复。短时间内反复 on-line/off-line 加 STP 阻塞，社区案例里是环路。","event":"port_up"}
+]}

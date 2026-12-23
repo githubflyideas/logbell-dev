@@ -1,0 +1,171 @@
+# Quickstart
+
+Get switch logs into LogBell and alerts firing when something goes wrong, within ten minutes. Every step says how to confirm it worked.
+
+## 0. What you need
+
+- A machine your switches can reach (Linux, Windows, or macOS) that can hold one file; no database to install.
+- Switches that can be configured with a Syslog server address (almost every model supports this).
+- A browser.
+
+## 1. Download and start
+
+Download the file for your platform from [Releases](https://github.com/githubflyideas/logbell/releases) and verify it with `SHA256SUMS`:
+
+```bash
+sha256sum -c SHA256SUMS --ignore-missing     # Linux
+```
+
+Then run it directly, with no arguments:
+
+```bash
+./logbell                                     # On Windows, logbell.exe
+```
+
+**On Linux, 514 is a privileged port**, and a regular user cannot bind it; the error message suggests the options. Pick one of three:
+
+```bash
+sudo setcap cap_net_bind_service=+ep ./logbell    # Recommended
+sudo ./logbell                                    # Run as root
+./logbell -syslog :5514                           # Use a high port; write 5514 on the switches too
+```
+
+**Confirm**: these lines in the startup log mean it worked (addresses and password will be yours):
+
+```
+Created initial administrator admin, temporary password: … (shown once; it must be changed at first sign-in)
+Syslog TLS receiver started: …:6514 (certificate SHA-256 fingerprint …)
+Syslog receiver started: udp/tcp …:514 (4 parsing goroutines)
+LogBell … started: console https://…:8080, syslog receiver …:514 (UDP and TCP), data directory …
+```
+
+**Write down the temporary password; it will not be shown again.** If you forget it, there is a way back — see "FAQ" at the end.
+
+## 2. Log in
+
+Open `https://server-IP:8080` in a browser. The certificate is an automatically generated self-signed certificate, so the browser will warn it is untrusted; choose "Advanced → Continue". To remove the warning: download the certificate under "System → Console HTTPS" in the console and import it into the system trust store, or upload your own real certificate, or enter a public domain name for an automatic Let's Encrypt certificate (requires external 80/443 forwarded to the console port); you can also turn HTTPS off there (HTTP only, not recommended). Changes take effect immediately on the same port, with no restart. Log in with `admin` and the temporary password; the system will require you to change the password immediately.
+
+## 3. Have the switches send logs here
+
+Point the switches' Syslog server at the machine running LogBell (`10.0.0.5` is used as the example below). **Commands vary by vendor, model, and system version; follow the device documentation.** Common forms:
+
+**Cisco IOS / IOS-XE**
+
+```
+logging host 10.0.0.5
+logging trap informational
+logging source-interface Loopback0        ! Optional: fixes the source address so the device name stays stable
+service timestamps log datetime msec
+```
+
+**Huawei VRP**
+
+```
+info-center enable
+info-center loghost 10.0.0.5
+```
+
+**H3C Comware**
+
+```
+info-center enable
+info-center loghost 10.0.0.5
+```
+
+**Linux server (rsyslog)**: add a line `*.* @10.0.0.5:514` to `/etc/rsyslog.d/logbell.conf` (one `@` is UDP, two `@@` is TCP), then `systemctl restart rsyslog`.
+
+**Confirm**: back in the console under "Monitoring → Live", you should see this device's logs scrolling within a few seconds.
+
+No device handy and want to try it first? Send one line manually from any machine:
+
+```bash
+echo '<189>Dec  9 12:00:00 sw1 %LINK-3-UPDOWN: Interface GigabitEthernet0/1, changed state to down' > /dev/udp/10.0.0.5/514   # bash
+```
+
+If you see no logs, check in this order:
+
+1. Open the console "Live" page and see whether logs appear. **Not appearing** means the logs never arrived — check the network from the switch to this machine, whether the server firewall allows UDP/TCP 514, and whether you used `-syslog :5514` while the device sends to 514.
+2. **The count grew but the page shows nothing**: check the drop count on the Monitoring home page and `/healthz`.
+3. Logs arrive but many are "unrecognised": the format was not recognised. Receiving is unaffected, but those logs will not trigger event-based rules; the "System" page shows unrecognised logs counted by source, with recent raw text.
+
+## 4. See alerts
+
+7 rules are enabled by default: device reboot, port down, BGP/OSPF neighbour loss, loop, power/fan, emergency severity. Unplug a cable connected to a device, or use the manually sent `changed state to down` above, and the alert appears in the console. **By default, alerts are shown only in the console.**
+
+## 5. Push to DingTalk / Feishu / WeCom
+
+Under "Monitoring → Notification channels", create a channel (DingTalk, Feishu, WeCom, generic Webhook, email), enter the robot URL (if DingTalk signing is enabled, enter the secret too), and **send a test message** to confirm the group received it before continuing. Email comes in two forms: **local mail command** (mailutils / mailx installed locally and able to send) and **direct SMTP** (enter server:port, encryption mode, sender, account and password; no local dependency; STARTTLS by default, and if the server does not support it, it errors directly rather than falling back to plaintext). Recipients accept plain email addresses only (the local mail channel also accepts a local username); forms like `|command` and `/path` are always rejected. Channel send failures are retried automatically (permanent failures such as a bad URL or rejected credentials are not retried), and a channel that stays broken is reported through other channels.
+
+## 6. Write your own rules (try first)
+
+Under "Monitoring → Log rules", create a rule (the wizard creates it; backtest and shadow mode are then set in the rule editor): pick events (tick to use, no regex), add field conditions, set severity and device, and if needed set "≥ M times within N minutes" and a silence period (default: no silence, every hit notifies). **Bring a new rule live like this:**
+
+1. **Backtest**: try it against the last 1 hour / 24 hours / 7 days of historical logs and see how many lines it matches and how many times it triggers. If the numbers look absurd, fix it first.
+2. **Shadow mode**: enable shadow first; it evaluates and records alerts as usual but sends no notifications. Observe for a few days and confirm it is quiet and accurate.
+3. **Go live**: once it looks right, promote it to a live rule.
+
+The rules page flags rules that have never matched or trigger too often; check it periodically.
+
+
+## 7. Handle alerts
+
+- **Acknowledge (ack)**: operator role and above can acknowledge alerts; by default only that alert is acknowledged and later firings still notify. Pick a silence duration (e.g. 10 minutes) when acknowledging to hold repeat notifications for that long.
+- **Maintenance windows**: for planned cutovers and upgrades, create a maintenance window (by rule and/or device); during it, alerts are recorded as usual and marked suppressed but do not notify, and normal operation resumes automatically at expiry.
+
+
+## 8. Run it long-term
+
+**Linux (systemd)**: create a user and data directory, then write a service file `/etc/systemd/system/logbell.service`:
+
+```ini
+[Unit]
+Description=LogBell
+After=network.target
+
+[Service]
+User=logbell
+WorkingDirectory=/var/lib/logbell
+ExecStart=/usr/local/bin/logbell -data /var/lib/logbell
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo useradd --system --home /var/lib/logbell --create-home logbell
+sudo install -m 755 logbell /usr/local/bin/logbell
+sudo systemctl daemon-reload && sudo systemctl enable --now logbell
+journalctl -u logbell | grep 'temporary password'          # The first-startup temporary password is here
+```
+
+`AmbientCapabilities` lets it bind 514 without root. On Windows, use Task Scheduler or a service wrapper tool so it starts at boot.
+
+**Firewall**: allow 514 (UDP+TCP) and 6514 (TCP) only from your device network segments. **Syslog UDP/TCP has no authentication and no encryption**; any host that can connect can write logs and trigger alerts. Where devices support it, prefer TLS on 6514 (copy the certificate fingerprint from the "System" page and verify it matches on the device before trusting it). Allow console port 8080 only from the administrator segment.
+
+**Monitor LogBell itself**: `/healthz` (200 when normal, 503 when unavailable) and `/readyz` need no login.
+
+## 9. Backup, upgrade, move
+
+- **Backup**: one click on the "System" page downloads all configuration and accounts (not the `hosts/` raw archive or `logs/`; copy those separately). Restoring a backup on another machine also requires the original `secret.key`, or the credentials in it cannot be decrypted. Backups contain credentials; keep them safe. Logs are in `logs/` in the data directory (one file per week, in year/month directories; to back up logs, copy only the weeks you need), and alerts and settings are in `logbell.db`.
+- **Upgrade**: back up in the web UI first, stop the old version, swap in the new binary, leave the data directory alone, and start again.
+- **Move**: copy the whole data directory, and **you must include `secret.key`** — passwords in the configuration are encrypted with it, and without it they cannot be decrypted.
+- **Retention**: the raw archive (`data-directory/hosts/`) is not deleted automatically; only when free disk falls below 5% is the oldest day deleted, with a critical alert. The database (the range searchable in the web UI) is kept 90 days by default, adjustable with `-retention`, where 0 means no cleanup. The Cybersecurity Law requires network logs to be retained for no less than six months, and the archive satisfies this; estimate disk needs from the usage shown under "Log archive" on the "System" page.
+- **Search older logs**: `zgrep keyword data-directory/hosts/10.0.0.1/2026-06-01.log.gz`; to verify the archive is unmodified, run `sha256sum -c SHA256SUMS` in the `hosts` directory.
+
+## FAQ
+
+**Cannot bind 514, or "port in use"**: on Linux, see step 1. It may also be the system's own rsyslog occupying 514: LogBell will say so directly; follow "Replacing rsyslog for central collection" in the README to turn off rsyslog's remote receiving. To keep both, change ports with `-syslog :5514`. Windows usually has no privileged-port restriction, but the first listen pops up a firewall prompt; allow it.
+
+**Forgot the administrator password**: stop LogBell, delete `users.json` in the data directory (only accounts are deleted; configuration and logs remain), and start it again; it recreates the initial administrator (`admin`, or the `-user` name if set) as on first startup and prints a new temporary password.
+
+**Browser warns the certificate is untrusted**: normal for a self-signed certificate. To remove it, download the certificate under "System → Console HTTPS" in the console and import it into the system trust store, or upload your own certificate / use an automatic Let's Encrypt certificate.
+
+**Alerts are too noisy**: first use the health flags on the rules page to find rules that trigger too often; use maintenance windows for known planned changes; if a rule itself is too broad, tighten its conditions, or switch it back to shadow mode while tuning.
+
+**Want to know how many logs it can handle**: the README ends with a set of lab numbers, but **those are order-of-magnitude references from a shared virtual machine**; measure at your real rate on your host before deciding retention days and disk.
+
+## Not yet verified
+
+Vendor log format recognition rate, behaviour on real switches, and long-term running on Windows have only test data and have not run in a real data centre. Before going live, trial it with one or two devices and feed back the samples from "Unrecognised logs".

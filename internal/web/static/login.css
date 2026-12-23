@@ -1,0 +1,28 @@
+/* Login page: same tokens as the console; separate file because only login assets are reachable before sign-in. */
+:root,[data-theme=light]{color-scheme:light;--bg:#F5F7EF;--card:#FFFFFF;--fg:#253120;--mut:#505E46;--faint:#5D6953;--line:#DDE5D2;--line2:#C8D4BB;--acc:#476627;--acc-h:#344F19;--acc-fg:#FFFFFF;--acc-bg:#E2ECCD;--bell:#56732E;--bad:#B91C1C;--bad-bg:#FDECEC;--ring:0 0 0 3px rgba(71,102,39,.30);--sh:0 8px 24px rgba(37,49,32,.14)}
+[data-theme=dark]{color-scheme:dark;--bg:#12170F;--card:#1B2317;--fg:#EDF3E5;--mut:#BBC8AD;--faint:#A3B498;--line:#303C28;--line2:#435239;--acc:#B6D68A;--acc-h:#CDE9A8;--acc-fg:#1A2A0E;--acc-bg:#304220;--bell:#B6D68A;--bad:#FF7B72;--bad-bg:#3A1714;--ring:0 0 0 3px rgba(182,214,138,.35);--sh:0 8px 24px rgba(0,0,0,.55)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:16px;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+form{background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:var(--sh);padding:32px 28px 24px;width:100%;display:grid;gap:14px}
+main{width:min(380px,100%)}
+.brand{display:flex;align-items:center;gap:12px}
+.mark{width:40px;height:40px;display:grid;place-items:center}
+.mark img{width:40px;height:40px;display:block}
+h1{margin:0;font-size:20px;line-height:1.2;letter-spacing:-.01em}
+.sub{color:var(--mut);font-size:12.5px}
+label{display:grid;gap:6px;font-size:12.5px;color:var(--mut)}
+input,button{font:inherit;border-radius:6px;min-height:36px}
+input{width:100%;padding:10px 12px;border:1px solid var(--line2);background:var(--card);color:var(--fg)}
+.check{display:flex;align-items:center;cursor:pointer}
+.check input{width:auto;min-height:0;padding:0;accent-color:var(--acc)}
+input:focus{outline:none;border-color:var(--acc);box-shadow:var(--ring)}
+button{padding:10px 14px;border:1px solid var(--acc);background:var(--acc);color:var(--acc-fg);font-weight:600;cursor:pointer}
+button:hover{background:var(--acc-h)}button:focus-visible{outline:none;box-shadow:var(--ring)}button[disabled]{opacity:.6;cursor:progress}
+#err{min-height:0;color:var(--bad);font-size:13px}#err:not(:empty){background:var(--bad-bg);border-radius:8px;padding:8px 10px}
+.mut{color:var(--faint);font-size:12px;line-height:1.55}
+.sw{position:fixed;top:10px;right:12px}
+.sw select{font:inherit;font-size:12.5px;padding:6px 10px;border:1px solid var(--line2);border-radius:8px;background:var(--card);color:var(--fg)}
+.sw select:focus-visible{outline:none;box-shadow:var(--ring)}
+
+main,form,label,input{min-width:0}
+@media(max-height:540px){body{padding-top:54px}.sw{position:absolute}}

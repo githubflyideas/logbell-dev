@@ -1,0 +1,143 @@
+name: release
+# Pushing a tag like v1.3.0 triggers this: first run the full gate on Linux, run tests on Windows, confirm the tag is on main, and confirm the previous release's upgrade fixture is in place; once all pass, build the four platform
+# binaries, a CycloneDX SBOM per platform, SHA256SUMS, a SLSA build provenance attestation and a Sigstore keyless signature over SHA256SUMS,
+# and attach them to the Release of the same name. If the Release already exists (created on the web) files are added to it; otherwise it is created.
+# How to verify a download: SECURITY.md, "Verifying a release".
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - run: bash scripts/gate.sh
+  windows-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+      - run: go test -count=1 ./...
+  on-main:
+    # Official releases come only from main: the commit the tag points at must already be on main. Otherwise the README, fixtures, and toolchain on main would not match the version users have.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: tag is on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "::error::Tag $TAG points at commit ${GITHUB_SHA:0:7}, which is not on main. Merge it into main first, then tag on main."
+            exit 1
+          fi
+          echo "Tag $TAG is on main"
+  upgrade-fixture:
+    # Upgrade compatibility is a hard requirement: a data-directory fixture from the previous official release must already be in testdata/upgrade/,
+    # so the gate's TestUpgradeFromReleases opens it with the new program. Without it, no release.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: previous release has an upgrade fixture
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          prev=$(git tag -l 'v*' | sort -V | awk -v t="$TAG" '$0 == t {print p; exit} {p = $0}')
+          if [ -z "$prev" ]; then echo "No earlier release; skipping"; exit 0; fi
+          # Releases before the v3.0.0 baseline are not upgraded from; there is nothing to check for them.
+          if [ "$(printf '%s\nv3.0.0\n' "$prev" | sort -V | head -n 1)" != "v3.0.0" ]; then echo "$prev predates the v3.0.0 baseline; skipping"; exit 0; fi
+          if [ ! -f "cmd/logbell/testdata/upgrade/$prev/expect.json" ]; then
+            echo "::error::Missing the $prev upgrade fixture cmd/logbell/testdata/upgrade/$prev/ (see the README.md in that directory)"
+            exit 1
+          fi
+          echo "Upgrade fixture for previous release $prev is in place"
+  build:
+    needs: [gate, windows-test, on-main, upgrade-fixture]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # OIDC identity for the keyless signature and the provenance attestation
+      attestations: write # store the provenance attestation on GitHub
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.5"
+          cache: false # a release build never restores a cache that another workflow wrote
+      - name: build
+        env:
+          TAG: ${{ github.ref_name }}
+          # Pin the amd64 baseline explicitly: release binaries must run on any
+          # x86-64 machine, whatever the runner or toolchain default becomes.
+          # GOAMD64 is ignored for the arm64 targets in the loop below.
+          GOAMD64: v1
+        run: |
+          mkdir -p out
+          for t in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do
+            os=${t%/*}; arch=${t#*/}; ext=""; [ "$os" = windows ] && ext=.exe
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch GOAMD64=v1 go build -trimpath -ldflags "-s -w -X main.version=$TAG" -o "out/logbell-$TAG-$os-$arch$ext" ./cmd/logbell
+          done
+      - name: SBOM (CycloneDX, one per platform)
+        env:
+          TAG: ${{ github.ref_name }}
+          CYCLONEDX_GOMOD_VERSION: v1.12.0
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install "github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@$CYCLONEDX_GOMOD_VERSION"
+          for t in linux/amd64 linux/arm64 darwin/arm64 windows/amd64; do
+            os=${t%/*}; arch=${t#*/}
+            GOOS=$os GOARCH=$arch "$RUNNER_TEMP/bin/cyclonedx-gomod" app -main ./cmd/logbell -licenses -json -output "out/logbell-$TAG-$os-$arch.cdx.json"
+          done
+      - name: checksums
+        run: (cd out && sha256sum logbell-* > SHA256SUMS && cat SHA256SUMS)
+      - name: build provenance (SLSA, for every file in SHA256SUMS)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: out/SHA256SUMS
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: sign SHA256SUMS (Sigstore keyless, no long-lived key)
+        run: cosign sign-blob --yes --bundle out/SHA256SUMS.sigstore.json out/SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: out/
+          if-no-files-found: error
+          retention-days: 1
+  release:
+    # The only job that can write to the repository, and it runs no build code.
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: out
+      - name: publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber
+          else
+            gh release create "$TAG" out/* --title "LogBell $TAG" --generate-notes
+          fi

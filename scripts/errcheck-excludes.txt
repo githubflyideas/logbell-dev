@@ -1,0 +1,19 @@
+// Calls whose error errcheck may ignore. Keep this list short; every entry
+// needs a reason. Anything else must be handled, or assigned to _ with a
+// comment on the same line that says why it is safe (gate.sh checks this).
+//
+// Console and template output: a failed write to stdout/stderr or to a
+// response has no one left to report to.
+fmt.Fprint
+fmt.Fprintf
+fmt.Fprintln
+// A failed response write means the client went away.
+(net/http.ResponseWriter).Write
+// Read-side cleanup: the query already succeeded or failed on its own.
+(*database/sql.Rows).Close
+// Rollback runs only on a path that already returns an error.
+(*database/sql.Tx).Rollback
+// bufio.Writer keeps the first error; callers check the last write or Flush.
+(*bufio.Writer).Write
+(*bufio.Writer).WriteString
+(*bufio.Writer).WriteByte

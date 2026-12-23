@@ -1,0 +1,1445 @@
+const LBF=(k,...a)=>LB.f(k,...a);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// Times always display as 2026-12-09 23:28:37 (local timezone); they do not turn into 12/9/2026-style forms with the browser language.
+const p2=n=>String(n).padStart(2,'0'),t=s=>{const d=new Date(s);return isNaN(d)||d.getFullYear()<2000?'-':`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`};
+// Log levels display in Chinese (the Huawei documentation terms), with the original syslog name on hover; "critical" is not called "alert", to avoid confusion with this product alerts.
+const LVN={emerg:'Emergency',alert:'Alert',crit:'Critical',error:'Error',warning:'Warning',notice:'Notice',info:'Info',debug:'Debug'};
+const lv=l=>`<span class="lv lv-${esc(l)}" title="${esc(l)}">${esc(LVN[l]||l)}</span>`;
+// Recoveries, configuration operations and events not yet confirmed on real devices show as the lightest level, in a paler colour;
+// the device's own level stays in the tooltip and the details, and rules still see it.
+const LIGHTWHY={recovery:'Recovery log',config:'Configuration operation',unverified:'Event not yet verified on real devices'};
+const lvm=m=>m.light?`<span class="lv lv-light" title="${esc(LBF('{1}; device level: {2}',LB.tr(LIGHTWHY[m.light]||m.light),LB.tr(LVN[m.level]||m.level)))}">Minor</span>`:lv(m.level);
+let ME={},CSRF='';
+const alertHost=(v,cls)=>cls===undefined?esc(v||''):('<span class="hint">'+esc(v||'')+'</span>');
+const ago=s=>{const d=new Date(s),n=(Date.now()-d)/1000;if(isNaN(d))return '-';if(n<60)return LB.tr('just now');if(n<3600)return LBF('{1} min ago',Math.floor(n/60));if(n<86400)return LBF('{1} h ago',Math.floor(n/3600));return LBF('{1} d ago',Math.floor(n/86400))};
+function logHost(m){const h=m.host||m.source;return esc(h)+(m.host&&m.source&&m.source!==m.host?' <span class="hint">'+esc(m.source)+'</span>':'')}
+async function api(method,u,body){const o={method,headers:{}};if(method!=='GET'){o.headers['X-CSRF-Token']=CSRF;o.headers['Content-Type']='application/json';o.body=JSON.stringify(body)}
+ const r=await fetch(u,o);if(r.status===401){location.href='/login.html';throw new Error('Not signed in')}
+ const d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||r.status);return d}
+const get=u=>api('GET',u);
+const sevOf={emerg:0,alert:1,crit:2,error:3,warning:4,notice:5,info:6,debug:7};
+// Rule-hit badge on a log row: which rule matched and whether that hit was pushed.
+// Every server string goes through esc(); the label itself is picked from a fixed table.
+const PS={pushed:['Pushed','ps-push'],shadow:['Shadow','ps-shd'],no_channel:['No channel','ps-warn'],
+ muted:['Muted, not pushed','ps-sup'],acked:['Acknowledged, not pushed','ps-sup'],cooldown:['Cooling down, not pushed','ps-sup'],
+ threshold:['Below threshold','ps-sup'],suppressed:['Suppressed, not pushed','ps-sup'],absent_reset:['Absence timer reset','ps-sup']};
+function pushBadge(x){if(!x)return '';
+ const[lbl,cls]=PS[x.push_status]||['Matched','ps-shd'],idx=x.index?' #'+x.index:'';
+ const tip=esc((x.index?LBF('Rule #{1}',x.index)+' ':'')+LB.tr(x.rule||'')+(x.push_detail?': '+x.push_detail:''));
+ return `<span class="ps ${cls}" title="${tip}">${lbl}${esc(idx)}</span>`}
+const rowBadges=m=>(m.matches&&m.matches.length)?m.matches.map(pushBadge).join(''):'';
+// Highlight matched keywords in the raw log text. Matches are found on the plain text
+// first and each piece is escaped separately, so log content can never inject markup.
+function hlText(raw,kws){const text=String(raw??'');
+ const clean=[...new Set((kws||[]).map(k=>String(k||'').trim()).filter(Boolean))].sort((a,b)=>b.length-a.length);
+ if(!clean.length)return esc(text);
+ const re=new RegExp('('+clean.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')','gi');
+ let out='',last=0,m;
+ while((m=re.exec(text))!==null){if(m.index>last)out+=esc(text.slice(last,m.index));
+  out+='<mark class="kw-hl">'+esc(m[0])+'</mark>';last=m.index+m[0].length;if(!m[0].length)re.lastIndex++}
+ if(last<text.length)out+=esc(text.slice(last));
+ return out}
+// Match detail box in the expanded log: rule index, name, mode, push outcome, keywords.
+// One-line answer in the log detail: was this alert sent, and to which channel?
+function channelSummaryHtml(matches){
+ if(!matches||!matches.length)return '<span class="ps ps-sup">No notification channel (no rule matched, not sent)</span>';
+ const pushed=matches.filter(x=>x.push_status==='pushed');
+ if(pushed.length)return '<span class="ps ps-push">'+esc(pushed.map(x=>x.push_detail||'Pushed').join('; '))+'</span>';
+ if(matches.find(x=>x.push_status==='no_channel'))return '<span class="ps ps-warn">No notification channel (none enabled, console only, not sent)</span>';
+ if(matches.every(x=>x.push_status==='shadow'))return '<span class="ps ps-shd">Shadow mode (no notification sent)</span>';
+ const det=matches.map(x=>x.push_detail||(PS[x.push_status]?PS[x.push_status][0]:'')).filter(Boolean).join('; ');
+ return '<span class="ps ps-sup">'+LB.tr('Not sent')+(det?' ('+esc(det)+')':'')+'</span>'}
+const MODE_SHORT={on:'Enabled',shadow:'Shadow',drop:'Drop',off:'Disabled'};
+const MODE_LBL={on:'Enabled (alerting)',shadow:'Shadow mode (record only)',drop:'Drop directly (skip storage & alerts)',off:'Disabled'};
+const ruleModeOf=x=>!x.enabled?'off':(x.mode==='shadow'||x.mode==='drop'?x.mode:'on');
+const matchModeOf=x=>x.disabled?'off':x.mode==='shadow'?'shadow':x.mode==='drop'?'drop':'on';
+function matchFieldsHtml(matches){
+ if(!Array.isArray(matches))return '<span class="hint">Checking…</span>';
+ const on=matches.filter(x=>!x.disabled);
+ if(!on.length)return matches.length?'No (matched only by disabled rules)':'No';
+ return LBF('Yes ({1} rules)',on.length)}
+function matchIdsHtml(matches){
+ if(!Array.isArray(matches))return '<span class="hint">Checking…</span>';
+ if(!matches.length)return '-';
+ return matches.map(x=>'#'+esc(x.index||'?')).join(', ')}
+function matchModesHtml(matches){
+ if(!Array.isArray(matches))return '<span class="hint">Checking…</span>';
+ if(!matches.length)return '-';
+ return [...new Set(matches.map(x=>MODE_LBL[matchModeOf(x)]))].map(esc).join(', ')}
+function matchBoxHtml(matches){
+ if(!matches||!matches.length)return '<div class="hint">No enabled alert rule matched</div>';
+ return matches.map(x=>{
+  const modeTag=x.mode==='shadow'?'<span class="tag">Shadow mode</span>':x.mode==='drop'?'<span class="tag">Drop</span>':'';
+  const kws=(x.keywords&&x.keywords.length)?' '+LB.tr('Keywords:')+' '+x.keywords.map(k=>'<mark class="kw-hl">'+esc(k)+'</mark>').join(' '):'';
+  const det=x.push_detail?`<span class="hint">· ${esc(x.push_detail)}</span>`:'';
+  return `<div class="lmatch-item"><span class="rule-idx">#${esc(x.index||'?')}</span><b>${esc(x.rule)}</b>${modeTag}${pushBadge(x)}${kws}${det}</div>`}).join('')}
+function row(m){HLOGS.set(m.id,m);return `<tr class="hrow${m.light?' light':''}" id="hr${m.id}" data-click="toggleHistLog" data-arg="${m.id}"><td>${t(m.received)}</td><td>${logHost(m)}</td><td>${lvm(m)}</td><td>${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}</td><td class="raw">${rowBadges(m)}<span translate="no">${esc(m.message)}</span></td></tr>`}
+function match(m){const q=$('q').value.toLowerCase(),h=$('host').value;
+ return (m.light?7:m.severity)<=+$('sev').value&&(!h||m.host===h||m.source===h)&&(!q||m.raw.toLowerCase().includes(q))}
+// ---------- Live page: status overview, alert cards, log stream ----------
+const MAXROWS=400;let LID=0,LOGS=new Map(),HLOGS=new Map(),BUF=0,INQ=[],RAF=0,HEALTH={status:'',checks:[],at:0},AFILTER='new',ASEL=new Set(),ASHOW=[];
+const ICON={
+ ok:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+ warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8.5v4.5M12 16.7h.01"/><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
+ idle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>'};
+// Log times in the stream show only hh:mm:ss, with the date added when not today; the full time is in the title and details.
+const tt=s=>{const d=new Date(s);if(isNaN(d))return '-';const n=new Date();return d.toDateString()===n.toDateString()?`${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`:`${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`};
+// Alert raw text often carries a <189>Dec 10 15:10:16-style header, which is noise on the card, so strip it; opening the alert still shows the full raw text.
+const cleanLine=s=>String(s||'').replace(/^<\d+>\s*/,'').replace(/^[A-Z][a-z]{2}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+/,'');
+function lrow(m,fresh){LOGS.set(m.id,m);
+ return `<div class="lrow${fresh?' new':''}${m.light?' light':''}" tabindex="0" id="lr${m.id}" data-click="logRow" data-arg="${m.id}"><span class="t" title="${t(m.received)}">${tt(m.received)}</span><span class="h" translate="no">${logHost(m)}</span><span class="l">${lvm(m)}</span><span class="m" title="${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}">${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}</span><span class="x">${rowBadges(m)}<span translate="no">${esc(m.message)}</span></span></div>`}
+function logDetail(m,prefix='ld'){const mod=[m.module,m.mnemonic].filter(Boolean).join(' / ')||'-';
+ const f=(k,v)=>`<div><dt>${k}</dt><dd>${v}</dd></div>`;
+ const kws=(m.matches||[]).flatMap(x=>x.keywords||[]);
+ // Stored logs carry their matches; live-streamed ones do not, so those ask the rule tester on expand.
+ const mhtml=Array.isArray(m.matches)?matchBoxHtml(m.matches):'<div class="hint">Checking the matching alert rules…</div>';
+ const chtml=Array.isArray(m.matches)?channelSummaryHtml(m.matches):'<span class="hint">Checking…</span>';
+ return `<div class="ldet" id="${prefix}${m.id}"><dl>${f('Received at',t(m.received))}${f('Device time',t(m.time))}${f('Devices',logHost(m))}${f('Source address',esc(m.source)+' · '+esc(m.input))}${f('Vendor',esc(m.vendor||'-'))}${f('Module / Mnemonic',esc(mod))}${f('Level',lv(m.level)+(m.light?' <span class="hint">'+LB.tr('Shown as minor:')+' '+esc(LB.tr(LIGHTWHY[m.light]||m.light))+'</span>':''))}${f('Parsing',m.known?'Recognized':'Unrecognized')}<div><dt>Notifications</dt><dd id="${prefix}ch${m.id}">${chtml}</dd></div><div><dt>Rule matched</dt><dd id="${prefix}hit${m.id}">${matchFieldsHtml(m.matches)}</dd></div><div><dt>Matched rule ID</dt><dd id="${prefix}rid${m.id}">${matchIdsHtml(m.matches)}</dd></div><div><dt>Rule run mode</dt><dd id="${prefix}rmode${m.id}">${matchModesHtml(m.matches)}</dd></div></dl>
+ <div class="lmatch-box" id="${prefix}mb${m.id}">${mhtml}</div>
+ <pre id="${prefix}pre${m.id}">${hlText(m.raw,kws)}</pre><div class="acts"><button data-click="copyRaw" data-arg="${m.id}">Copy raw line</button><button data-click="filterHost" data-arg="${esc(m.host||m.source)}">Only this device</button><button data-click="tryRaw" data-arg="${m.id}">Try this log against rules</button><button data-click="ruleFromLog" data-arg="${m.id}">Create rule from this log</button></div></div>`}
+function toggleLog(id){const r=$('lr'+id);if(!r||!LOGS.has(id))return; // do nothing if the list just refreshed and this row is no longer in memory
+ const was=r.classList.contains('open');
+ document.querySelectorAll('#logs .lrow.open').forEach(e=>{e.classList.remove('open','sel');const n=e.nextElementSibling;if(n&&n.classList.contains('ldet'))n.remove()});
+ if(!was){const m=LOGS.get(id);r.classList.add('open','sel');r.insertAdjacentHTML('afterend',logDetail(m,'ld'));enrichLogMatch(m,'ld')}
+ updateHold()}
+async function enrichLogMatch(m,prefix){if(!m||Array.isArray(m.matches))return;
+ try{const d=await send('POST','/api/v1/rules/test',{line:m.raw,source:m.source||'',host:m.host||''});m.matches=d.matches||[];
+  const box=$(prefix+'mb'+m.id),pre=$(prefix+'pre'+m.id),ch=$(prefix+'ch'+m.id);
+  if(box)box.innerHTML=matchBoxHtml(m.matches);
+  if(ch)ch.innerHTML=channelSummaryHtml(m.matches);
+  const hit=$(prefix+'hit'+m.id),rid=$(prefix+'rid'+m.id),rm=$(prefix+'rmode'+m.id);
+  if(hit)hit.innerHTML=matchFieldsHtml(m.matches);
+  if(rid)rid.innerHTML=matchIdsHtml(m.matches);
+  if(rm)rm.innerHTML=matchModesHtml(m.matches);
+  if(pre&&m.matches.length)pre.innerHTML=hlText(m.raw,m.matches.flatMap(x=>x.keywords||[]));
+ }catch(e){const box=$(prefix+'mb'+m.id),ch=$(prefix+'ch'+m.id);
+  if(box)box.innerHTML='<div class="hint">'+LB.tr('Rule check failed:')+' '+esc(e.message||e)+' <button data-click="retryMatch" data-arg="'+prefix+':'+m.id+'">Retry</button></div>';
+  if(ch)ch.innerHTML='<span class="hint">Check failed</span>';
+  for(const k of['hit','rid','rmode']){const el=$(prefix+k+m.id);if(el)el.innerHTML='<span class="hint">Check failed</span>'}}}
+function retryMatch(arg){const[prefix,id]=String(arg).split(':');const m=LOGS.get(+id)||HLOGS.get(+id);if(m){delete m.matches;enrichLogMatch(m,prefix)}}
+function toggleHistLog(id){const r=$('hr'+id);if(!r||!HLOGS.has(id))return;
+ const next=r.nextElementSibling;
+ if(next&&next.classList.contains('hdet-row')){next.remove();return}
+ document.querySelectorAll('#hTbl tr.hdet-row').forEach(e=>e.remove());
+ const m=HLOGS.get(id);LOGS.set(m.id,m);
+ r.insertAdjacentHTML('afterend',`<tr class="hdet-row"><td colspan="5">${logDetail(m,'hd')}</td></tr>`);
+ enrichLogMatch(m,'hd')}
+function copyRaw(id){const m=LOGS.get(id);if(m&&navigator.clipboard)navigator.clipboard.writeText(m.raw).then(()=>toast('Copied'),()=>toast('Copy failed','bad'))}
+function tryRaw(id){const m=LOGS.get(id);if(!m)return;location.hash='#mon';$('tline').value=m.raw;tryLine();$('tline').scrollIntoView({block:'center'})}
+function clearLogFilter(){$('q').value='';$('host').value='';$('sev').value='7';loadLogs()}
+// When the reader has scrolled down, expanded an entry, or paused, new logs no longer insert at the top and push content away; they only count up, and are filled in on returning to the top or clicking "back to latest".
+const held=()=>{const s=$('logs');return !$('follow').checked||s.scrollTop>6||!!s.querySelector('.lrow.open')};
+function updateHold(){const b=$('pausebar'),paused=!$('follow').checked,open=!!$('logs').querySelector('.lrow.open'),scrolled=$('logs').scrollTop>6;
+ if(!(paused||open||scrolled)){b.classList.remove('on');if(BUF)loadLogs();return}
+ b.classList.add('on');
+ $('pauseTxt').innerHTML='<span>'+(paused?'Paused':open?'A log is expanded':'Browsing older logs')+'</span> · '+(BUF?'<b>'+BUF+'</b> <span>new logs</span>':'<span>new logs are held back</span>')}
+function logTop(){const s=$('logs');s.querySelectorAll('.lrow.open').forEach(e=>toggleLog(+e.id.slice(2)));$('follow').checked=true;s.scrollTop=0;BUF=0;loadLogs()}
+async function loadLogs(){const p=new URLSearchParams({q:$('q').value,host:$('host').value,max_severity:$('sev').value});BUF=0;
+ const rows=(await get('/api/v1/logs?'+p)).slice(0,MAXROWS);LOGS=new Map();BUF=0;
+ $('logs').innerHTML=rows.map(m=>lrow(m)).join('')||`<div class="lempty">${$('q').value||$('host').value||$('sev').value!=='7'?'No logs match':'No logs yet'}</div>`;
+ $('logs').scrollTop=0;updateHold()}
+function flushLogs(){RAF=0;const batch=INQ.splice(0).slice(-MAXROWS),box=$('logs');if(!batch.length)return;
+ const e=box.querySelector('.lempty');if(e)e.remove();
+ box.insertAdjacentHTML('afterbegin',batch.reverse().map(m=>lrow(m,batch.length<10)).join(''));
+ while(box.children.length>MAXROWS){const r=box.lastElementChild;if(r.id&&r.id.startsWith('lr'))LOGS.delete(+r.id.slice(2));r.remove()}}
+const alertSelKey=x=>x.rule+'\x00'+x.key+'\x00'+x.time;
+const canAckAlert=x=>ME.role!=='viewer'&&isLive(x)&&!x.acked_by;
+// Permanent ack ("never send this kind again") gets its own wording wherever the ack tag shows.
+const ackTag=x=>x.acked_by?'<span class="tag">'+esc(LBF(x.ack_permanent?'Acknowledged (this type muted): {1}':'Acknowledged by {1}',x.acked_by))+(x.ack_comment?' ('+esc(x.ack_comment)+')':'')+'</span>':(x.ack_permanent?'<span class="tag">Never send this kind again</span>':'');
+function alertCard(x,i){const rec=x.recovered;
+ const pill=rec?'<span class="sv-ok">Recovered</span>':x.severity?`<span class="sv-${esc(x.severity)}">${SVN[x.severity]||esc(x.severity)}</span>`:lv(x.level);
+ const act=ME.role==='viewer'||x.shadow||x.no_notify||rec?'':(x.acked_by?`<button data-click="unackAlert" data-arg="${i}">Un-ack</button>`:`<button data-click="ackAlert" data-arg="${i}">Ack</button>`);
+ const tags=(x.merged?`<span class="tag">${LBF('Related incident: {1} (notified separately)',esc(x.merged))}</span>`:'')+(x.muted?'<span class="tag">Muted (maintenance window, not notified)</span>':'')+
+  ackTag(x)+(x.shadow?'<span class="tag">Shadow (record only, not notified)</span>':'')+(x.no_notify?'<span class="tag">Info (recorded only, not pushed)</span>':'');
+ const det=x.details&&x.details.length?`<div class="alert-details"><div class="hint">${LBF('Details {1}',x.details.length)}</div>${x.details.map(d=>'<div>'+esc(d)+'</div>').join('')}</div>`:'';
+ const who=x.host&&x.key&&x.key!==x.host?esc(x.key)+' '+alertHost(x.host,''):alertHost(x.key||x.host);
+ const cnt=!SRC[x.source]&&x.count>1?`<span class="acnt">${x.count} / ${esc(x.window)}</span>`:'';
+ const selable=canAckAlert(x),checked=selable&&ASEL.has(alertSelKey(x));
+ const chk=selable?`<input type="checkbox" class="achk"${checked?' checked':''} data-change="toggleAlertSel" data-arg="${i}" aria-label="Select alert (batch acknowledge)" title="Select to acknowledge in batches">`:'';
+ return `<div class="acard ${rec?'recovered':'s-'+esc(x.severity||'info')}${x.shadow?' dim':''}${checked?' checked':''}"><span class="ap">${pill}</span><b class="ar" title="${esc(x.rule)}">${esc(x.rule)}</b>
+ <div class="am">${SRC[x.source]?'<span class="tag">'+SRC[x.source]+'</span> ':''}<span translate="no">${esc(cleanLine(x.text||x.message))}</span>${tags?' <span class="atags">'+tags+'</span>':''}</div>
+ <span class="aw">${who}</span>${cnt||'<span></span>'}<time title="${t(x.time)}">${ago(x.time)}</time><span class="aa">${chk}${act}</span>${det?'<div class="ad">'+det+'</div>':''}</div>`}
+function updateBatchBar(){const wrap=$('aBatchWrap'),btn=$('aBatchBtn'),allChk=$('aSelAll');if(!wrap||!btn)return;
+ if((location.hash||'#mon')!=='#mon'){wrap.style.display='none';btn.style.display='none';return}
+ const selable=ASHOW.filter(([x])=>canAckAlert(x));
+ if(!selable.length){wrap.style.display='none';btn.style.display='none';return}
+ wrap.style.display='inline-flex';
+ const selCnt=selable.filter(([x])=>ASEL.has(alertSelKey(x))).length;
+ if(allChk){allChk.checked=selCnt===selable.length;allChk.indeterminate=selCnt>0&&selCnt<selable.length}
+ btn.style.display=selCnt?'':'none';btn.textContent=LBF('Batch acknowledge ({1})',selCnt)}
+function renderAlerts(){const all=ALERTS.map((x,i)=>[x,i]),pick=AFILTER==='new'?all.filter(([x])=>isLive(x)&&!x.muted&&!x.acked_by):all,show=pick.slice(0,60);ASHOW=show;
+ const validKeys=new Set(all.filter(([x])=>canAckAlert(x)).map(([x])=>alertSelKey(x)));
+ for(const k of[...ASEL])if(!validKeys.has(k))ASEL.delete(k);
+ $('afNew').classList.toggle('on',AFILTER==='new');$('afAll').classList.toggle('on',AFILTER==='all');
+ $('alerts').innerHTML=show.length?show.map(([x,i])=>alertCard(x,i)).join(''):
+  `<div class="empty" style="grid-column:1/-1">${ICON.ok}<b>${AFILTER==='new'?'No unacknowledged alerts':'No alerts'}</b><span class="hint">${AFILTER==='new'?'Acknowledged, muted and recovered alerts are under “All”.':'Alerts appear here when a rule matches.'}</span></div>`;
+ $('aMore').textContent=pick.length>show.length?LBF('Showing the latest {1} of {2}',show.length,pick.length):'';
+ updateBatchBar()}
+function alertFilter(a){AFILTER=a;renderAlerts()}
+const isLive=x=>!x.recovered&&!x.shadow&&!x.no_notify;
+async function loadHealth(){if(Date.now()-HEALTH.at<30000)return;HEALTH.at=Date.now();try{HEALTH={...(await get('/api/v1/health')),at:Date.now()}}catch(e){}}
+function renderHero(s,ig,idle){const recent=ALERTS.filter(x=>isLive(x)&&Date.now()-new Date(x.time)<36e5),open=recent.filter(x=>!x.muted&&!x.acked_by),
+  crit=open.filter(x=>x.severity==='critical'||['emerg','alert','crit'].includes(x.level)),bad=(HEALTH.checks||[]).filter(c=>!c.ok);
+ let k='ok',icon=ICON.ok,title='All clear',sub='No alerts need attention in the last 60 minutes';
+ if(idle){k='idle';icon=ICON.idle;title='Awaiting logs';sub='No incoming logs yet. Verify the listen address under System › Receive.'}
+ else if(crit.length||HEALTH.status==='fail'){k='crit';icon=ICON.warn;
+  if(crit.length){title=LBF('{1} critical alerts',crit.length);sub=`${LBF('Latest:')} <b translate="no">${esc(LB.tr(crit[0].rule))}</b> · ${esc(crit[0].key||crit[0].host||'')} · ${ago(crit[0].time)}`}
+  else{title='LogBell itself is unavailable';sub=bad.map(c=>HN[c.name]||esc(c.name)).join(', ')+' · <a href="#system">View details</a>'}}
+ else if(open.length||HEALTH.status==='degraded'){k='warn';icon=ICON.warn;
+  if(open.length){title=LBF('{1} alerts need attention',open.length);sub=`${LBF('Latest:')} <b translate="no">${esc(LB.tr(open[0].rule))}</b> · ${esc(open[0].key||open[0].host||'')} · ${ago(open[0].time)}`}
+  else{title='LogBell itself needs attention';sub=bad.map(c=>HN[c.name]||esc(c.name)).join(', ')+' · <a href="#system">View details</a>'}}
+ const h=$('hero');h.className='card span4 hero '+k;$('orb').innerHTML=icon;$('heroT').textContent=title;$('heroS').innerHTML=sub;
+ $('nalerts').textContent=recent.length;$('kAl').classList.toggle('bad',open.length>0)}
+async function refresh(){
+ const[st,a]=await Promise.all([get('/api/v1/stats'),get('/api/v1/alerts'),loadHealth()]),s=st.store,ig=st.ingest;ALERTS=a;$('total').textContent=s.total;
+ $('drop').innerHTML=ig.dropped?`<span class="bad">${LBF('Dropped in total {1} (received {2})',ig.dropped,ig.received)}</span>`:LBF('{1} received since start, none dropped',ig.received);
+ if(ig.filtered)$('drop').insertAdjacentHTML('beforeend','<br>'+LBF('{1} dropped by rules',ig.filtered));
+ if(ig.unrecognized)$('drop').insertAdjacentHTML('beforeend',`<br><a href="#archive">${LB.tr('Unrecognized')} ${ig.unrecognized} </a>`);
+ const idle=ig.received===0&&!s.total&&!s.any;
+ $('errs').textContent=['emerg','alert','crit','error'].reduce((x,k)=>x+(s.by_level[k]||0),0);
+ $('nhosts').textContent=s.hosts??(s.top_hosts||[]).length;
+ const mx=Math.max(1,...s.per_min),now=Date.now();$('bars').innerHTML=s.per_min.map((n,i)=>{const d=new Date(now-(s.per_min.length-1-i)*6e4);return `<i style="height:${Math.max(n/mx*100,3)}%" title="${p2(d.getHours())}:${p2(d.getMinutes())} · ${n}"></i>`}).join('');
+ const hm=Math.max(1,...(s.top_hosts||[]).map(h=>h.count));
+ $('hosts').innerHTML=(s.top_hosts||[]).map(h=>`<div class="toprow"><a href="#" data-click="filterHost" data-arg="${esc(h.host)}">${esc(h.host)}</a><b>${h.count}</b><div class="bar"><i style="width:${h.count/hm*100}%"></i></div></div>`).join('')||'<div class="hint">No data</div>';
+ renderHero(s,ig,idle);renderAlerts();
+ document.querySelectorAll('#p-mon .skel').forEach(e=>e.classList.remove('skel'));
+ loadHandling()}
+const SRC={smart:'Incident recognition'};
+let ALERTS=[],HANDLING={acks:[],mutes:[]};
+function handlingTags(x){return (x.muted?'<br><span class="tag">Muted (maintenance window, not notified)</span>':'')+
+ (ackTag(x)?'<br>'+ackTag(x):'')+
+ (x.shadow?'<br><span class="tag">Shadow (record only, not notified)</span>':'')+
+ (x.no_notify?'<br><span class="tag">Info (recorded only, not pushed)</span>':'')}
+let MUTE_OPT_AT=0,MUTE_OPT_SIG='';
+async function loadMuteOptions(){if(Date.now()-MUTE_OPT_AT<60000)return;MUTE_OPT_AT=Date.now();
+ try{const[rules,srcs,devs]=await Promise.all([get('/api/v1/rules'),get('/api/v1/sources'),get('/api/v1/portmon').catch(()=>[])]);
+  const rn=[...new Set((rules||[]).map(r=>r.name).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
+  const hostMap=new Map((srcs||[]).map(x=>[x.host||x.source,x]));
+  for(const d of devs||[]){const v=d.name||d.addr;if(v&&!hostMap.has(v))hostMap.set(v,{host:v,source:d.addr})}
+  const hosts=[...hostMap.entries()].filter(([v])=>v).sort((a,b)=>a[0].localeCompare(b[0],'zh-CN'));
+  const sig=JSON.stringify([rn,hosts.map(([v])=>v)]);if(sig===MUTE_OPT_SIG)return;MUTE_OPT_SIG=sig;
+  const fill=(id,all,items)=>{const el=$(id),cur=el.value;el.innerHTML='<option value="">'+all+'</option>'+items.map(([v,l])=>'<option value="'+esc(v)+'">'+esc(l)+'</option>').join('');el.value=[...el.options].some(o=>o.value===cur)?cur:''};
+  fill('m_rule','All rules',rn.map(n=>[n,n]));
+  fill('m_host','All devices',hosts.map(([v,x])=>[v,x.host&&x.source&&x.host!==x.source?v+' ('+x.source+')':v]));
+ }catch(e){}}
+async function loadHandling(){loadMuteOptions();try{HANDLING=await get('/api/v1/handling')}catch(e){return}
+ const act=HANDLING.mutes.filter(m=>m.active);$('muteN').textContent=act.length?LBF('{1} active',act.length):'';
+ $('muteBanner').innerHTML=act.length?'<p class="hint"><span class="bad">Maintenance window active: </span>('+act.length+'): '+
+  act.map(m=>esc(m.rule||LB.tr('All rules'))+' / '+esc(m.host||LB.tr('All devices'))+' '+LB.tr('until')+' '+t(m.ends_at)).join('; ')+'. '+LB.tr('Matching alerts are recorded only, not notified.')+'</p>':'';
+ $('muteTbl').innerHTML=HANDLING.mutes.length?'<tr><th>Scope</th><th>Starts</th><th>Ends</th><th>Status</th><th>Reason</th><th>Created by</th><th></th></tr>'+
+  HANDLING.mutes.map(m=>`<tr><td>${esc(m.rule||'All rules')} / ${esc(m.host||'All devices')}</td><td>${t(m.starts_at)}</td><td>${t(m.ends_at)}</td><td>${m.active?'<span class="bad">Active</span>':'Not started'}</td><td>${esc(m.reason||'')}</td><td>${esc(m.created_by)}</td><td>${ME.role!=='viewer'?`<button class="btn-d" data-click="delMute" data-arg="${m.id}">End now</button>`:''}</td></tr>`).join('')
+  :'<tr><td class="mut">No maintenance windows</td></tr>'}
+// Ack covers everything of this rule+key since the earliest still-unacked alert, so
+// repeated hits already on screen do not pop back as unconfirmed after acking one card.
+function earliestUnackedTime(rule,key,fallback){let minT=fallback;
+ for(const a of ALERTS)if(a.rule===rule&&a.key===key&&isLive(a)&&!a.acked_by&&a.time&&(!minT||new Date(a.time)<new Date(minT)))minT=a.time;
+ return minT}
+const ACK_SILENCE=[[0,'No silence (default, keep sending)'],[10,'Hold for 10 minutes'],[30,'Hold for 30 minutes'],[60,'Hold for 1 hour'],[240,'Hold for 4 hours']];
+async function ackAlert(i){const x=ALERTS[i];if(!x)return;
+ const r=await dlg({title:'Acknowledge this alert',body:'Only this alert is acknowledged. By default nothing is silenced and later alerts of the same event still notify; choose a silence period or tick "Never send this kind again" if needed.',field:'Note (optional)',select:{label:'Silence repeat notifications',options:ACK_SILENCE},check:'Never send this kind again (permanent, until manually unacknowledged)',sub:x.rule+' / '+x.key,ok:'Ack'});
+ if(r===null)return;try{await api('POST','/api/v1/alerts/ack',{rule:x.rule,key:x.key,since:earliestUnackedTime(x.rule,x.key,x.time),comment:r.value,silence_minutes:+r.select,permanent:!!r.check});refresh();toast('Acknowledged')}catch(e){toast(e.message,'bad')}}
+async function batchAckAlerts(){const items=[],seen=new Set();
+ // Several selected cards can share one rule+key; one item with the earliest since covers them all.
+ for(const x of ALERTS)if(canAckAlert(x)&&ASEL.has(alertSelKey(x))&&!seen.has(x.rule+'\x00'+x.key)){seen.add(x.rule+'\x00'+x.key);items.push({rule:x.rule,key:x.key,since:earliestUnackedTime(x.rule,x.key,x.time)})}
+ if(!items.length){toast('Select the alerts to acknowledge first','bad');return}
+ const r=await dlg({title:LBF('Batch acknowledge {1} alerts',items.length),body:'The selected alerts are acknowledged together. By default nothing is silenced and later alerts of the same events still notify; choose a silence period or tick "Never send this kind again" if needed.',field:'Note (optional)',select:{label:'Silence repeat notifications',options:ACK_SILENCE},check:'Never send this kind again (permanent, until manually unacknowledged)',ok:'Batch acknowledge'});
+ if(r===null)return;try{await api('POST','/api/v1/alerts/ack/batch',{items,comment:r.value,silence_minutes:+r.select,permanent:!!r.check});
+  ASEL.clear();refresh();toast(LBF('Acknowledged {1} alerts',items.length))}catch(e){toast(e.message,'bad')}}
+async function unackAlert(i){const x=ALERTS[i];try{await api('DELETE','/api/v1/alerts/ack?rule='+encodeURIComponent(x.rule)+'&key='+encodeURIComponent(x.key));refresh()}catch(e){toast(e.message,'bad')}}
+async function createMute(){const v=$('m_dur').value;let ends;
+ if(v==='tonight'){ends=new Date();ends.setDate(ends.getDate()+1);ends.setHours(8,0,0,0)}else ends=new Date(Date.now()+ +v*36e5);
+ const rule=$('m_rule').value.trim(),host=$('m_host').value.trim(),all=!rule&&!host;
+ if(all&&!await confirmD('Neither rule nor device is set: this will mute alert notifications for ALL rules and ALL devices. Continue?'))return;
+ try{const r=await api('POST','/api/v1/mutes',{rule,host,all,ends_at:ends.toISOString(),reason:$('m_reason').value.trim()});
+  $('m_msg').textContent=(r.warnings&&r.warnings.length)?LBF('Created. Note: {1}',r.warnings.join('; ')):'Created';
+  $('m_rule').value=$('m_host').value=$('m_reason').value='';toast('Maintenance window created');loadHandling()}catch(e){$('m_msg').textContent=e.message}}
+async function delMute(id){if(!await confirmD('End this maintenance window early? Matching alerts will notify again.'))return;
+ try{await api('DELETE','/api/v1/mutes?id='+id);loadHandling()}catch(e){toast(e.message,'bad')}}
+['q','host','sev'].forEach(id=>$(id).addEventListener('input',loadLogs));
+function connect(){const es=new EventSource('/api/v1/stream');
+ // Live-pushed logs are not stored yet and have no server id: give them a local negative id so the row can expand, copy, and create rules (details use only the log itself)
+ es.onmessage=e=>{const m=JSON.parse(e.data);if(!match(m))return;m.id=--LID;
+  if(held()){BUF++;updateHold();return}
+  INQ.push(m);if(!RAF)RAF=requestAnimationFrame(flushLogs)}}
+$('follow').addEventListener('change',()=>{if($('follow').checked){BUF=0;loadLogs()}else updateHold()});
+$('logs').addEventListener('scroll',()=>{if(!held()&&BUF)loadLogs();else if(BUF)updateHold()},{passive:true});
+$('logs').addEventListener('keydown',e=>{const r=e.target.closest&&e.target.closest('.lrow');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggleLog(+r.id.slice(2))}});
+
+// ---------- Page switching ----------
+// System sub-pages (overview, receive, ...) share one page element: route() shows
+// only the cards whose data-sec names the current hash.
+const SYSSEC=['system','receive','archive','backup'];
+function route(){const hash=(location.hash||'#mon').slice(1);
+ const h=hash==='https'?'system':hash==='sources'?'archive':hash;
+ const sys=SYSSEC.includes(h);
+ const G=sys?'sys':{mon:'mon',history:'mon',rules:'mon',notify:'mon',ports:'mon',monitored:'mon',users:'sys',audit:'sys'}[h]||'mon';
+ document.querySelectorAll('#top a').forEach(a=>a.classList.toggle('on',a.dataset.g===G));
+ document.querySelectorAll('#sub>span').forEach(x=>x.style.display=x.dataset.g===G?'':'none');
+ document.querySelectorAll('#sub a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+h));
+ document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+(sys?'system':h)));
+ if(sys)document.querySelectorAll('#p-system [data-sec]').forEach(c=>c.classList.toggle('sec-off',c.dataset.sec!==h));
+ if(h!=='mon'){const bw=$('aBatchWrap'),bb=$('aBatchBtn');if(bw)bw.style.display='none';if(bb)bb.style.display='none'}
+ if(h==='rules')loadRules();if(h==='notify')loadTargets();if(h==='ports')loadPortMon();if(h==='monitored')loadMonitored();if(h==='users')loadUsers();if(h==='audit')loadAudit();if(sys)loadSys();if(h==='history')histInit()}
+addEventListener('hashchange',route);
+const send=api;
+
+// ---------- Rules ----------
+let RULES=[],editing=-1,CAT=null,EVSEL=new Set();
+const SEV=['emerg','alert','crit','error','warning','notice','info','debug'];
+const SVN={critical:'Critical',warning:'Warning',info:'Info'};
+const FIELDS={interface:'Port',port_desc:'Port description',state:'State up/down',src_ip:'Source IP (login)',user:'Username',status:'HTTP status',
+ method:'HTTP method',path:'URL path',client_ip:'Client IP',duration_ms:'Duration ms',upstream:'Upstream',upstream_status:'Upstream status',
+ backend:'Backend',server:'Backend server',host:'Device name',source:'Source IP',vendor:'Vendor format',module:'Module',mnemonic:'Mnemonic',
+ message:'Message',severity:'Level number 0-7',level:'Level name',neighbor:'Neighbor'};
+async function catalog(){if(!CAT){CAT=await get('/api/v1/catalog');CAT.by=Object.fromEntries(CAT.events.map(e=>[e.id,e]));
+ $('fieldList').innerHTML=Object.entries(FIELDS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}return CAT}
+const evName=id=>CAT&&CAT.by[id]?CAT.by[id].name:id;
+const evKw=id=>CAT&&CAT.by[id]?(CAT.by[id].keywords||CAT.by[id].hint||''):'';
+function condHtml(x){
+ const parts=[];
+ if(x.events&&x.events.length){
+  const evs=x.events.map(id=>{const k=evKw(id);return '<b>'+esc(evName(id))+'</b>'+(k?' <code class="kw-inline">'+esc(k)+'</code>':'')}).join('<br>');
+  parts.push(evs);
+ }
+ if(x.conds&&x.conds.length){parts.push(x.conds.map(c=>esc((FIELDS[c.field]||c.field)+' '+(CAT?CAT.ops[c.op]:c.op)+(c.value?' '+c.value:''))).join('; '))}
+ if(x.match)parts.push('Keyword <code class="kw-inline">'+esc(x.match)+'</code>');
+ if(x.exclude)parts.push('exclude <code class="kw-inline">'+esc(x.exclude)+'</code>');
+ if(x.module)parts.push('Module <code>'+esc(x.module)+'</code>');
+ if(x.mnemonic)parts.push('Mnemonic <code>'+esc(x.mnemonic)+'</code>');
+ if(x.max_severity!=null)parts.push(esc(LBF('{1} and above',LB.tr(SEV[x.max_severity]))));
+ if(x.hosts&&x.hosts.length)parts.push(LB.tr('Devices')+' '+esc(x.hosts.join(',')));
+ return parts.join('<br>')||'-';
+}
+function trig(x){if(x.absent)return LBF('Absent for more than {1}',esc(x.absent));let s=x.ratio_pct>0?LBF('Ratio ≥ {2}% within {1}',esc(x.window),x.ratio_pct):LBF('At least {2} times within {1}',esc(x.window),x.count);
+ if(x.group_fields&&x.group_fields.length)s+='<br><span class="hint">'+LBF('counted separately by {1}',x.group_fields.map(f=>LB.tr(FIELDS[f]||f)).join(', '))+'</span>';return s}
+let RULE_HEALTH={},RULE_SORT={key:'seq',dir:1};
+function durSec(v){const m=String(v||'').match(/^(\d+(?:\.\d+)?)(ms|s|m|h|d)$/);if(!m)return 0;return +m[1]*({ms:.001,s:1,m:60,h:3600,d:86400}[m[2]]||1)}
+const SEV_ORD={critical:3,warning:2,info:1};
+function ruleSortVal(x,idx,k){switch(k){
+ case 'enabled':return x.enabled?1:0;
+ case 'name':return x.name||'';
+ case 'mode':return {on:0,shadow:1,drop:2,off:3}[ruleModeOf(x)];
+ case 'severity':return x.mode==='drop'?0:(SEV_ORD[x.severity||'warning']||0);
+ case 'cond':return condHtml(x).replace(/<[^>]+>/g,' ');
+ case 'trig':return x.mode==='drop'?'':trig(x).replace(/<[^>]+>/g,' ');
+ case 'cooldown':return x.mode==='drop'?-1:durSec(x.cooldown);
+ case 'health':return (RULE_HEALTH[x.name]&&RULE_HEALTH[x.name].matches_7d)||0;
+ default:return idx}}
+function sortRules(k){if(RULE_SORT.key===k)RULE_SORT.dir=-RULE_SORT.dir;else{RULE_SORT.key=k;RULE_SORT.dir=1}renderRules()}
+function renderRules(){
+ const th=(k,lbl,st='')=>{const on=RULE_SORT.key===k;return `<th class="sortable${on?' on':''}"${st?' style="'+st+'"':''} data-click="sortRules" data-arg="${k}" title="Click to sort">${LB.tr(lbl)}${on?(RULE_SORT.dir>0?' ▲':' ▼'):''}</th>`};
+ const rows=RULES.map((x,i)=>({x,i})).sort((a,b)=>{
+  const va=ruleSortVal(a.x,a.i,RULE_SORT.key),vb=ruleSortVal(b.x,b.i,RULE_SORT.key);
+  let c=(typeof va==='number'&&typeof vb==='number')?va-vb:String(va).localeCompare(String(vb),'zh-CN');
+  if(c===0)c=a.i-b.i;
+  return c*RULE_SORT.dir});
+ $('ruleTbl').innerHTML='<tr>'+th('seq','No.','width:52px')+th('enabled','Enabled','width:50px')+th('name','Name')+th('mode','Mode')+th('severity','Level')+th('cond','Conditions')+th('trig','Trigger')+th('cooldown','Cooldown')+th('health','Health (7d)')+'<th style="width:110px"></th></tr>'+
+ rows.map(({x,i})=>`<tr class="${x.enabled?'':'row-off'}"><td><span class="rule-idx">#${i+1}</span></td><td><input type="checkbox" ${x.enabled?'checked':''} data-change="toggleRule" data-arg="${i}" data-checked></td>
+ <td>${esc(x.name)}</td><td><span class="tag mode-${ruleModeOf(x)}">${MODE_SHORT[ruleModeOf(x)]}</span></td><td>${x.mode==='drop'?'-':`<span class="lv sv-${esc(x.severity||'warning')}">${SVN[x.severity||'warning']}</span>`}</td><td>${condHtml(x)}</td><td>${x.mode==='drop'?'Drop on match':trig(x)}</td><td>${x.mode==='drop'?'-':(!x.cooldown||x.cooldown==='0s'?'<span class="hint">No silence</span>':esc(x.cooldown))}</td><td>${healthCell(RULE_HEALTH[x.name])}</td>
+ <td><button data-click="editRule" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delRule" data-arg="${i}">Delete</button></td></tr>`).join('')}
+async function loadRules(){await catalog();RULES=await get('/api/v1/rules');RULE_HEALTH={};try{for(const h of await get('/api/v1/rules/health'))RULE_HEALTH[h.rule]=h}catch(e){}renderRules()}
+let TPL=null;
+async function toggleTpl(){const b=$('tplBox'),open=b.hidden;b.hidden=!open;$('tplBtn').setAttribute('aria-expanded',open);if(!open)return;
+ if(!TPL)try{TPL=await get('/api/v1/rules/templates')}catch(e){toast(e.message,'bad');return}
+ renderTpl()}
+function tplKeywords(r){const ks=[];if(r.match)ks.push(LB.tr('Keywords:')+' '+r.match);if(r.module||r.mnemonic)ks.push([r.module,r.mnemonic].filter(Boolean).join('/'));if(r.events&&r.events.length){ks.push(r.events.map(id=>{const k=evKw(id);return evName(id)+(k?' ['+k+']':'')}).join('; '))}if(r.conds&&r.conds.length)ks.push(r.conds.map(c=>c.field+' '+c.op+' '+(Array.isArray(c.value)?c.value.join(','):c.value)).join(' · '));return ks.join(' | ')||'-'}
+function renderTpl(){const have=new Set(RULES.map(r=>r.name));const gs=[];TPL.forEach((x,i)=>{const gn=x.vendor?'Vendor-specific':x.group;let g=gs.find(y=>y.n===gn);if(!g)gs.push(g={n:gn,a:[]});g.a.push([x,i])});
+ const miss=g=>g.a.filter(([x])=>!have.has(x.rule.name)).length;gs.sort((p,q)=>miss(q)-miss(p));
+ $('tplBox').innerHTML=gs.map(g=>'<h3>'+esc(g.n)+'</h3><div class="tpl-list">'+g.a.map(([x,i])=>{const on=have.has(x.rule.name),kw=tplKeywords(x.rule);
+ return '<div class="tpl-row"><div class="tpl-main"><div class="tpl-top">'+(x.vendor?'<span class="tag">'+esc(x.vendor)+'</span> ':'')+'<b>'+esc(LB.tr(x.rule.name).replace(/^[^:：]+[:：] ?/,x.vendor?'':'$&'))+'</b> <span class="lv sv-'+esc(x.rule.severity)+'">'+SVN[x.rule.severity]+'</span>'+(x.default_on?' <span class="tag">Default on</span>':'')+'</div><div class="tpl-meta"><code class="tpl-kw" title="Match keywords / conditions">'+esc(kw)+'</code><span class="tpl-desc mut">'+esc(x.desc)+'</span></div></div><div class="tpl-act">'+(on?'<span class="tag">Added</span>':'<button class="btn-p" data-click="addTpl" data-arg="'+i+'">Add</button>')+'</div></div>'}).join('')+'</div>').join('')}
+async function addTpl(i){const x=structuredClone(TPL[i].rule);x.enabled=true;try{await saveRules([...RULES,x]);toast(LBF('Added: {1}',x.name));renderTpl()}catch(e){toast(e.message,'bad')}}
+function healthCell(h){if(!h)return '<span class="mut">-</span>';
+ const flag={never_matched:'<span class="bad">Never matched</span>',frequent:'<span class="bad">Firing often</span>',shadow:'<span class="tag">Shadow accumulating</span>'};
+ return LB.tr('Matched')+' '+h.matches_7d+' · '+LB.tr('Alerts')+' '+h.alerts_7d+(h.shadow_7d?' · '+LB.tr('Shadow')+' '+h.shadow_7d:'')+
+  (h.last_match?'<br><span class="hint">'+LB.tr('Last match')+' '+t(h.last_match)+'</span>':'')+
+  (h.flags&&h.flags.length?'<br>'+h.flags.map(f=>flag[f]||esc(f)).join(' '):'')}
+async function saveRules(rs){const d=await send('PUT','/api/v1/rules',rs);
+ if(Array.isArray(d))RULES=d;else{RULES=d.rules;if(d.warnings&&d.warnings.length)toast(LBF('Saved, with logic warnings: {1}',d.warnings.join('; ')),'bad')}
+ loadRules()}
+async function toggleRule(i,on){const rs=structuredClone(RULES);rs[i].enabled=on;try{await saveRules(rs)}catch(e){toast(e.message,'bad');loadRules()}}
+async function delRule(i){if(!await confirmD(LBF('Delete rule “{1}”?',RULES[i].name)))return;const rs=RULES.filter((_,j)=>j!==i);try{await saveRules(rs)}catch(e){toast(e.message,'bad')}}
+function renderEv(){const q=$('r_evq').value.trim().toLowerCase();
+ $('r_evsel').innerHTML=[...EVSEL].map(id=>`<span class="chip">${esc(evName(id))} <a href="#" data-click="evDel" data-arg="${id}">×</a></span>`).join('')||'<span class="hint">None selected (any event)</span>';
+ $('r_evkw').innerHTML=[...EVSEL].map(id=>{const k=evKw(id);return k?'<div><b>'+esc(evName(id))+': </b><code>'+esc(k)+'</code></div>':''}).filter(Boolean).join('');
+ $('r_evp').innerHTML=CAT.groups.map(g=>{const es=CAT.events.filter(e=>e.group===g&&(!q||(e.name+e.id+(e.hint||'')+(e.keywords||'')).toLowerCase().includes(q)));
+  return es.length?`<h4>${esc(g)}</h4>`+es.map(e=>`<label title="${esc((e.hint?LB.tr(e.hint):'')+(e.keywords?'\n'+LB.tr('Matched by:')+' '+e.keywords:''))}"><input type="checkbox" ${EVSEL.has(e.id)?'checked':''} data-change="evToggle" data-arg="${e.id}">${esc(e.name)}</label>`).join(''):''}).join('')}
+function opOpts(v){return Object.entries(CAT.ops).map(([k,n])=>`<option value="${k}" ${k===v?'selected':''}>${n}</option>`).join('')}
+function addCond(c={field:'',op:'contains',value:''}){const d=document.createElement('div');d.className='crow';
+ d.innerHTML=`<input class="cf" list="fieldList" placeholder="Field" value="${esc(c.field)}"><select class="co">${opOpts(c.op)}</select><input class="cv" placeholder="Value" value="${esc(c.value||'')}"><button type="button" data-click="removeParent">×</button>`;
+ $('r_conds').appendChild(d)}
+function stateVis(){const d=$('r_state').value==='drop';document.querySelectorAll('#dlgRule .drop-hide').forEach(e=>e.style.display=d?'none':'');refreshSummary()}
+function modeVis(){const r=$('r_mode').value==='ratio';document.querySelectorAll('.m-ratio').forEach(e=>e.style.display=r?'':'none');document.querySelectorAll('.m-count').forEach(e=>e.style.display=r?'none':'')}
+async function editRule(i,preset){await catalog();editing=i;const x=preset||(i<0?{enabled:true,severity:'warning',count:1,window:'5m',cooldown:'0s',group_by:'host'}:RULES[i]);
+ $('drTitle').textContent=i<0?'New rule':'Edit rule';$('r_err').textContent='';
+ $('r_name').value=x.name||'';$('r_state').value=!x.enabled?'off':(x.mode==='shadow'||x.mode==='drop'?x.mode:'on');$('r_bt').textContent='';$('r_level').value=x.severity||'warning';
+ EVSEL=new Set(x.events||[]);$('r_evq').value='';renderEv();
+ $('r_conds').innerHTML='';(x.conds||[]).forEach(addCond);$('r_logic').value=x.logic||'all';
+ $('r_match').value=x.match||'';$('r_exclude').value=x.exclude||'';
+ $('r_module').value=x.module||'';$('r_mnemonic').value=x.mnemonic||'';$('r_sev').value=x.max_severity??'';
+ $('r_hosts').value=(x.hosts||[]).join(', ');document.querySelector('details.adv').open=!!(x.match||x.exclude||x.module||x.mnemonic||x.max_severity!=null||(x.hosts&&x.hosts.length));
+ $('r_window').value=x.window||'5m';$('r_count').value=x.count||1;
+ $('r_mode').value=x.ratio_pct>0?'ratio':'count';$('r_pct').value=x.ratio_pct||5;$('r_rmin').value=x.ratio_min||20;
+ $('r_base').innerHTML='<option value="">All logs in group</option>'+CAT.events.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('');
+ $('r_base').value=(x.ratio_base||[])[0]||'';modeVis();stateVis();
+ $('r_group').value=x.group_by||'host';$('r_gf').value=(x.group_fields||[]).join(', ');$('r_cool').value=x.cooldown||'0s';$('r_absent').value=x.absent||'';dlgRule.showModal();refreshSummary()}
+async function refreshSummary(){try{const r=ruleFromEditor();r.name=r.name||'Rule';const d=await send('POST','/api/v1/rules/summary',{rule:r});$('r_summary').textContent=d.summary}catch(e){$('r_summary').textContent=''}}
+function ruleFromEditor(){const v=id=>$(id).value.trim(),list=id=>v(id)?v(id).split(/[,\uff0c\s]+/).filter(Boolean):undefined;
+ const conds=[...document.querySelectorAll('#r_conds .crow')].map(d=>({field:d.querySelector('.cf').value.trim(),op:d.querySelector('.co').value,value:d.querySelector('.cv').value.trim()})).filter(c=>c.field);
+ const r={enabled:$('r_state').value!=='off',mode:($('r_state').value==='shadow'||$('r_state').value==='drop')?$('r_state').value:undefined,severity:v('r_level'),name:v('r_name'),events:EVSEL.size?[...EVSEL]:undefined,
+  conds:conds.length?conds:undefined,logic:conds.length>1?v('r_logic'):undefined,
+  match:v('r_match'),exclude:v('r_exclude'),module:v('r_module'),mnemonic:v('r_mnemonic'),
+  hosts:list('r_hosts'),count:+v('r_count')||1,window:v('r_window')||'5m',
+  group_by:v('r_group'),group_fields:list('r_gf'),cooldown:v('r_cool')||'0s',absent:v('r_absent')||undefined};
+ if(v('r_mode')==='ratio'){r.ratio_pct=+v('r_pct');r.ratio_min=+v('r_rmin')||0;if(v('r_base'))r.ratio_base=[v('r_base')]}
+ if(v('r_sev')!=='')r.max_severity=+v('r_sev');
+ return r}
+async function backtestRule(){const out=$('r_bt');out.textContent='Backtesting…';
+ try{const r=ruleFromEditor();r.name=r.name||'Backtest rule';
+  const d=await send('POST','/api/v1/rules/backtest',{rules:[r],hours:+$('r_bt_hours').value});
+  const x=(d.results||[])[0]||{matched:0,alerts:0};
+  out.innerHTML=LBF('Scanned {1} logs, matched {2}, would fire {3} times',d.scanned,x.matched,x.alerts)+
+   (x.first_fire?'; '+LBF('first {1}, last {2}',t(x.first_fire),t(x.last_fire)):'')+
+   (d.truncated?'<br><span class="bad">'+esc(d.partial_reason||'The result is incomplete')+'</span>':'')+
+   (d.warnings&&d.warnings.length?'<br><span class="bad">'+LB.tr('Logic warnings:')+' '+d.warnings.map(esc).join('; ')+'</span>':'')+
+   ((x.samples||[]).length?'<br>'+LB.tr('Samples:')+' '+x.samples.map(s2=>'<code>'+esc(s2)+'</code>').join('<br>'):'')
+ }catch(e){out.innerHTML='<span class="bad">'+esc(e.message)+'</span>'}}
+// ---------- Create rule from this log: split one log line into tickable conditions, like a mail client "create rule from this message" ----------
+let FL=null,flTimer=0;
+async function ruleFromLog(id){const m=LOGS.get(id);if(!m)return;await catalog();$('fl_err').textContent='';$('fl_prev').textContent='';
+ try{FL=await send('POST','/api/v1/rules/suggest',{line:m.raw})}catch(e){toast(e.message,'bad');return}
+ const row=(id,label,on,val)=>`<label class="flc"><input type="checkbox" id="${id}" ${on?'checked':''} data-change="flPreview"> <span>${label}</span>${val?` <code>${esc(val)}</code>`:''}</label>`;
+ let h=row('fl_host','Only this device',false,FL.host);
+ if(FL.mnemonic)h+=row('fl_mod','Module / Mnemonic',true,FL.module+' / '+FL.mnemonic);else if(FL.module)h+=row('fl_mod','Module / Program',false,FL.module);
+ h+=row('fl_sev',LBF('Level {1} and above (more severe counts too)',esc(FL.level)),false,'');
+ if(FL.events.length)h+='<div class="flg"><b>Recognized events</b> (several ticks match any of them)'+FL.events.map((e,i)=>row('fl_ev'+i,esc(evName(e)),i===0&&!/_or_above$/.test(e)&&!FL.mnemonic,'')).join('')+'</div>';
+ if(FL.fields.length)h+='<div class="flg"><b>Extracted fields</b>'+FL.fields.map((f,i)=>row('fl_f'+i,esc(FIELDS[f.name]||f.name)+' =',false,f.value)).join('')+'</div>';
+ if(FL.keywords.length)h+='<div class="flg"><b>Words in the message</b> (click to select; grey words contain digits and usually differ each time)<div class="chips" id="fl_kw">'+FL.keywords.map((k,i)=>`<label class="kwc${k.variable?' var':''}"><input type="checkbox" id="fl_k${i}" data-change="flPreview"> ${esc(k.text)}</label>`).join('')+'</div></div>';
+ $('fl_body').innerHTML=h;$('fl_name').value=FL.name;$('fl_level').value='warning';$('fl_count').value=1;$('fl_window').value='5m';$('fl_cool').value='0s';
+ FL.id=id;dlgFl.showModal();flPreview()}
+const flOn=id=>{const e=$(id);return !!e&&e.checked};
+function flRule(){const r={enabled:true,severity:$('fl_level').value,name:$('fl_name').value.trim(),count:+$('fl_count').value||1,window:$('fl_window').value.trim()||'5m',
+  group_by:'host',cooldown:$('fl_cool').value.trim()||'0s'};
+ if(flOn('fl_host'))r.hosts=[FL.host];
+ if(flOn('fl_mod')){if(FL.module)r.module=FL.module;if(FL.mnemonic)r.mnemonic=FL.mnemonic}
+ if(flOn('fl_sev'))r.max_severity=FL.severity;
+ const ev=FL.events.filter((_,i)=>flOn('fl_ev'+i));if(ev.length)r.events=ev;
+ const conds=[];FL.fields.forEach((f,i)=>{if(flOn('fl_f'+i))conds.push({field:f.name,op:'eq',value:f.value})});
+ FL.keywords.forEach((k,i)=>{if(flOn('fl_k'+i))conds.push({field:'message',op:'contains',value:k.text})});
+ if(conds.length){r.conds=conds;r.logic='all'}
+ return r}
+const flEmpty=r=>!(r.hosts||r.module||r.mnemonic||r.max_severity!=null||r.events||r.conds);
+function flPreview(){clearTimeout(flTimer);flTimer=setTimeout(flRun,350)}
+async function flRun(){if(!FL||!dlgFl.open)return;const r=flRule(),out=$('fl_prev');
+ if(r.hosts&&flEmpty({...r,hosts:null})){out.innerHTML='Limiting to one device is not enough: tick another condition, such as an event or some words.';return}
+ if(flEmpty(r)){out.textContent='No condition is ticked yet.';return}
+ out.textContent='Backtesting…';
+ try{const[t1,d]=await Promise.all([send('POST','/api/v1/rules/test',{line:LOGS.get(FL.id).raw,rules:[{...r,name:r.name||'New rule'}]}),
+   send('POST','/api/v1/rules/backtest',{rules:[{...r,name:r.name||'New rule'}],hours:+$('fl_hours').value})]);
+  if(!dlgFl.open)return;
+  const x=(d.results||[])[0]||{matched:0,alerts:0},self=(t1.hits||[]).length>0;
+  out.innerHTML=(self?'<span class="ok">✓ This rule matches the log</span>':'<span class="bad">✗ This rule does not match the log (conflicting conditions, or a count above 1 does not fire on one line)</span>')+
+   ' '+LBF('Scanned {1} logs, matched {2}, would alert {3} times',d.scanned,x.matched,x.alerts)+(d.truncated?'<br><span class="bad">'+esc(d.partial_reason||'The result is incomplete')+'</span>':'')+
+   ((x.samples||[]).length?'<br>'+LB.tr('Samples:')+' '+x.samples.slice(0,3).map(s2=>'<code>'+esc(s2)+'</code>').join('<br>'):'')
+ }catch(e){out.innerHTML='<span class="bad">'+esc(e.message)+'</span>'}}
+async function flSave(){const r=flRule();$('fl_err').textContent='';
+ if(!r.name){$('fl_err').textContent='Give the rule a name';return}
+ if(flEmpty(r)){$('fl_err').textContent='Tick at least one condition';return}
+ if(r.hosts&&flEmpty({...r,hosts:null})){$('fl_err').textContent='A single device is not a complete condition; tick one more';return}
+ if(RULES.some(x=>x.name===r.name)){$('fl_err').textContent='A rule with this name already exists; choose another';return}
+ try{await saveRules([...RULES,r]);dlgFl.close();toast('Rule saved and enabled')}catch(e){$('fl_err').textContent=e.message}}
+function flAdvanced(){const r=flRule();dlgFl.close();location.hash='#rules';editRule(-1,r)}
+async function saveRule(){const r=ruleFromEditor();
+ const rs=structuredClone(RULES);if(editing<0)rs.push(r);else rs[editing]=r;
+ try{await saveRules(rs);dlgRule.close()}catch(e){$('r_err').textContent=e.message}}
+
+// ---- Rule wizard: pick event -> pick severity and frequency -> name and confirm ----
+let WZ=0,WSEL=new Set();
+async function openWiz(){await catalog();$('wz_line').value='';$('wz_res').textContent='';WSEL=new Set();WZ=1;$('wz_q').value='';$('wz_match').value='';$('wz_exclude').value='';$('wz_hosts').value='';$('wz_err').textContent='';wizEv();wizShow();$('dlgWiz').showModal()}
+function wizEv(){const q=$('wz_q').value.trim().toLowerCase();
+ $('wz_sel').innerHTML=[...WSEL].map(id=>`<span class="chip">${esc(evName(id))} <a href="#" data-click="wizDel" data-arg="${id}">×</a></span>`).join('')||'<span class="hint">No built-in event selected (you can enter custom keywords below)</span>';
+ $('wz_evkw').innerHTML=[...WSEL].map(id=>{const k=evKw(id);return k?'<div><b>'+esc(evName(id))+': </b><code>'+esc(k)+'</code></div>':''}).filter(Boolean).join('');
+ $('wz_evp').innerHTML=CAT.groups.map(g=>{const es=CAT.events.filter(e=>e.group===g&&(!q||(e.name+e.id+(e.hint||'')+(e.keywords||'')).toLowerCase().includes(q)));
+  return es.length?`<h4>${esc(g)}</h4>`+es.map(e=>`<label title="${esc((e.hint?LB.tr(e.hint):'')+(e.keywords?'\n'+LB.tr('Matched by:')+' '+e.keywords:''))}"><input type="checkbox" ${WSEL.has(e.id)?'checked':''} data-change="wizTog" data-arg="${e.id}">${esc(e.name)}</label>`).join(''):''}).join('')}
+function wizShow(){[1,2,3].forEach(i=>$('wz'+i).style.display=i===WZ?'':'none');$('wz_step').textContent=LBF('(step {1} of 3)',WZ);
+ $('wz_back').style.display=WZ>1?'':'none';$('wz_next').textContent=WZ===3?'Save and enable':'Next'}
+function wizRule(){const[c,w]=$('wz_cnt').value.split('/');
+ const r={enabled:true,severity:document.querySelector('input[name=wz_lv]:checked').value,name:$('wz_name').value.trim(),
+  count:+c,window:w,group_by:'host',cooldown:$('wz_cool').value};
+ if(WSEL.size)r.events=[...WSEL];
+ const m=$('wz_match').value.trim(),ex=$('wz_exclude').value.trim(),hs=$('wz_hosts').value.trim();
+ if(m)r.match=m;if(ex)r.exclude=ex;if(hs)r.hosts=hs.split(/[,\uff0c\s]+/).filter(Boolean);
+ return r}
+function wizBack(){WZ--;wizShow()}
+async function wizNext(){$('wz_err').textContent='';
+ if(WZ===1){if(!WSEL.size&&!$('wz_match').value.trim()){$('wz_err').textContent='Select at least one built-in event, or enter a custom keyword or regular expression';return}}
+ if(WZ===2){const n=[...WSEL].map(evName);const m=$('wz_match').value.trim();$('wz_name').value=n.length?(n.length>2?LBF('{1} and more',n.slice(0,2).map(LB.tr).join(', ')):n.map(LB.tr).join(', ')):LBF('Custom: {1}',m.slice(0,24))}
+ if(WZ===3){if(!$('wz_name').value.trim()){$('wz_err').textContent='Enter a name';return}
+  try{await saveRules([...structuredClone(RULES),wizRule()]);$('dlgWiz').close();return}catch(e){$('wz_err').textContent=e.message;return}}
+ WZ++;
+ if(WZ===3){const r=wizRule(),lv={critical:'Critical',warning:'Warning',info:'Info'}[r.severity],[c]=$('wz_cnt').value.split('/');
+  const names=[...WSEL].map(evName).map(LB.tr).join(', '),span=s=>s.replace('m',' min').replace('h',' h');$('wz_sum').textContent=(c==='1'?LBF('When {1} occurs, raise a “{2}” alert.',names,LB.tr(lv)):LBF('When {1} occurs {2} times within {3}, raise a “{4}” alert.',names,c,span(r.window),LB.tr(lv)))+' '+(r.cooldown==='0s'?LBF('No silence: every match notifies.'):LBF('The same device notifies once per {1}.',span(r.cooldown)))+' '+LBF('It takes effect on saving and notifies the enabled channels.')}
+ wizShow()}
+async function wizTry(){const line=$('wz_line').value.trim(),res=$('wz_res');if(!line){res.innerHTML='<span class="hint">Paste a log line first</span>';return}
+ try{const r=wizRule();r.name=r.name||'Trial';const d=await send('POST','/api/v1/rules/test',{line,rules:[r]});
+  res.innerHTML=d.hits&&d.hits.length?'<span class="ok">✓ This rule would fire</span>':'<span class="bad">✗ This line would not fire</span> <span class="hint">(only event matching is checked; the occurrence count applies when it actually happens)</span>'}catch(e){res.innerHTML='<span class="bad">'+esc(e.message)+'</span>'}}
+function wizAdv(){$('dlgWiz').close();editRule(-1)}
+async function tryLine(){await catalog();try{const d=await send('POST','/api/v1/rules/test',{line:$('tline').value});const m=d.parsed;
+ const f=Object.entries(m.fields||{}).map(([k,v])=>`<code>${esc(FIELDS[k]?k+' ('+LB.tr(FIELDS[k])+')':k)}=${esc(v)}</code>`).join(' ');
+ $('tres').innerHTML=`${LB.tr('Parsed: device')} <b>${esc(m.host||'-')}</b>, ${LB.tr('level')} ${lv(m.level)}, ${LB.tr('format')} ${esc(m.vendor||'-')}${m.known?'':' <span class="bad"> '+LB.tr('(unrecognised format)')+'</span>'}, ${LB.tr('module')} ${esc(m.module||'-')}, ${LB.tr('mnemonic')} ${esc(m.mnemonic||'-')}<br>${LB.tr('Message:')} ${esc(m.message)}<br>`+
+ `${LB.tr('Events:')} ${(m.events||[]).map(e=>'<span class="chip">'+esc(evName(e))+'</span>').join(' ')||'<span class="mut">none</span>'}<br>`+(f?LB.tr('Fields:')+' '+f+'<br>':'')+
+ (d.hits&&d.hits.length?'<span class="ok">'+LB.tr('Matching rules:')+' '+d.hits.map(esc).join(', ')+'</span>':'<span class="bad">No rule matches</span>')+
+ (d.warnings&&d.warnings.length?'<br><span class="bad">'+LB.tr('Logic warnings:')+' '+d.warnings.map(esc).join('; ')+'</span>':'')+'<br><span class="hint">Only conditions are checked here; counts, ratios and cooldowns apply at runtime. Disabled rules are listed too.</span>'}catch(e){$('tres').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}}
+
+// ---------- Notification channels ----------
+let TARGETS=[],editingT=-1,NTYPES=null,NTYPES_P=null;const TN={dingtalk:'DingTalk',feishu:'Feishu',wecom:'WeCom',webhook:'Webhook',mail:'Email (local)',smtp:'Email (SMTP)'};
+async function loadTargets(){loadNtypes();TARGETS=await get('/api/v1/notify');
+ $('ntTbl').innerHTML=TARGETS.length?'<tr><th style="width:50px">Enabled</th><th>Name</th><th>Type</th><th>Address</th><th style="width:110px"></th></tr>'+
+ TARGETS.map((x,i)=>`<tr class="${x.enabled?'':'row-off'}"><td><input type="checkbox" ${x.enabled?'checked':''} data-change="toggleT" data-arg="${i}" data-checked></td><td>${esc(x.name)}${x.mode==='shadow'?' <span class="tag">Shadow</span>':''}</td><td>${TN[x.type]||esc(x.type)}</td>
+ <td class="raw">${esc(ntAddr(x))}</td><td><button data-click="editTarget" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delT" data-arg="${i}">Delete</button></td></tr>`).join('')
+ :'<tr><td class="mut">No notification channels yet. Alerts only show in the console; click “Add channel” to configure DingTalk / Feishu / WeCom / Telegram / Slack / email and more.</td></tr>'}
+function ntAddr(x){if(x.url)return x.url.replace(/(token|key)=([^&]{4})[^&]*/i,'$1=$2****');const p=x.params||{};return Object.keys(p).filter(k=>!/token|key|secret|url|spt/i.test(k)).map(k=>p[k]).join(' · ').slice(0,80)}
+async function saveTargets(ts){ts=ts.map(({status,...t})=>t);TARGETS=await send('PUT','/api/v1/notify',ts);loadTargets()}
+async function toggleT(i,on){const ts=structuredClone(TARGETS);ts[i].enabled=on;try{await saveTargets(ts)}catch(e){toast(e.message,'bad');loadTargets()}}
+async function delT(i){if(!await confirmD(LBF('Delete channel “{1}”?',TARGETS[i].name)))return;try{await saveTargets(TARGETS.filter((_,j)=>j!==i))}catch(e){toast(e.message,'bad')}}
+// The type catalogue ships with the page (/notify-types.js, generated from the same
+// registry as the API), so the type menu and every channel's fields are there on first
+// click. The API copy is only a refresh fallback if that script did not load.
+function ntSetCatalog(r){NTYPES={groups:r.groups,list:r.types,by:{}};
+ for(const t of r.types){NTYPES.by[t.id]=t;TN[t.id]=t.name}
+ ntRenderTypes()}
+function ntRenderTypes(){if(!NTYPES)return;const cur=$('n_type').value,q=($('n_search').value||'').trim().toLowerCase();
+ const hit=t=>t.id===cur||!q||(t.name+' '+t.id).toLowerCase().includes(q);
+ $('n_type').innerHTML=NTYPES.groups.map(g=>{const ts=NTYPES.list.filter(t=>t.group===g[0]&&hit(t));
+  return ts.length?`<optgroup label="${esc(g[1])}">`+ts.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')+'</optgroup>':''}).join('')
+  ||`<option value="${esc(cur)}">${esc(TN[cur]||cur)}</option>`;
+ if(cur)$('n_type').value=cur}
+function ntSearch(){ntRenderTypes()}
+if(window.NTYPES_CATALOG)ntSetCatalog(window.NTYPES_CATALOG);
+function loadNtypes(){if(NTYPES)return Promise.resolve(true);if(NTYPES_P)return NTYPES_P;
+ NTYPES_P=(async()=>{try{ntSetCatalog(await get('/api/v1/notify/types'));return true}
+  catch(e){return false}finally{NTYPES_P=null}})();
+ return NTYPES_P}
+const isLegacy=ty=>!NTYPES||!NTYPES.by[ty]||NTYPES.by[ty].legacy;
+function ntType(){const ty=$('n_type').value,t=NTYPES&&NTYPES.by[ty],dyn=!!(t&&t.fields&&t.fields.length);
+ $('n_dyn').hidden=!dyn;$('n_smtp').hidden=true;
+ for(const id of['n_urllbl','n_url','n_seclbl','n_secret'])$(id).hidden=dyn;
+ if(dyn){ntFields(ty);return}
+ const m=ty==='mail'||ty==='smtp';$('n_smtp').hidden=ty!=='smtp';
+ $('n_urllbl').textContent=m?(ty==='smtp'?'Recipients (full email addresses, comma-separated)':'Recipients (email addresses or local user names, comma-separated)'):'Webhook URL *';
+ $('n_url').placeholder=m?'ops@example.com, noc@example.com':'https://oapi.dingtalk.com/robot/send?access_token=…';
+ $('n_seclbl').textContent=ty==='smtp'?'Sign-in password':'Signing secret';$('n_secret').type='password';$('n_secret').placeholder=ty==='smtp'?'Leave empty without a sign-in account':'Fill in if signing is enabled on DingTalk / Feishu (optional)'}
+let ntVals={};
+function ntBodyType(){Object.assign(ntVals,ntCollect());ntFields($('n_type').value)}
+function ntExample(a,el){const t=NTYPES.by[$('n_type').value],f=(t.fields||[]).find(x=>x.examples);if(!f||el.value==='')return;const cur=$('np_'+f.key);cur.value=f.examples[+el.value].body;el.value=''}
+function ntFields(ty){const t=NTYPES.by[ty],custom=(ntVals.body_type||'json')==='custom';
+ $('n_dyn').innerHTML=(t.fields||[]).filter(f=>custom||(f.key!=='body'&&f.key!=='content-type')).map(f=>{const id='np_'+f.key,v=ntVals[f.key]??f.default??'';
+  const lbl=`<label for="${id}">${esc(f.label)}${f.required?' *':''}</label>`;
+  const hint=f.help?`<div class="hint" style="grid-column:2">${esc(f.help)}</div>`:'';
+  if(f.options&&f.options.length)return lbl+`<select id="${id}" data-np="${esc(f.key)}"${f.key==='body_type'?' data-change="ntBodyType"':''}>`+f.options.map((o,i)=>`<option value="${esc(o)}"${o===v?' selected':''}>${esc((f.option_names||[])[i]||o)}</option>`).join('')+'</select>'+hint;
+  if(f.key==='headers'||f.key==='body')return lbl+(f.examples?`<select data-change="ntExample" style="grid-column:2"><option value="">Fill in an example for the receiving API…</option>`+f.examples.map((e,i)=>`<option value="${i}">${esc(e.name)}</option>`).join('')+'</select>':'')+`<textarea id="${id}" data-np="${esc(f.key)}" style="grid-column:2" rows="${f.key==='body'?5:2}" placeholder="${esc(f.placeholder||'')}">${esc(v)}</textarea>`+hint;
+  return lbl+`<input id="${id}" data-np="${esc(f.key)}" type="${f.secret?'password':'text'}" autocomplete="off" value="${esc(v)}" placeholder="${esc(f.placeholder||'')}">`+hint}).join('')}
+function ntCollect(){const p={};for(const e of $('n_dyn').querySelectorAll('[data-np]')){const v=e.value.trim();if(v)p[e.dataset.np]=v}return p}
+function editTarget(i){editingT=i;const x=i<0?{enabled:true,type:'dingtalk'}:TARGETS[i];$('n_err').textContent='';$('n_search').value='';ntVals={...(x.params||{}),url:x.url||'',secret:x.secret||'',server:x.server||'',tls:x.tls||'',from:x.from||'',user:x.user||''};ntRenderTypes();
+ $('n_name').value=x.name||'';$('n_enabled').checked=!!x.enabled;
+ if(![...$('n_type').options].some(o=>o.value===x.type))$('n_type').innerHTML=`<option value="${esc(x.type)}">${esc(TN[x.type]||x.type)}</option>`;
+ $('n_type').value=x.type;$('n_url').value=x.url||'';$('n_secret').value=x.secret||'';$('n_server').value=x.server||'';$('n_tls').value=x.tls||'starttls';$('n_from').value=x.from||'';$('n_user').value=x.user||'';ntType();
+ if(!dlgNt.open)dlgNt.showModal();
+ // Fill in the full type list and dynamic fields when the catalogue arrives; if it fails, say so
+ // in the dialog instead of leaving the click looking dead. The legacy fields above stay usable.
+ loadNtypes().then(ok=>{if(!dlgNt.open||editingT!==i)return;
+  if(!ok){$('n_err').innerHTML='<span class="bad">Channel type list failed to load; only the common channels can be added right now. Check the network, close and retry.</span>';return}
+  if($('n_type').value===x.type)ntType()})}
+const formT=()=>{const ty=$('n_type').value,base={enabled:$('n_enabled').checked,name:$('n_name').value.trim()||TN[ty],type:ty};
+ if(!isLegacy(ty))return{...base,params:ntCollect()};
+ const t=NTYPES&&NTYPES.by[ty];
+ if(t&&t.fields&&t.fields.length){const p=ntCollect(),params={};
+  for(const k of['at','headers','method','body_type','content-type','body','success-match','proxy','ca-file','insecure'])if(p[k])params[k]=p[k];
+  return{...base,url:p.url||'',secret:p.secret||'',params,...(ty==='smtp'?{server:p.server||'',tls:p.tls||'starttls',from:p.from||'',user:p.user||''}:{})}}
+ return{...base,url:$('n_url').value.trim(),secret:$('n_secret').value.trim(),...(ty==='smtp'?{server:$('n_server').value.trim(),tls:$('n_tls').value,from:$('n_from').value.trim(),user:$('n_user').value.trim()}:{})}};
+async function testTarget(){const b=$('n_test');b.disabled=true;$('n_err').innerHTML='Sending…';
+ try{await send('POST','/api/v1/notify/test',formT());$('n_err').innerHTML='<span class="ok">Test message sent; check the destination</span>'}
+ catch(e){$('n_err').innerHTML='<span class="bad">'+LB.tr('Test send failed:')+' '+esc(e.message)+'</span>'}finally{b.disabled=false}}
+async function saveTarget(){const ts=structuredClone(TARGETS);if(editingT<0)ts.push(formT());else ts[editingT]=formT();
+ try{await saveTargets(ts);dlgNt.close()}catch(e){$('n_err').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}}
+
+// ---------- System ----------
+const HN={storage:'Storage',audit_write:'Audit log writes',syslog_listener:'Syslog listener',processing_queue:'Processing backlog',audit_integrity:'Audit log integrity',notify_channels:'Notifications',inputs:'Inputs',syslog_tls:'Syslog TLS listener',disk:'Executable directory',archive_disk:'Archive disk space',archive:'Log archive writes'};
+function fmtBytes(n){
+ if(!Number.isFinite(n)||n<0)return '—';
+ const units=['B','KiB','MiB','GiB','TiB','PiB'];
+ let i=0;
+ while(n>=1024&&i<units.length-1){n/=1024;i++}
+ return n.toFixed(i?1:0)+' '+units[i]
+}
+function diskSummary(a){
+ if(!a.disk_known)return '<span class="bad">Disk space unavailable</span>';
+ const pct=a.free_pct>0&&a.free_pct<0.1?'&lt;0.1':a.free_pct.toFixed(1);
+ return '<span class="'+(a.disk_low?'bad':'ok')+'">'+pct+'% ('+fmtBytes(a.free_bytes)+' / '+fmtBytes(a.total_bytes)+')</span>'
+}
+function volumeRow(label,v){
+ return v?`<tr><th>${label}</th><td><code>${esc(v.dir||'—')}</code> · ${diskSummary(v)}</td></tr>`:''
+}
+function srcThresholdOptions(x){const cur=x.threshold_min>0?x.threshold_min:0;const opts=[[0,'Off (default)'],[10,'10 minutes'],[30,'30 minutes'],[60,'1 hour'],[360,'6 hours']];if(cur&&!opts.some(o=>o[0]===cur))opts.push([cur,cur+' min']);return opts.map(([v,n])=>`<option value="${v}" ${cur===v?'selected':''}>${n}</option>`).join('')}
+async function loadSys(){
+ get('/api/v1/version').then(v=>{const e=$('sysVersion');if(e)e.textContent=v.version||'-'}).catch(()=>{});
+ renderInputs(await get('/api/v1/inputs'))
+ try{const a=await get('/api/v1/archive');$('archDir').textContent=a.dir;
+  $('archTbl').innerHTML=`<tr><th>Covers</th><td>${a.days?LBF('{1} days (oldest {2})',a.days,esc(a.oldest)):'None yet'}, ${LBF('{1} devices',a.hosts)}</td></tr>`+
+  `<tr><th>Size</th><td>${fmtBytes(a.bytes)}</td></tr>`+
+  volumeRow('Executable directory',a.program)+volumeRow('Startup working directory',a.working)+
+  volumeRow('Data directory space',a.data)+volumeRow('Archive disk space',a)+
+  `<tr><th>Searchable here</th><td>${a.db_retention_days?LBF('Last {1} days',a.db_retention_days):LB.tr('All (never pruned)')}; ${LB.tr('older logs are in the archive files')}</td></tr>`+
+  (a.errors?`<tr><th>Write failures</th><td class="bad">${LBF('{1} times: {2}',a.errors,esc(a.last_error||''))}</td></tr>`:'')}catch(e){$('archDir').textContent='—';$('archTbl').innerHTML='<tr><td class="bad">Archive information unavailable</td></tr>'}
+ const srcs=await get('/api/v1/sources');
+ $('srcTbl').innerHTML=srcs&&srcs.length?'<tr><th>Source</th><th>Device name</th><th>Last 24h</th><th>Last seen</th><th>Status</th><th>Silence threshold</th></tr>'+srcs.map(x=>`<tr><td>${esc(x.source)}</td><td>${esc(x.host||'-')}</td><td>${x.count_24h} </td><td>${t(x.last_seen)}</td><td>${x.silent?'<span class="bad">Silent</span>':'<span class="ok">OK</span>'}</td><td><select data-change="srcThreshold" data-arg="${esc(x.source)}">${srcThresholdOptions(x)}</select></td></tr>`).join(''):'<tr><td class="hint">No logs received yet</td></tr>';
+ const u=await get('/api/v1/unrecognized');
+ $('unkTbl').innerHTML=u.length?'<tr><th>Source</th><th>Device name</th><th>Inputs</th><th>Count</th><th>Last seen</th><th>Recent samples</th></tr>'+u.map(x=>`<tr><td>${esc(x.source)}</td><td>${esc(x.host||'-')}</td><td>${esc(x.input)}</td><td>${x.count}</td><td>${t(x.last)}</td><td class="raw">${x.sample.map(esc).join('<br>')}</td></tr>`).join(''):'<tr><td class="hint">No unrecognized logs</td></tr>'}
+// The address switches should use is computed by the server (when the console was opened via localhost, substitute this machine LAN IP); when it cannot be computed, prompt for this machine IP, never localhost.
+function sendHostOf(x){return (x&&x.send_host)||'this server\'s IP'}
+var LXTARGET=null,LXTIMER=null;
+function linuxCmd(){const x=LXTARGET;if(!x)return '';return `echo '*.* action(type="omfwd" target="${x.h}" port="${x.p}" protocol="tcp" action.resumeRetryCount="-1" queue.type="LinkedList" queue.size="10000")' | sudo tee /etc/rsyslog.d/90-logbell.conf >/dev/null && sudo systemctl restart rsyslog && logger -t logbell-test "hello from $(hostname)"`}
+function renderLinuxCmd(){$('lxCmd').textContent=linuxCmd()||'-'}
+function copyLinuxCmd(){const v=linuxCmd();if(v&&navigator.clipboard)navigator.clipboard.writeText(v).then(()=>toast('Copied'),()=>toast('Copy failed','bad'))}
+// Poll the source list: a source that "only received logs after the click" appearing means this server is connected.
+async function watchLinux(){
+ clearInterval(LXTIMER);const t0=Date.now(),msg=$('lxMsg');msg.className='hint';msg.textContent='Waiting… (up to 2 minutes)';
+ let base=null;
+ const tick=async()=>{
+  try{const l=await get('/api/v1/logs?'+new URLSearchParams({q:'logbell-test'}))||[],top=l.reduce((n,x)=>Math.max(n,x.id),0);
+   if(base===null)base=top;else{const n=l.find(x=>x.id>base);
+    if(n){clearInterval(LXTIMER);msg.className='ok';msg.textContent='Test log received, connected:';msg.append(' '+(n.host||n.source));loadSys();return}}}catch(e){}
+  if(Date.now()-t0>120000){clearInterval(LXTIMER);msg.className='bad';msg.textContent='No test log arrived within 2 minutes. Check that the server can reach the address and port above (firewall) and run systemctl status rsyslog.'}
+ };
+ LXTIMER=setInterval(tick,3000);tick();
+}
+function renderInputs(list){
+ const x0=list.find(x=>x.name==='syslog')||list[0]||{},h=sendHostOf(x0);$('slRun').textContent=(x0.addr||'-').replace(/^:/,h+':').replace(/^0\.0\.0\.0:/,h+':');
+ document.querySelectorAll('.sendHost').forEach(e=>e.textContent=h);
+ LXTARGET=(x0.addr&&!x0.detail)?{h:h,p:(x0.addr.split(':').pop()||'514')}:null;renderLinuxCmd();
+ $('slState').innerHTML=!x0.addr?'':x0.detail?'<span class="bad">'+esc(x0.detail)+'</span>':'<span class="ok">● Receiving</span>';
+ if(ME.role==='admin'&&document.activeElement!==$('slAddr'))get('/api/v1/syslog-addr').then(r=>{$('slAddr').value=r.saved||''}).catch(()=>{});
+ const tx=list.find(x=>x.name==='syslog-tls')||{};
+ $('tlsRun').textContent=tx.addr?tx.addr.replace(/^:/,sendHostOf(tx)+':').replace(/^0\.0\.0\.0:/,sendHostOf(tx)+':'):'-';
+ $('tlsState').innerHTML=!tx.addr?'<span class="hint">'+esc(tx.detail||'')+'</span>':tx.detail?'<span class="bad">'+esc(tx.detail)+'</span>':'<span class="ok">● Receiving</span>'+(tx.mtls?' (mTLS)':'');
+ $('tlsFp').textContent=tx.fingerprint||'-';
+ if(ME.role==='admin'&&document.activeElement!==$('tlsCA'))get('/api/v1/syslog-tls').then(r=>{$('tlsOn').checked=!r.disabled;$('tlsAddr').value=r.addr||'';$('tlsReq').checked=!!r.require_client;$('tlsCA').value=r.client_ca||''}).catch(()=>{});
+ get('/api/v1/file-watch').then(r=>{renderFW(r)}).catch(()=>{});
+ if(ME.role==='admin')get('/api/v1/web-tls').then(renderWebTLS).catch(()=>{});}
+function renderFW(r){if(!r)return;
+ const ov=r.oversized?'; '+LBF('{1} overlong lines skipped',r.oversized):'';
+ $('fwStat').innerHTML=(!r.enabled?'<span class="hint">Disabled</span>':(r.files||0)===0?'<span class="hint">● Enabled, no matching files yet</span>':'<span class="ok">● '+LBF('Watching {1} files ({2} lines read)',esc(String(r.files)),esc(String(r.lines||0)))+ov+'</span>')+(r.last_error?'<br><span class="bad">'+esc(r.last_error)+'</span>':'');
+ if(ME.role==='admin'&&document.activeElement!==$('fwPaths')&&document.activeElement!==$('fwOn')){$('fwOn').checked=!!r.enabled;$('fwPaths').value=(r.patterns||[]).join('\n');}}
+async function saveFileWatch(){try{const paths=$('fwPaths').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+ const r=await api('PUT','/api/v1/file-watch',{enabled:$('fwOn').checked,paths});renderFW(r);$('fwMsg').textContent='Saved and applied immediately'}catch(e){$('fwMsg').textContent=e.message}}
+const WTMODE={self:'Self-signed certificate',upload:'Uploaded certificate',acme:"Let's Encrypt automatic certificate",off:'Disabled (HTTP only)'};
+function webTLSMode(){const m=$('wtMode').value;$('wtUpload').style.display=m==='upload'?'':'none';$('wtAcme').style.display=m==='acme'?'':'none';
+ if(m==='upload'||m==='acme')$('wtRedirect').checked=true;if(m==='self')$('wtRedirect').checked=false;$('wtRedirect').disabled=m==='off'}
+function renderWebTLS(r){if(!r)return;
+ $('wtState').innerHTML=r.mode==='off'?'<span class="bad">● HTTPS disabled, passwords sent in plain text</span>':'<span class="ok">● HTTPS enabled</span> '+esc(WTMODE[r.mode]||r.mode);
+ const c=r.cert;const dl=$('wtCertDl');if(dl)dl.style.display=c?'':'none';$('wtCert').textContent=c?(LBF('Certificate: {1}, expires {2}, SHA-256 {3}',(c.dns_names||[]).join(', '),t(c.not_after),c.fingerprint)):(r.mode==='acme'?'Certificate not issued yet (requested automatically on first visit via the domain)':'');
+ if(document.activeElement&&document.activeElement.id&&document.activeElement.id.startsWith('wt'))return;
+ $('wtMode').value=r.mode;$('wtDomain').value=r.domain||'';$('wtEmail').value=r.email||'';$('wtRedirect').checked=!!r.redirect;webTLSMode();$('wtRedirect').checked=!!r.redirect;
+ const lock=!!r.locked;$('wtLock').style.display=lock?'':'none';
+ if(lock)$('wtLock').textContent=LBF('Locked by startup flags ({1}); remove the flags and restart to change it here.',r.lock_reason||'');
+ ['wtMode','wtDomain','wtEmail','wtRedirect','wtCertPem','wtKeyPem','wtSave'].forEach(id=>{$(id).disabled=lock});
+ if(r.warnings&&r.warnings.length)$('wtMsg').textContent=r.warnings.join('; ')}
+async function saveWebTLS(){const m=$('wtMode').value;
+ if(m==='off'&&!await confirmD('With HTTPS off, passwords and sessions travel in plain text and anyone on the network can eavesdrop. Disable HTTPS anyway?'))return;
+ try{const r=await api('PUT','/api/v1/web-tls',{mode:m,domain:$('wtDomain').value,email:$('wtEmail').value,redirect:$('wtRedirect').checked,cert_pem:$('wtCertPem').value,key_pem:$('wtKeyPem').value});
+  $('wtCertPem').value='';$('wtKeyPem').value='';renderWebTLS(r);
+  $('wtMsg').textContent=LBF('Saved and applied. Reopen the console at the {1} address',(m==='off'?'http':'https')+'://');
+  if((m==='off')!==(location.protocol==='http:'))setTimeout(()=>{location.href=(m==='off'?'http:':'https:')+'//'+location.host+location.pathname+location.hash},1200);
+ }catch(e){$('wtMsg').textContent=e.message}}
+async function saveSyslogTLS(){try{await api('PUT','/api/v1/syslog-tls',{disabled:!$('tlsOn').checked,addr:$('tlsAddr').value,require_client:$('tlsReq').checked,client_ca:$('tlsCA').value});$('tlsMsg').textContent='Saved; restart LogBell to apply'}catch(e){$('tlsMsg').textContent=e.message}}
+async function saveSyslogAddr(){try{const r=await api('PUT','/api/v1/syslog-addr',{addr:$('slAddr').value});$('slAddr').value=r.saved;$('slMsg').textContent=r.saved?'Saved; restart LogBell to apply':'Restored the default (:514); applies after restart'}catch(e){$('slMsg').textContent=e.message}}
+async function srcThreshold(source,v){try{await api('PUT','/api/v1/sources',{source,threshold_min:+v});loadSys()}catch(e){toast(e.message,'bad');loadSys()}}
+async function resetUnknown(){await api('DELETE','/api/v1/unrecognized');loadSys()}
+$('rsFile').addEventListener('change',function(){
+ $('rsName').textContent=this.files[0]?.name||'No backup file selected';
+ $('rsMsg').textContent=''
+});
+async function restore(){const f=$('rsFile').files[0];if(!f){$('rsMsg').textContent='Choose a backup file first';return}
+ if(!await confirmD('Restoring replaces all current settings. Continue?'))return;
+ try{const r=await api('POST','/api/v1/restore',JSON.parse(await f.text()));$('rsMsg').textContent=r.users?'Settings and accounts restored. Please sign in again.':'Settings restored';if(r.users)setTimeout(()=>location.href='/login.html',1500)}
+ catch(e){
+  const message=String(e.message||'');
+  const partial=message.startsWith('the configuration was restored but the accounts were not');
+  const fallback=partial?'Settings restored, but account recovery failed. Check the account data in the backup.':e instanceof SyntaxError?'The backup file is not valid JSON.':'Restore failed. Check the backup file and encryption key.';
+  // The browser's own JSON error and the partial-restore notice have a translated sentence; other server errors are shown as sent.
+  $('rsMsg').textContent=partial||e instanceof SyntaxError?fallback:message||fallback
+ }}
+
+// ---------- Accounts and audit ----------
+async function logout(){await api('POST','/api/v1/logout',{}).catch(()=>{});location.href='/login.html'}
+async function changePw(){if($('pw_new').value!==$('pw_new2').value){$('pw_err').textContent='The new passwords do not match';return}
+ try{await api('POST','/api/v1/password',{old_password:$('pw_old').value,new_password:$('pw_new').value});toast('Password changed. Please sign in again.');setTimeout(logout,900)}catch(e){$('pw_err').textContent=e.message}}
+function genPw(){const cs='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789-_!@#%',a=crypto.getRandomValues(new Uint8Array(16));return [...a].map(x=>cs[x%cs.length]).join('')+'a1A-'}
+let USERS=[],editingU=-1;
+async function loadUsers(){USERS=(await get('/api/v1/users')).users;
+ $('userTbl').innerHTML='<tr><th>Username</th><th>Role</th><th>Status</th><th>Last sign-in</th><th>Password changed</th><th></th></tr>'+USERS.map((u,i)=>`<tr class="${u.disabled?'row-off':''}"><td>${esc(u.name)}</td><td>${{admin:'Admin',operator:'Operator',viewer:'Viewer'}[u.role]}</td>
+ <td>${u.disabled?'Disabled':u.must_change?'Must change password':'OK'}</td><td>${u.last_login&&!u.last_login.startsWith('0001')?t(u.last_login):'-'}</td><td>${t(u.pass_changed)}</td>
+ <td><button data-click="editUser" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delUser" data-arg="${i}">Delete</button></td></tr>`).join('')}
+function editUser(i){editingU=i;const u=i<0?{role:'viewer'}:USERS[i];$('uTitle').textContent=i<0?'New account':LBF('Edit account {1}',u.name);
+ $('u_name').value=u.name||'';$('u_name').disabled=i>=0;$('u_role').value=u.role;$('u_dis').checked=!!u.disabled;$('u_pw').value=i<0?genPw():'';
+ $('u_pwl').textContent=i<0?'Initial password':'Reset password';$('u_pw').placeholder=i<0?'':'Leave empty to keep';$('u_err').textContent='';dlgUser.showModal()}
+async function saveUser(){const b={name:$('u_name').value.trim(),role:$('u_role').value,disabled:$('u_dis').checked,password:$('u_pw').value};
+ try{await api(editingU<0?'POST':'PUT','/api/v1/users',b);dlgUser.close();loadUsers()}catch(e){$('u_err').textContent=e.message}}
+async function delUser(i){if(!await confirmD(LBF('Delete account {1}?',USERS[i].name)))return;try{await api('DELETE','/api/v1/users?name='+encodeURIComponent(USERS[i].name));loadUsers()}catch(e){toast(e.message,'bad')}}
+// Audit details: render the request content as "field: value", long lists as counts only, and the raw text under "raw content", instead of pasting whole JSON into the table.
+const AK={name:'Name',role:'Role',user:'Accounts',username:'Accounts',password:'Password',new_password:'New password',old_password:'Current password',expires_days:'Days valid',scope:'Permission scope',
+ rule:'Rule',key:'Object',comment:'Note',reason:'Reason',host:'Devices',hours:'Duration (hours)',minutes:'Duration (minutes)',url:'Address',addr:'Address',enabled:'Enabled',disabled:'Disabled',
+ source:'Source',threshold_min:'Silence threshold (minutes)',type:'Type',secret:'Secret',community:'Community',version:'Version',id:'ID'};
+const AV={viewer:'Viewer',operator:'Operator',admin:'Admin',read:'Viewer',true:'Yes',false:'No'};
+function auditDetail(d){if(!d)return'';let v;try{v=JSON.parse(d)}catch(e){return `<span class="raw">${esc(d.slice(0,300))}</span>`}
+ const val=x=>Array.isArray(x)?LBF('{1} items',x.length):x&&typeof x==='object'?LBF('{1} fields',Object.keys(x).length):x===''?LB.tr('(empty)'):String(AV[String(x)]??x);
+ const parts=Array.isArray(v)?[`${v.length} items`]:v&&typeof v==='object'?Object.entries(v).map(([k,x])=>`${esc(AK[k]||k)}: ${esc(val(x))}`):[esc(val(v))];
+ return parts.join('; ')+` <details class="hint"><summary>Raw content</summary><span class="raw">${esc(d)}</span></details>`}
+// Operations from old versions that had no Chinese name and recorded the API path directly.
+const OLDACT={'PUT /api/v1/sources':'change log source settings','POST /api/v1/rules/backtest':'backtest rule on log history'};
+async function loadAudit(){const a=await get('/api/v1/audit');
+ $('auditTbl').innerHTML='<tr><th>#</th><th style="width:150px">Time</th><th>User</th><th>IP</th><th>Action</th><th>Result</th><th>Details</th></tr>'+a.map(e=>`<tr><td>${e.seq}</td><td>${t(e.time)}</td><td>${esc(e.user)}</td><td>${esc(e.ip)}</td><td>${esc(OLDACT[e.action]||e.action)}${e.target?' <span class="tag">'+esc(e.target)+'</span>':''}</td>
+ <td>${e.result==='ok'?'<span class="ok">Sent</span>':'<span class="bad">Failed</span>'}</td><td style="max-width:520px">${auditDetail(e.detail)}</td></tr>`).join('')}
+async function verifyAudit(){const r=await get('/api/v1/audit/verify');$('auditMsg').innerHTML=r.ok?'<span class="ok">✓ '+esc(r.message)+'</span> <span class="hint">'+LB.tr('Last hash')+' '+esc((r.last_hash||'').slice(0,16))+'…</span>':'<span class="bad">✗ '+esc(r.message)+'</span>'}
+
+(async()=>{ME=await get('/api/v1/me');CSRF=ME.csrf;$('who').innerHTML='';$('who').append(ME.user+' (',Object.assign(document.createElement('span'),{textContent:LB.tr(ME.role_name)}),')');
+ if(ME.role!=='admin')document.querySelectorAll('.adm').forEach(e=>e.style.display='none');
+ if(ME.must_change){$('pwTitle').textContent='First sign-in: please change your password';$('pwCancel').style.display='none';document.body.classList.add('forcepw');dlgPw.show();return}
+ route();loadLogs();refresh();connect();setInterval(refresh,5000)})();
+
+// ---- Event delegation: pages use no inline event handlers, so the CSP can forbid inline scripts ----
+// data-click / data-change / data-input = global function name; data-arg = argument (pure numbers passed as numbers); data-checked = append the checked state
+const ACT={
+ retryMatch:a=>retryMatch(a),
+ monSort:k=>monSort(k),
+ monToggleSel:(k,el)=>monToggleSel(k,el),
+ monToggleAllSel:(a,el)=>monToggleAllSel(a,el),
+ renderMonitored:()=>renderMonitored(),
+ pmSetFilt:(di,el)=>pmSetFilt(di,el),
+ pmAdvToggle:()=>pmAdvToggle(),
+ pmDevAdv:di=>pmDevAdv(di),
+ pmV3Marks:()=>pmV3Marks(),
+ pmDevProtoChange:di=>pmDevProtoChange(di),
+ pmToggleAll:(di,el)=>pmToggleAll(di,el),
+ removeParent:(a,el)=>el.parentNode.remove(),
+ evDel:a=>{EVSEL.delete(a);renderEv()},
+ evToggle:(a,el)=>{el.checked?EVSEL.add(a):EVSEL.delete(a);renderEv()},
+ fillPw:()=>{$('u_pw').value=genPw()},
+ filterHost:a=>{$('host').value=a;loadLogs();$('logCard').scrollIntoView({block:'start'})},
+ logRow:(a,el,ev)=>{if(!ev.target.closest('a'))toggleLog(a)},
+ toggleHistLog:(a,el,ev)=>{if(!ev.target.closest('a,button'))toggleHistLog(a)},
+ toggleAlertSel:(i,el)=>{const x=ALERTS[i];if(!x)return;const k=alertSelKey(x);el.checked?ASEL.add(k):ASEL.delete(k);
+  const card=el.closest('.acard');if(card)card.classList.toggle('checked',el.checked);updateBatchBar()},
+ toggleAllAlerts:(a,el)=>{ASHOW.forEach(([x])=>{if(canAckAlert(x)){const k=alertSelKey(x);el.checked?ASEL.add(k):ASEL.delete(k)}});renderAlerts()},
+ copyLinuxCmd,watchLinux,
+ openDlg:a=>$(a).showModal(),
+ closeDlg:a=>$(a).close(),
+ wizTog:(a,el)=>{el.checked?WSEL.add(a):WSEL.delete(a);wizEv()},
+ wizDel:a=>{WSEL.delete(a);wizEv()},
+};
+function dispatch(type,ev){
+ const el=ev.target.closest&&ev.target.closest('[data-'+type+']');if(!el)return;
+ const name=el.dataset[type],fn=ACT[name]||window[name];if(typeof fn!=='function')return;
+ const args=[];if('arg' in el.dataset){const a=el.dataset.arg;args.push(/^-?\d+$/.test(a)?+a:a)}
+ try{const r=ACT[name]?fn(args[0],el,ev):fn(...args.concat('checked' in el.dataset?[el.checked]:[]));
+  if(r&&r.catch)r.catch(e=>toast(e.message,'bad'))}catch(e){toast(e.message,'bad')}
+ if(type==='click'&&(el.tagName==='A'||el.tagName==='BUTTON'))ev.preventDefault();
+}
+['click','change','input'].forEach(t=>document.addEventListener(t,e=>dispatch(t,e)));
+document.addEventListener('submit',e=>{if('nosubmit' in e.target.dataset)e.preventDefault()});
+
+
+// ---------- Port traffic monitor (SNMP) ----------
+// PM is the editable inventory. Only snapshots returned by the server are saved.
+let PM=[], PM_SORT={k:'',dir:1}, pmBusy=false, pmReady=false, PM_EDIT=null; // null = device list; a device = one-time editor for it
+const pmBase=new WeakMap(), pmFilters=new WeakMap();
+// Port settings of devices deleted in this session, keyed by address, so
+// delete-then-re-add of the same switch restores the saved ports instead
+// of losing them. Session only: a page reload drops it, and the delete
+// confirmation says so. The community is never kept here.
+const pmDeleted=new Map();
+const pmAddrKey=(a,port)=>String(a||'').trim().toLowerCase().replace(/:(\d+)$/,(m,p)=>port?'':m)+':'+(Number(port)||161);
+const pmAddrShow=d=>esc(d.addr)+((d.port&&d.port!==161)?':'+d.port:'');
+function pmRememberDeleted(d){
+ const saved=pmBase.get(d)?.device;
+ const ports=(saved?.ports||d.ports||[]).map(p=>({...p}));
+ if(!ports.length)return;
+ pmDeleted.set(pmAddrKey(d.addr,d.port),{name:d.name,port:d.port||161,enabled:d.enabled,interval_sec:d.interval_sec,confirm:d.confirm,ports});
+}
+const pmFields=['enabled','tag','min_mbps','up_pct','down_pct','abs_up_mbps','abs_down_mbps','name','alias','speed_mbps','oper_status'];
+function pmRemember(d,saved){
+ pmBase.set(d,{device:saved,ports:new Map((saved.ports||[]).map(p=>[p.index,p]))});
+}
+function pmState(d,p){
+ const old=pmBase.get(d)?.ports.get(p.index);
+ if(!old)return 'Not saved';
+ return pmFields.every(k=>(old[k]||'')===(p[k]||''))?'Saved':'Modified';
+}
+function pmLabel(d,p,state){
+ if(state!=='Modified')return state;
+ return pmBase.get(d).ports.get(p.index).enabled?'Pending (was on)':'Pending (was off)';
+}
+function pmDirty(d){
+ const old=pmBase.get(d)?.device;
+ return !old || ['enabled','interval_sec','confirm','port','community','snmp_version','v3_user','v3_auth_proto','v3_auth_pass','v3_priv_proto','v3_priv_pass'].some(k=>old[k]!==d[k]) ||
+ d.ports.some(p=>pmState(d,p)!=='Saved');
+}
+function pmLock(busy){
+ pmBusy=busy;
+ $('p-ports').inert=busy;
+ $('p-ports').setAttribute('aria-busy',String(busy));
+ // Visible double-submit guard: a slow discovery must not look like
+ // nothing happened, or the operator clicks add again and duplicates it.
+ document.querySelectorAll('[data-click=addPortDev],[data-click=savePortMon],[data-click=pmSaveSelected]').forEach(el=>{
+  el.disabled=busy||!PM_EDIT&&el.dataset.click!=='addPortDev';
+  if(el.dataset.click==='addPortDev')el.textContent=busy?'Discovering ports…':'Add device & discover ports'});
+}
+function pmMessage(text,error=false){
+ $('pm_msg').textContent=text;
+ $('pm_msg').className=error?'bad':'hint';
+}
+async function loadPortMon(){
+ if(pmBusy||(pmReady&&PM.some(pmDirty)))return;
+ pmLock(true);
+ try{
+  const saved=await get('/api/v1/portmon');
+  PM=saved.map(s=>{
+   const d=structuredClone(s);
+   d.ports ||= [];
+   pmRemember(d,s);
+   return d;
+  });
+  pmReady=true;
+  if(PM_EDIT)PM_EDIT=PM.find(d=>d.addr===PM_EDIT.addr)||null;
+  pmMessage('');
+  renderPortMon();
+ }catch(e){
+  pmReady=false;
+  pmMessage(e.message,true);
+  const retry=document.createElement('button');
+  retry.dataset.click='loadPortMon';
+  retry.textContent='Reload';
+  $('pm_msg').append(retry);
+ }
+ finally{pmLock(false)}
+}
+function pmSortBy(k){
+ if(PM_SORT.k===k)PM_SORT.dir=-PM_SORT.dir;
+ else PM_SORT={k,dir:1};
+ renderPortMon();
+}
+function pmSetFilt(di,el){
+ pmFilters.set(PM[di],el.value);
+ renderPortMon();
+}
+function pmVisible(d,p){
+ switch(pmFilters.get(d)){
+ case 'sel':return p.enabled;
+ case 'unsel':return !p.enabled;
+ case 'saved':return pmState(d,p)==='Saved';
+ case 'pending':return pmState(d,p)!=='Saved';
+ default:return true;
+ }
+}
+function pmSummary(di){
+ const d=PM[di];
+ const saved=pmBase.get(d);
+ const shown=$('pmBox'+di).querySelectorAll('[data-pm$=":enabled"]');
+ const checked=Array.from(shown).filter(el=>el.checked).length;
+ const all=$('pmAll'+di);
+ all.checked=checked>0&&checked===shown.length;
+ all.indeterminate=checked>0&&checked<shown.length;
+ all.disabled=!shown.length;
+ const stats=[['Port',d.ports.length],['Visible',shown.length],['Checked',d.ports.filter(p=>p.enabled).length],
+ ['Saved ports',saved?.ports.size||0],['Saved with monitoring on',saved?.device.ports?.filter(p=>p.enabled).length||0]];
+ $('pmStats'+di).innerHTML=stats.map(([label,n])=>'<span>'+label+'</span> <b>'+n+'</b>').join(' · ')+
+ (pmDirty(d)?' · <strong class="warn">Unsaved changes</strong>':'');
+}
+function pmEdit(el){
+ if($('pm_msg').textContent)pmMessage('');
+ const [di,key,field]=(el.dataset.pm||el.dataset.pmd).split(':');
+ const d=PM[di], obj=field?d.ports[key]:d;
+ obj[field||key]=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value;
+ if(!field&&key==='v3_user')d.snmp_version=String(el.value).trim()?'v3':'v2c';
+ if(field){
+  const state=pmState(d,obj),badge=el.closest('tr').querySelector('.pm-state');
+  badge.textContent=pmLabel(d,obj,state);
+  badge.classList.toggle('ok',state==='Saved');
+ }
+ return di;
+}
+$('pmDevs').addEventListener('input',e=>{
+ if(e.target.matches('[data-pm],[data-pmd]'))pmSummary(pmEdit(e.target));
+});
+function pmBulk(di,mode){
+ const box=$('pmBox'+di);
+ for(const el of box.querySelectorAll('[data-pm$=":enabled"]')){
+  el.checked=mode==='invert'?!el.checked:mode;
+  pmEdit(el);
+ }
+ pmSummary(di);
+}
+function pmToggleAll(di,el){pmBulk(di,el.checked)}
+function pmInvert(di){pmBulk(di,'invert')}
+function pmClear(di){pmBulk(di,false)}
+function pmNum(v){return v==null?'':v}
+function pmSortVal(pr,lv,k){switch(k){
+ case 'enabled':return pr.enabled?1:0;case 'name':return (pr.name||'').toLowerCase();
+ case 'status':return lv.oper_status||pr.oper_status||0;case 'in':return lv.in_mbps||0;
+ case 'out':return lv.out_mbps||0;case 'tag':return (pr.tag||'').toLowerCase();
+ default:return pr[k]||0}}
+function pmAdvToggle(){const row=$('pm_v3'),open=row.style.display==='none';row.style.display=open?'flex':'none';$('pm_adv_btn').setAttribute('aria-expanded',String(open));if(open)pmV3Marks()}
+function pmDevAdv(di){const row=$('pmDevV3'+di);if(row)row.style.display=row.style.display==='none'?'flex':'none'}
+// Required marks follow the chosen protocols: username always, auth
+// password when auth is on, priv password when priv is on. Priv needs
+// auth, so picking priv with auth off turns SHA256 on instead of
+// letting the save fail later.
+function pmV3Marks(){
+ if($('pm_priv').value!=='none'&&$('pm_auth').value==='none')$('pm_auth').value='sha256';
+ const auth=$('pm_auth').value!=='none',priv=$('pm_priv').value!=='none';
+ $('pm_auth_req').style.display=auth?'':'none';
+ $('pm_authpass').placeholder=LB.tr(auth?'required':'optional');
+ $('pm_priv_req').style.display=priv?'':'none';
+ $('pm_privpass').placeholder=LB.tr(priv?'required':'optional');
+}
+function pmDevProtoChange(di){const d=PM[Number(di)];if(!d)return;
+ if((d.v3_priv_proto||'none')!=='none'&&(d.v3_auth_proto||'sha256')==='none')d.v3_auth_proto='sha256';
+ renderPortMon()}
+// A filled v3 username means v3; otherwise the community above is used.
+function pmCredFromForm(){const user=$('pm_user').value.trim();return {snmp_version:user?'v3':'v2c',community:$('pm_comm').value,
+ v3_user:user,v3_auth_proto:$('pm_auth').value,v3_auth_pass:$('pm_authpass').value,
+ v3_priv_proto:$('pm_priv').value,v3_priv_pass:$('pm_privpass').value}}
+function pmCredOf(d){return {snmp_version:d.snmp_version||'v2c',community:d.community||'',
+ v3_user:d.v3_user||'',v3_auth_proto:d.v3_auth_proto||'sha256',v3_auth_pass:d.v3_auth_pass||'',
+ v3_priv_proto:d.v3_priv_proto||'none',v3_priv_pass:d.v3_priv_pass||''}}
+function pmAuthOpts(cur){return [['none','No auth'],['md5','MD5'],['sha1','SHA1'],['sha224','SHA224'],['sha256','SHA256'],['sha384','SHA384'],['sha512','SHA512']]
+ .map(([v,l])=>`<option value="${v}"${cur===v?' selected':''}>${l}</option>`).join('')}
+function pmPrivOpts(cur){return [['none','No priv'],['des','DES'],['aes128','AES128'],['aes192','AES192'],['aes256','AES256']]
+ .map(([v,l])=>`<option value="${v}"${cur===v?' selected':''}>${l}</option>`).join('')}
+function pmListHtml(){
+ if(!PM.length)return '<p class="hint">No devices yet. Enter a switch IP above; ports are discovered automatically. Tick the ports to monitor, set thresholds, save, and you land back on this list.</p>';
+ const rows=PM.map((d,di)=>{
+  const saved=pmBase.get(d)?.device;
+  const mon=(saved?.ports||d.ports||[]).filter(x=>x.enabled).length;
+  const state=!saved?'Not saved':d.enabled?'Enabled':'Disabled';
+  return `<tr><td><b>${esc(d.name)}</b></td><td>${pmAddrShow(d)}</td><td>${state}</td>`+
+  `<td>${(saved?.ports||d.ports||[]).length}</td><td>${mon}</td>`+
+  `<td>${d.last_error?'<span class="bad" title="'+esc(d.last_error)+'">Poll failed</span>':d.last_poll&&t(d.last_poll)!=='-'?esc(t(d.last_poll)):'Never polled'}</td>`+
+  `<td style="white-space:nowrap"><button data-click="pmEditDev" data-arg="${di}">Edit ports</button> <button data-click="discoverPortDev" data-arg="${di}">Rediscover</button> <button class="btn-d" data-click="delPortDev" data-arg="${di}">Delete device</button></td></tr>`}).join('');
+ return '<div class="pm-scroll"><table><tr><th>Devices</th><th>Address</th><th>Status</th><th>Saved ports</th><th>Monitored</th><th>Last poll</th><th>Action</th></tr>'+rows+'</table></div>';
+}
+function pmEditDev(di){PM_EDIT=PM[di];renderPortMon()}
+function pmEditDev(di){PM_EDIT=PM[di];renderPortMon()}
+function pmCancelEdit(){
+ const d=PM_EDIT;if(!d)return;
+ const saved=pmBase.get(d)?.device;
+ PM_EDIT=null;
+ if(!saved){PM=PM.filter(x=>x!==d);renderPortMon();pmMessage('Adding cancelled; nothing saved');return}
+ const s=structuredClone(saved);Object.assign(d,s);d.ports=s.ports||[];
+ renderPortMon();pmMessage('Cancelled; unsaved changes were discarded');
+}
+function renderPortMon(){
+ const pth=(k,lbl)=>`<th class="sortable${PM_SORT.k===k?' on':''}" data-click="pmSortBy" data-arg="${k}" title="Click to sort">${LB.tr(lbl)}${PM_SORT.k===k?(PM_SORT.dir>0?' ▲':' ▼'):''}</th>`;
+ if(PM_EDIT&&!PM.includes(PM_EDIT))PM_EDIT=null;
+ const addBar=$('pmAddBar');if(addBar)addBar.style.display=PM_EDIT?'none':'';
+ const v3Row=$('pm_v3');if(v3Row&&PM_EDIT)v3Row.style.display='none';
+ if(!PM_EDIT){
+  $('pmDevs').innerHTML=pmListHtml();
+  $('p-ports').querySelectorAll('[data-click=savePortMon],[data-click=pmSaveSelected]').forEach(el=>el.disabled=true);
+  return;
+ }
+ $('pmDevs').innerHTML=PM.map((d,di)=>{if(d!==PM_EDIT)return '';
+  const PM_FILT=pmFilters.get(d)||'all';
+  const live=Object.fromEntries((d.live||[]).map(x=>[x.index,x]));
+  let idx=(d.ports||[]).map((pr,pi)=>pi).filter(pi=>pmVisible(d,d.ports[pi]));
+  if(PM_SORT.k)idx.sort((a,b)=>{const va=pmSortVal(d.ports[a],live[d.ports[a].index]||{},PM_SORT.k),vb=pmSortVal(d.ports[b],live[d.ports[b].index]||{},PM_SORT.k);
+   return (typeof va==='string'?String(va).localeCompare(String(vb)):va-vb)*PM_SORT.dir});
+  const rows=idx.map(pi=>{const pr=d.ports[pi];const lv=live[pr.index]||{};
+   const state=pmState(d,pr);
+   return `<tr id="pmRow${di}-${pi}"><td><input type="checkbox" aria-label="${esc(pr.name||'#'+pr.index)}" data-pm="${di}:${pi}:enabled" ${pr.enabled?'checked':''}><span class="pm-state hint ${state==='Saved'?'ok':''}">${pmLabel(d,pr,state)}</span></td>
+   <td>${esc(pr.name||('#'+pr.index))}${pr.alias?'<br><span class="hint">'+esc(pr.alias)+'</span>':''}</td>
+   <td>${(lv.oper_status||pr.oper_status)===1?'up':(lv.oper_status||pr.oper_status)?'down':'-'}</td>
+   <td>${rateCell(lv,'in',pr.enabled,d.enabled,d.last_error)}</td>
+   <td>${rateCell(lv,'out',pr.enabled,d.enabled,d.last_error)}</td>
+   <td><input size="7" style="width:84px" data-pm="${di}:${pi}:tag" value="${esc(pr.tag||'')}" placeholder="Tag"></td>
+   <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:min_mbps" value="${pmNum(pr.min_mbps)}"></td>
+   <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:up_pct" value="${pmNum(pr.up_pct)}"></td>
+   <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:down_pct" value="${pmNum(pr.down_pct)}"></td>
+   <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:abs_up_mbps" value="${pmNum(pr.abs_up_mbps)}"></td>
+   <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:abs_down_mbps" value="${pmNum(pr.abs_down_mbps)}"></td>
+   <td style="white-space:nowrap"><button data-click="pmSaveOnePort" data-arg="${di}:${pi}" title="Save this port to the configuration">Save port</button> <button class="btn-d" data-click="pmRemovePort" data-arg="${di}:${pi}">Delete</button></td></tr>`}).join('');
+  return `<div class="card" id="pmBox${di}" style="margin-top:12px"><div class="toolbar"><b>${esc(d.name)}</b><span class="hint">${pmAddrShow(d)}</span>
+   <label><input type="checkbox" data-pmd="${di}:enabled" ${d.enabled?'checked':''}> Enabled</label>
+   <label>Interval (s) <input size="4" type="number" min="10" max="3600" data-pmd="${di}:interval_sec" value="${d.interval_sec||60}"></label>
+   <label>Confirm count <input size="3" type="number" min="1" max="20" data-pmd="${di}:confirm" value="${d.confirm||2}"></label>
+   <label>community <input type="password" size="12" data-pmd="${di}:community" value="${esc(d.community||'')}" placeholder="public" title="community (optional, blank = public)" autocomplete="off"></label>
+   <label>Port <input type="number" min="1" max="65535" size="5" style="width:72px" data-pmd="${di}:port" value="${d.port||161}"></label>
+   <button data-click="pmDevAdv" data-arg="${di}">Advanced</button>
+   <span class="grow"></span><select data-change="pmSetFilt" data-arg="${di}" title="Filter by ticked state">
+   <option value="all"${PM_FILT==='all'?' selected':''}>All</option>
+   <option value="sel"${PM_FILT==='sel'?' selected':''}>Selected only</option>
+   <option value="unsel"${PM_FILT==='unsel'?' selected':''}>Unselected only</option>
+   <option value="saved"${PM_FILT==='saved'?' selected':''}>Saved</option>
+   <option value="pending"${PM_FILT==='pending'?' selected':''}>New or modified</option></select>
+   <button class="btn-d" data-click="pmDelSelPorts" data-arg="${di}" title="Remove the ticked ports from the saved configuration">Delete selected ports</button>
+   <button data-click="discoverPortDev" data-arg="${di}">Rediscover ports</button>
+   <button data-click="pmCancelEdit">Cancel (do not save)</button>
+   <button class="btn-p" data-click="savePortMon">Save and back to list</button>
+   <button class="btn-d" data-click="delPortDev" data-arg="${di}">Delete device</button></div>
+   ${`<div class="toolbar" id="pmDevV3${di}" style="display:${d.v3_user?'flex':'none'}">
+   <span class="hint">SNMP v3 (a username means v3; blank uses the community above)</span>
+   <label>Username <span class="req" title="required">*</span> <input size="11" style="width:104px" data-pmd="${di}:v3_user" value="${esc(d.v3_user||'')}" placeholder="required" autocomplete="off"></label>
+   <label>Auth <select data-pmd="${di}:v3_auth_proto" data-change="pmDevProtoChange" data-arg="${di}">${pmAuthOpts(d.v3_auth_proto||'sha256')}</select></label>
+   <label>Auth password ${(d.v3_auth_proto||'sha256')!=='none'?'<span class="req" title="required">*</span>':''} <input type="password" size="11" style="width:104px" data-pmd="${di}:v3_auth_pass" value="${esc(d.v3_auth_pass||'')}" placeholder="${(d.v3_auth_proto||'sha256')!=='none'?'required':'optional'}" autocomplete="off"></label>
+   <label>Priv (optional) <select data-pmd="${di}:v3_priv_proto" data-change="pmDevProtoChange" data-arg="${di}">${pmPrivOpts(d.v3_priv_proto||'none')}</select></label>
+   <label>Privacy password ${(d.v3_priv_proto||'none')!=='none'?'<span class="req" title="required">*</span>':''} <input type="password" size="11" style="width:104px" data-pmd="${di}:v3_priv_pass" value="${esc(d.v3_priv_pass||'')}" placeholder="${(d.v3_priv_proto||'none')!=='none'?'required':'optional'}" autocomplete="off"></label>
+   </div>`}
+   ${d.last_error?'<p class="bad">'+esc(LBF('SNMP polling failed; traffic data is not updating: {1}',d.last_error))+'</p>':''}
+   <div class="toolbar pm-bulk">
+    <label><input id="pmAll${di}" type="checkbox" data-change="pmToggleAll" data-arg="${di}"> Select all visible</label>
+    <button data-click="pmClear" data-arg="${di}">Clear selection</button>
+    <button data-click="pmInvert" data-arg="${di}">Invert selection</button>
+    <span class="hint" id="pmStats${di}"></span>
+   </div>
+   <div class="pm-scroll"><table><tr>${pth('enabled','Monitor')}${pth('name','Port')}${pth('status','Status')}${pth('in','In Mbps / baseline')}${pth('out','Out Mbps / baseline')}${pth('tag','Tag')}${pth('min_mbps','Floor Mbps')}${pth('up_pct','Spike %')}${pth('down_pct','Drop %')}${pth('abs_up_mbps','Spike Mbps')}${pth('abs_down_mbps','Drop Mbps')}<th>Action</th></tr>${rows||'<tr><td colspan="12" class="hint">No ports match the filter, or none yet: click “Rediscover ports”</td></tr>'}</table></div></div>`}).join('')
+  ;
+ PM.forEach((d,i)=>{if(d===PM_EDIT)pmSummary(i)});
+ $('p-ports').querySelectorAll('[data-click=savePortMon],[data-click=pmSaveSelected]').forEach(el=>el.disabled=false);
+}
+// PUT replaces the entire inventory. Partial operations must merge by ifIndex
+// into the persisted snapshot, never splice or re-index the rendered draft.
+function pmConfig(d,ports){
+ const {id,name,addr,port,enabled,interval_sec,confirm,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps}=d;
+ return {id,name,addr,port:port||161,...pmCredOf(d),enabled,interval_sec,confirm,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps,ports};
+}
+async function pmPersist(mode,target,indices=new Set()){
+ if(pmBusy||!pmReady)return;
+ const plan=[];
+ let count=0;
+ for(const d of PM){
+  if(mode==='device'&&target===d)continue;
+  const old=pmBase.get(d);
+  if((mode==='save'||mode==='save-selected')&&d!==target){
+   if(old)plan.push({d,config:pmConfig(old.device,[...old.ports.values()]),selected:new Set(),useDraft:false});
+   continue;
+  }
+  const removed=mode==='remove'&&d===target?indices:new Set();
+  const selected=d.ports.filter(p=>mode==='all'||mode==='save'||((mode==='selected'||mode==='save-selected')&&p.enabled)||(mode==='one'&&d===target&&indices.has(p.index)));
+  if(!old&&!selected.length&&mode!=='all'&&mode!=='save')continue;
+  const ports=new Map(old?.ports);
+  for(const key of removed)ports.delete(key);
+  for(const p of selected)ports.set(p.index,mode==='one'?{...p,enabled:true}:p);
+  count+=selected.length;
+  const useDraft=mode==='all'||mode==='save'||selected.length>0;
+  const config=pmConfig(useDraft?d:old.device,[...ports.values()]);
+  plan.push({d,config,selected:new Set(selected.map(p=>p.index)),useDraft});
+ }
+ if(!count&&mode!=='device'&&mode!=='remove'&&mode!=='save'&&(mode!=='all'||!PM.some(d=>pmBase.has(d)))){
+  pmMessage('Discover and select ports before saving.',true);
+  return;
+ }
+ pmLock(true);
+ pmMessage('Saving…');
+ try{
+  const result=await api('PUT','/api/v1/portmon',plan.map(item=>item.config));
+  // The server preserves device order and generates IDs on the first save.
+  if(result.length!==plan.length||plan.some(({config},i)=>{
+    const s=result[i], byIndex=new Map((s.ports||[]).map(p=>[p.index,p]));
+    return (config.id&&config.id!==s.id)||s.addr!==config.addr||byIndex.size!==config.ports.length||
+      config.ports.some(p=>byIndex.get(p.index)?.enabled!==p.enabled);
+  }))throw new Error(T('Saved ports differ from request. Verify the configuration.'));
+  plan.forEach(({d,selected,useDraft},i)=>{
+   const s=result[i];
+   pmRemember(d,s);
+   const original=d.ports;
+   if(useDraft)Object.assign(d,structuredClone(s));
+   d.ports=original.map(p=>selected.has(p.index)?{...pmBase.get(d).ports.get(p.index)}:p);
+  });
+  if(mode==='device'){pmRememberDeleted(target);PM=PM.filter(d=>d!==target);if(PM_EDIT===target)PM_EDIT=null}
+  if(mode==='save'||mode==='save-selected')PM_EDIT=null; // one-time edit: back to the device list
+  if(mode==='remove')target.ports=target.ports.filter(p=>!indices.has(p.index));
+  renderPortMon();
+  const deleted=mode==='remove'||mode==='device';
+  pmMessage('');
+  const msg=deleted?'Deleted':mode==='all'?'All port settings saved':mode==='selected'?'Selected port settings saved':'Saved';
+  $('pm_msg').append(Object.assign(document.createElement('span'),{textContent:msg}));
+  if(!deleted)$('pm_msg').append(' · '+count);
+  toast(msg);
+ }catch(e){pmMessage(e.message,true);toast(e.message,'bad')}
+ finally{pmLock(false)}
+}
+function savePortMon(){return PM_EDIT?pmPersist('save',PM_EDIT):pmPersist('all')}
+function pmSaveSelected(){return PM_EDIT?pmPersist('save-selected',PM_EDIT):pmPersist('selected')}
+function pmSaveOnePort(arg){
+ const [di,pi]=arg.split(':'),d=PM[di];
+ return pmPersist('one',d,new Set([d.ports[pi].index]));
+}
+async function pmRemovePort(arg){
+ const [di,pi]=arg.split(':'),d=PM[di],p=d.ports[pi];
+ if(await confirmD(T('Delete')+' '+d.name+' / '+p.name+'?'))return pmRemove(d,[p]);
+}
+function pmRemove(d,ports){
+ const indices=new Set(ports.map(p=>p.index));
+ if(!ports.some(p=>pmBase.get(d)?.ports.has(p.index))){
+  d.ports=d.ports.filter(p=>!indices.has(p.index));
+  renderPortMon();
+  return;
+ }
+ return pmPersist('remove',d,indices);
+}
+async function pmDelSelPorts(di){
+ const d=PM[di];
+ const ports=Array.from($('pmBox'+di).querySelectorAll('[data-pm$=":enabled"]:checked'),
+  el=>d.ports[Number(el.dataset.pm.split(':')[1])]);
+ if(!ports.length){toast('Select ports to delete first','bad');return}
+ if(await confirmD(LBF('Delete the {1} ticked ports and save?',ports.length)))return pmRemove(d,ports);
+}
+async function delPortDev(di){
+ const d=PM[di];
+ const saved=pmBase.get(d)?.device;
+ const n=saved?.ports?.length||0, mon=saved?.ports?.filter(p=>p.enabled).length||0;
+ const warn=n?LBF('The {1} saved ports ({2} monitored) are deleted too. Adding the same address again in this session restores the port settings; they cannot be restored after reloading the page.',n,mon):'';
+ if(!await confirmD(LBF('Delete port monitoring of device “{1}”?',d.name)+' '+warn))return;
+ if(pmBase.has(d))return pmPersist('device',d);
+ pmRememberDeleted(d);
+ if(PM_EDIT===d)PM_EDIT=null;
+ PM.splice(di,1);
+ renderPortMon();
+}
+async function addPortDev(){return pmDiscover()}
+async function discoverPortDev(di){return pmDiscover(PM[di])}
+async function pmDiscover(d){
+ if(pmBusy||!pmReady)return;
+ const addr=d?d.addr:$('pm_addr').value.trim();
+ const port=d?(d.port||161):(Number($('pm_port').value)||161);
+ if(!addr)return pmMessage('Enter the switch IP first',true);
+ if(port<1||port>65535)return pmMessage('Invalid SNMP port (1-65535)',true);
+ if(!d){
+  const dup=PM.find(x=>pmAddrKey(x.addr,x.port)===pmAddrKey(addr,port));
+  if(dup){PM_EDIT=dup;renderPortMon();
+   pmMessage(LBF('That address is already added ({1}); the existing device was opened instead of adding a duplicate. Click “Rediscover ports” to discover its ports again.',dup.name),true);
+   return}
+ }
+ const cred=d?pmCredOf(d):pmCredFromForm();
+ pmLock(true);
+ pmMessage('Discovering ports…');
+ try{
+  const r=await api('POST','/api/v1/portmon/discover',{id:d?.id,addr,port,...cred});
+  if(!r.ports?.length)return pmMessage('No ports discovered',true);
+  const gone=d?null:pmDeleted.get(pmAddrKey(addr,port));
+  const old=new Map((d?.ports||gone?.ports||[]).map(p=>[p.index,p]));
+  let restored=0;
+  const ports=r.ports.map(x=>{
+   const prev=old.get(x.index);
+   if(prev&&gone)restored++;
+   old.delete(x.index);
+   return {...(prev||{enabled:!d&&x.oper_status===1,min_mbps:50,up_pct:50,down_pct:50,abs_up_mbps:0,abs_down_mbps:0}),
+    index:x.index,name:x.name,alias:x.alias,speed_mbps:x.speed_mbps,oper_status:x.oper_status};
+  });
+  if(d){
+   d.ports=ports.concat([...old.values()]);
+   pmFilters.delete(d);
+   PM_EDIT=d;
+  }else{
+   if(gone)pmDeleted.delete(pmAddrKey(addr,port));
+   const nd={id:'',name:gone?.name||addr,addr,port,...cred,
+    enabled:gone?gone.enabled:true,interval_sec:gone?.interval_sec||60,confirm:gone?.confirm||2,ports};
+   PM.push(nd);PM_EDIT=nd;
+   // Keep the typed community in the form, like name and address: clearing
+   // only it made delete-then-re-add silently send public and time out.
+  }
+  renderPortMon();
+  pmMessage(LBF('Found {1} ports.',ports.length)+(restored?' '+LBF('Restored {1} port settings saved before deletion.',restored):'')+' '+LBF('Tick ports and click “Save and back to list”, or cancel without saving.'));
+ }catch(e){pmMessage(e.message,true)}
+ finally{pmLock(false)}
+}
+
+
+// rateCell renders one direction's live rate, or plainly why there is no
+// number yet. A bare dash hid poll failures: no bandwidth data means the
+// spike/drop monitoring for that port is not actually running.
+function rateCell(lv,dir,portEnabled,devEnabled,lastError){
+ const has=dir==='in'?lv.has_in:lv.has_out;
+ if(has)return (dir==='in'?lv.in_mbps:lv.out_mbps)+' / '+((dir==='in'?lv.base_in_mbps:lv.base_out_mbps)??'-');
+ let why;
+ if(!portEnabled)why='Not monitored';
+ else if(!devEnabled)why='Device disabled';
+ else if(lastError)why='SNMP poll failed';
+ else if(dir==='in'?lv.no_in:lv.no_out)why='Device returned no counter';
+ else if(lv.updated_at)why='Sampled; rate after next poll';
+ else why='Waiting for first poll';
+ const bad=why==='SNMP poll failed'||why==='Device returned no counter';
+ return '<span class="'+(bad?'bad':'hint')+'"'+(lastError?' title="'+esc(lastError)+'"':'')+'>'+LB.tr('No data:')+' '+LB.tr(why)+'</span>'}
+
+// ---------- Monitored ports: flat view of saved, enabled ports, with edit/delete per row ----------
+let MON=[],MON_SORT={k:'device',dir:1},MON_ERRS=[],MON_TIMER=null,MON_LOADING=false,MON_SEQ=0;const MON_SEL=new Set();
+const monKey=x=>(x.devId||x.addr)+'|'+x.index;
+async function loadMonitored(){
+ if(MON_LOADING)return; // overlapping refreshes let a slow stale reply overwrite a newer one
+ MON_LOADING=true;const seq=++MON_SEQ;
+ const btn=document.querySelector('[data-click=loadMonitored]');
+ if(btn){btn.disabled=true;btn.textContent='Refreshing…'}
+ try{const devs=await get('/api/v1/portmon');
+  if(seq!==MON_SEQ)return;
+  MON=[];MON_ERRS=devs.filter(d=>d.enabled&&d.last_error).map(d=>(d.name||d.addr)+' ('+d.addr+'): '+d.last_error);
+  if(!MON_TIMER)MON_TIMER=setInterval(()=>{if(location.hash==='#monitored'&&!document.hidden)loadMonitored()},5000);
+  for(const d of devs){const live=Object.fromEntries((d.live||[]).map(x=>[x.index,x]));
+   for(const pr of d.ports||[])if(pr.enabled)MON.push({_i:MON.length,device:d.name||d.addr,devId:d.id,addr:d.addr,devEnabled:!!d.enabled,lastError:d.last_error||'',...pr,live:live[pr.index]||{}})}
+  const keys=new Set(MON.map(monKey));for(const k of[...MON_SEL])if(!keys.has(k))MON_SEL.delete(k);
+  renderMonitored();
+ }catch(e){if(seq===MON_SEQ)$('monTbl').innerHTML='<tr><td class="hint">'+esc(e.message)+'</td></tr>'}
+ finally{MON_LOADING=false;if(btn){btn.disabled=false;btn.textContent='Refresh'}}}
+function monSort(k){if(MON_SORT.k===k)MON_SORT.dir=-MON_SORT.dir;else MON_SORT={k,dir:1};renderMonitored()}
+function monVal(x,k){switch(k){
+ case 'device':return (x.device||'').toLowerCase();
+ case 'port':return (x.name||'').toLowerCase();
+ case 'status':return (x.live.oper_status||x.oper_status||0);
+ case 'in':return x.live.in_mbps||0;
+ case 'out':return x.live.out_mbps||0;
+ case 'tag':return (x.tag||'').toLowerCase();
+ default:return ''}}
+function renderMonitored(){
+ const q=($('mon_q').value||'').trim().toLowerCase(),dev=$('mon_dev').value,st=$('mon_status').value;
+ const devs=[...new Set(MON.map(x=>x.device))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
+ const cur=$('mon_dev').value;
+ const devHtml='<option value="">All devices</option>'+devs.map(d=>'<option'+(d===cur?' selected':'')+' value="'+esc(d)+'">'+esc(d)+'</option>').join('');
+ if($('mon_dev').innerHTML!==devHtml)$('mon_dev').innerHTML=devHtml;
+ let rows=MON.filter(x=>{
+  if(dev&&x.device!==dev)return false;
+  const known=!!x.live.updated_at,up=known&&x.live.oper_status===1;
+  if(st==='up'&&!up)return false;
+  if(st==='down'&&!(known&&!up))return false;
+  if(q&&!(x.device+' '+x.addr+' '+x.name+' '+(x.alias||'')+' '+(x.tag||'')).toLowerCase().includes(q))return false;
+  return true});
+ rows.sort((a,b)=>{const va=monVal(a,MON_SORT.k),vb=monVal(b,MON_SORT.k);
+  let c=(typeof va==='number'&&typeof vb==='number')?va-vb:String(va).localeCompare(String(vb),'zh-CN',{numeric:true});
+  if(c===0)c=String(a.device).localeCompare(String(b.device),'zh-CN')||String(a.name).localeCompare(String(b.name),'zh-CN',{numeric:true});
+  return c*MON_SORT.dir});
+ $('monCount').textContent=LBF('Monitored {1} ports · {2} devices · Visible {3} · auto-refresh every 5s · updated {4}',MON.length,devs.length,rows.length,tt(new Date().toISOString()));
+ const me=$('monErr');if(me)me.innerHTML=MON_ERRS.length?'<p class="bad">SNMP polling failed for these devices; traffic data is not updating and surge monitoring is not running:<br>'+MON_ERRS.map(esc).join('<br>')+'</p>':'';
+ const th=(k,lbl)=>'<th class="sortable'+(MON_SORT.k===k?' on':'')+'" data-click="monSort" data-arg="'+k+'" title="Click to sort">'+LB.tr(lbl)+(MON_SORT.k===k?(MON_SORT.dir>0?' ▲':' ▼'):'')+'</th>';
+ const adm=typeof ME!=='undefined'&&ME&&ME.role==='admin';
+ const selN=MON.filter(x=>MON_SEL.has(monKey(x))).length;
+ for(const id of['monBatchEdit','monBatchDel']){const b=$(id);if(b){b.style.display=adm?'':'none';b.disabled=!selN}}
+ const sn=$('monSelN');if(sn)sn.textContent=adm&&selN?LBF('{1} selected',selN):'';
+ const allSel=adm&&rows.length>0&&rows.every(x=>MON_SEL.has(monKey(x)));
+ $('monTbl').innerHTML='<tr>'+(adm?'<th style="width:34px"><input type="checkbox" data-change="monToggleAllSel" aria-label="Select all visible" title="Select all visible"'+(allSel?' checked':'')+'></th>':'')+th('device','Devices')+th('port','Port')+th('status','Status')+th('in','In Mbps / baseline')+th('out','Out Mbps / baseline')+th('tag','Tag')+'<th>Threshold</th>'+(adm?'<th>Action</th>':'')+'</tr>'+
+ (rows.map(x=>{const known=!!x.live.updated_at,up=known&&x.live.oper_status===1;
+  return '<tr>'+(adm?'<td><input type="checkbox" data-change="monToggleSel" data-arg="'+esc(monKey(x))+'" aria-label="Select port (batch actions)"'+(MON_SEL.has(monKey(x))?' checked':'')+'></td>':'')+'<td><b>'+esc(x.device)+'</b><br><span class="hint">'+esc(x.addr)+(x.devEnabled?'':' · '+LB.tr('Device disabled'))+'</span></td>'+
+  '<td>'+esc(x.name||('#'+x.index))+(x.alias?'<br><span class="hint">'+esc(x.alias)+'</span>':'')+'</td>'+
+  '<td>'+(!known?'<span class="hint">Unknown (not polled yet)</span>':up?'<span class="ok">up</span>':'<span class="bad">down</span>')+'</td>'+
+  '<td>'+rateCell(x.live,'in',true,x.devEnabled,x.lastError)+'</td>'+
+  '<td>'+rateCell(x.live,'out',true,x.devEnabled,x.lastError)+'</td>'+
+  '<td>'+esc(x.tag||'-')+'</td>'+
+  '<td class="hint">'+LBF('Floor {1} · surge {2}%/{3}M · drop {4}%/{5}M',x.min_mbps||0,x.up_pct||0,x.abs_up_mbps||0,x.down_pct||0,x.abs_down_mbps||0)+'</td>'+
+  (adm?'<td style="white-space:nowrap"><button data-click="monEdit" data-arg="'+x._i+'">Edit</button> <button class="btn-d" data-click="monDelPort" data-arg="'+x._i+'">Delete</button></td>':'')+'</tr>'}).join('')||
+  '<tr><td colspan="9" class="hint" style="padding:18px;text-align:center">'+(MON.length?'No ports match the filter':'No monitored ports yet; tick and save them in “SNMP discovery”')+'</td></tr>')}
+
+async function monEdit(i){
+ const x=MON[i];if(!x)return;
+ location.hash='#ports';
+ for(let n=0;n<50&&pmBusy;n++)await new Promise(r=>setTimeout(r,100));
+ await loadPortMon();
+ const d=PM.find(v=>(x.devId&&v.id===x.devId)||v.addr===x.addr);
+ if(!d){toast('The device no longer exists','bad');return}
+ PM_EDIT=d;renderPortMon();
+ const di=PM.indexOf(d),pi=d.ports.findIndex(p=>p.index===x.index);
+ const row=$('pmRow'+di+'-'+pi);
+ if(row){row.scrollIntoView({block:'center'});row.style.outline='2px solid var(--acc,#476627)'}
+}
+async function monDelPort(i){
+ const x=MON[i];if(!x)return;
+ if(!await confirmD(LBF('Delete monitored port “{1}”? It will no longer be monitored; other ports are unaffected.',x.device+' / '+(x.name||('#'+x.index)))))return;
+ try{
+  const devs=await get('/api/v1/portmon');
+  const plan=devs.map(d=>{const {has_community,has_v3_auth,has_v3_priv,last_poll,last_error,live,...cfg}=d;
+   if((x.devId&&d.id===x.devId)||d.addr===x.addr)cfg.ports=(d.ports||[]).filter(p=>p.index!==x.index);
+   return cfg});
+  await api('PUT','/api/v1/portmon',plan);
+  toast('Monitored port deleted');
+  loadMonitored();
+ }catch(e){toast(e.message,'bad')}
+}
+
+function monToggleSel(k,el){el.checked?MON_SEL.add(k):MON_SEL.delete(k);renderMonitored()}
+function monToggleAllSel(a,el){
+ const q=($('mon_q').value||'').trim().toLowerCase(),dev=$('mon_dev').value,st=$('mon_status').value;
+ for(const x of MON){const known=!!x.live.updated_at,up=known&&x.live.oper_status===1;
+  if(dev&&x.device!==dev)continue;if(st==='up'&&!up)continue;if(st==='down'&&!(known&&!up))continue;
+  if(q&&!(x.device+' '+x.addr+' '+x.name+' '+(x.alias||'')+' '+(x.tag||'')).toLowerCase().includes(q))continue;
+  el.checked?MON_SEL.add(monKey(x)):MON_SEL.delete(monKey(x))}
+ renderMonitored()}
+// One save for every selected port across devices: fetch the full config,
+// apply fn to each matching saved port (return false to drop it), PUT once.
+async function monBatchApply(fn){
+ const devs=await get('/api/v1/portmon');
+ const plan=devs.map(d=>{const{has_community,has_v3_auth,has_v3_priv,last_poll,last_error,live,...cfg}=d;
+  cfg.ports=(d.ports||[]).filter(p=>MON_SEL.has((d.id||d.addr)+'|'+p.index)?fn(p)!==false:true);
+  return cfg});
+ await api('PUT','/api/v1/portmon',plan)}
+async function monBatchDel(){
+ const n=MON_SEL.size;if(!n)return;
+ if(!await confirmD(LBF('Delete the {1} selected monitored ports? They will no longer be monitored; other ports are unaffected.',n)))return;
+ try{await monBatchApply(()=>false);MON_SEL.clear();toast(LBF('Deleted {1} monitored ports',n));loadMonitored()}catch(e){toast(e.message,'bad')}}
+function monBatchEdit(){
+ const n=MON_SEL.size;if(!n)return;
+ const fields=[['tag','Tag','text'],['min_mbps','Floor Mbps','number'],['up_pct','Spike %','number'],['abs_up_mbps','Spike Mbps','number'],['down_pct','Drop %','number'],['abs_down_mbps','Drop Mbps','number']];
+ const back=document.createElement('div');back.className='dlg-back';
+ const box=document.createElement('div');box.className='dlg';box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');
+ const h=document.createElement('h3');h.textContent=LBF('Batch edit {1} ports',n);box.append(h);
+ const hint=document.createElement('p');hint.textContent='Blank fields stay unchanged; only filled fields apply.';box.append(hint);
+ const inputs={};
+ for(const[k,lbl,ty]of fields){const l=document.createElement('label');l.textContent=lbl;
+  const inp=document.createElement('input');inp.type=ty;if(ty==='number'){inp.min='0';inp.step='any'}
+  inputs[k]=inp;l.append(inp);box.append(l)}
+ const bar=document.createElement('div');bar.className='dlg-btns';
+ const no=document.createElement('button');no.type='button';no.textContent='Cancel';
+ const ok=document.createElement('button');ok.type='button';ok.className='primary';ok.textContent='Save';
+ bar.append(no,ok);box.append(bar);back.append(box);document.body.append(back);
+ const done=()=>back.remove();
+ no.onclick=done;back.onmousedown=e=>{if(e.target===back)done()};
+ ok.onclick=async()=>{const patch={};
+  for(const[k,,ty]of fields){const v=inputs[k].value.trim();if(v==='')continue;
+   if(ty==='number'){const num=Number(v);if(!Number.isFinite(num)||num<0){toast('Values cannot be negative','bad');return}patch[k]=num}else patch[k]=v}
+  if(!Object.keys(patch).length){toast('Nothing filled in to change','bad');return}
+  ok.disabled=true;
+  try{await monBatchApply(p=>{Object.assign(p,patch)});done();toast(LBF('Batch-edited {1} ports',n));loadMonitored()}
+  catch(e){ok.disabled=false;toast(e.message,'bad')}};
+ inputs.tag.focus()}
+
+// ---------- History queries ----------
+let H={last:0,inited:false};
+async function histInit(){if(H.inited)return;H.inited=true;
+ const d=new Date(Date.now()-864e5),p=n=>String(n).padStart(2,'0');
+ $('hFrom').value=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+ const c=await get('/api/v1/catalog');$('hEv').insertAdjacentHTML('beforeend',c.events.map(e=>`<option value="${esc(e.id)}">${esc(e.name)}</option>`).join(''));
+ $('hKind').addEventListener('change',()=>{document.querySelectorAll('.hLog').forEach(x=>x.style.display=$('hKind').value==='logs'?'':'none');histSearch()});
+ histSearch()}
+function histParams(){const p=new URLSearchParams({from:$('hFrom').value,to:$('hTo').value,host:$('hHost').value,q:$('hQ').value,limit:200});
+ if($('hKind').value==='logs'){p.set('max_severity',$('hSev').value);p.set('event',$('hEv').value)}return p}
+async function histSearch(){H.last=0;HLOGS=new Map();$('hTbl').innerHTML='';await histMore()}
+async function histMore(){const p=histParams();if(H.last)p.set('before',H.last);const logs=$('hKind').value==='logs';
+ try{const rows=await get((logs?'/api/v1/logs?':'/api/v1/alerts/history?')+p);
+  if(!H.last)$('hTbl').innerHTML=logs?'<tr><th>Received</th><th>Devices</th><th>Level</th><th>Module</th><th>Content</th></tr>':'<tr><th>Time</th><th>Rule</th><th>Object</th><th>Level</th><th>Content</th></tr>';
+  $('hTbl').insertAdjacentHTML('beforeend',rows.map(r=>logs?row(r):`<tr><td>${t(r.time)}</td><td>${esc(r.rule)}</td><td>${r.host&&r.key!==r.host?esc(r.key)+' '+alertHost(r.host,''):alertHost(r.key)}</td><td>${lv(r.level)}</td><td class="raw">${esc(r.text||r.message)}${r.merged?'<br><span class="hint">'+LB.tr('Related incident:')+' '+esc(r.merged)+'</span>':''}${handlingTags(r)}</td></tr>`).join(''));
+  if(rows.length)H.last=rows[rows.length-1].id;$('hMore').style.display=rows.length<200?'none':'';
+  $('hMsg').textContent=rows.length||H.last?'':'No matching records'}catch(e){$('hMsg').textContent=e.message}}
+
+
+
+// ---------- Dialogs: confirm and input (replacing the browser built-in confirm / prompt) ----------
+// confirmD(text, isDangerous) -> Promise<boolean>; askD(title, description, input label, small print) -> Promise<string|null>
+const T=s=>window.LB?LB.tr(s):s;
+function dlg(o){return new Promise(res=>{
+ const prev=document.activeElement;const back=document.createElement('div');back.className='dlg-back';
+ const box=document.createElement('div');box.className='dlg';box.setAttribute('role','alertdialog');box.setAttribute('aria-modal','true');
+ const h=document.createElement('h3');h.id='dlgT'+Date.now();h.textContent=T(o.title);box.setAttribute('aria-labelledby',h.id);box.append(h);
+ if(o.body){const p=document.createElement('p');p.textContent=T(o.body);box.append(p)}
+ let inp=null,sel=null,chk=null;
+ if(o.field){const l=document.createElement('label');l.textContent=T(o.field);inp=document.createElement('input');inp.type='text';inp.maxLength=200;l.append(inp);box.append(l)}
+ if(o.select){const l=document.createElement('label');l.textContent=T(o.select.label);sel=document.createElement('select');
+  for(const[v,n]of o.select.options){const op=document.createElement('option');op.value=v;op.textContent=T(n);sel.append(op)}l.append(sel);box.append(l)}
+ if(o.check){const l=document.createElement('label');l.className='chk';chk=document.createElement('input');chk.type='checkbox';l.append(chk,document.createTextNode(' '+T(o.check)));box.append(l)}
+ if(o.sub){const p=document.createElement('p');p.className='hint';p.textContent=T(o.sub);box.append(p)}
+ const bar=document.createElement('div');bar.className='dlg-btns';
+ const no=document.createElement('button');no.type='button';no.textContent=T('Cancel');
+ const ok=document.createElement('button');ok.type='button';ok.className=o.danger?'danger':'primary';ok.textContent=T(o.ok||'OK');
+ bar.append(no,ok);box.append(bar);back.append(box);document.body.append(back);
+ const done=v=>{document.removeEventListener('keydown',key,true);back.remove();if(prev&&prev.focus)prev.focus();res(v&&(o.select||o.check)?{value:inp?inp.value.trim():'',select:sel?sel.value:undefined,check:chk?chk.checked:false}:v)};
+ const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done(o.field?null:false)}
+  else if(e.key==='Enter'&&e.target!==no){e.preventDefault();done(o.select||o.check?true:o.field?inp.value.trim():true)}
+  else if(e.key==='Tab'){const f=[...box.querySelectorAll('input,select,button')];const i=f.indexOf(document.activeElement);
+   if(e.shiftKey&&i<=0){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus()}}};
+ document.addEventListener('keydown',key,true);
+ no.onclick=()=>done(o.field?null:false);ok.onclick=()=>done(o.select||o.check?true:o.field?inp.value.trim():true);
+ back.onmousedown=e=>{if(e.target===back)done(o.field?null:false)};
+ (inp||(o.danger?no:ok)).focus();
+ })}
+function confirmD(msg,danger){return dlg({title:msg,danger:danger!==false,ok:'OK'})}
+function askD(title,body,field,sub){return dlg({title,body,field,sub,ok:'Ack'})}
+
+// ---------- Tables on phones: each row becomes a card ----------
+// For tables whose header is a full <th> row with at least three columns, label each cell with its column name (CSS lays it out as "column: value" on narrow screens).
+// Tables are redrawn wholesale by script, so re-label after every content change; already-labelled rows are not processed again.
+function cardify(){document.querySelectorAll('table').forEach(t=>{
+ const rows=t.rows;if(rows.length<2){t.classList.remove('cards');return}
+ const h=rows[0];if(h.cells.length<3||![...h.cells].some(c=>c.tagName==='TH')||![...h.cells].every(c=>c.tagName==='TH')){t.classList.remove('cards');return}
+ const names=[...h.cells].map(c=>c.textContent.trim());
+ for(let i=1;i<rows.length;i++){const r=rows[i];if(r.dataset.cd)continue;r.dataset.cd=1;
+  if(r.cells.length!==names.length)continue;
+  [...r.cells].forEach((c,j)=>{if(c.tagName==='TD'&&names[j])c.dataset.l=names[j]})}
+ t.classList.add('cards')})}
+
+// ---------- Accessibility gaps: unnamed inputs, empty headers, and scrollable regions in script-generated tables ----------
+function a11yFix(){
+ document.querySelectorAll('.scroll:not([tabindex])').forEach(e=>{e.tabIndex=0;e.setAttribute('role','region');if(!e.getAttribute('aria-label'))e.setAttribute('aria-label',T('Scrollable table'))});
+ document.querySelectorAll('th:empty').forEach(e=>{const s=document.createElement('span');s.className='sr';s.textContent=T('Action');e.append(s)});
+ document.querySelectorAll('label:not([for])').forEach(l=>{if(l.querySelector('input,select,textarea'))return;const n=l.nextElementSibling,c=n&&n.querySelector('input:not([type=hidden]),select,textarea');
+  if(c&&l.textContent.trim()&&!c.getAttribute('aria-label')&&!(c.labels&&c.labels.length))c.setAttribute('aria-label',l.textContent.trim())});
+ document.querySelectorAll('input:not([type=hidden]):not([aria-label]):not([aria-labelledby]),select:not([aria-label]):not([aria-labelledby]),textarea:not([aria-label]):not([aria-labelledby])').forEach(e=>{
+  if(e.labels&&e.labels.length)return;
+  let n=e.title||'';
+  if(!n){const tr=e.closest('tr');
+   if(tr){const first=[...tr.cells].find(c=>!c.contains(e)&&c.textContent.trim());const cell=e.closest('td,th');const hd=tr.closest('table').rows[0];
+    const col=cell&&hd&&hd!==tr?hd.cells[cell.cellIndex]:null;
+    n=[col&&col.textContent.trim(),first&&first.textContent.trim().slice(0,30)].filter(Boolean).join(' · ')}
+   else if(e.tagName==='SELECT'&&e.options[0])n=e.options[0].text;
+   else n=e.placeholder||''}
+  if(!n){const l=e.closest('div')&&e.closest('div').previousElementSibling,pt=e.previousSibling&&e.previousSibling.nodeType===3?e.previousSibling.textContent.replace(/[≥≤,;:\uff0c\uff1b\uff1a\u3001]/g,' ').trim().split(/\s+/).slice(-3).join(' '):'';
+   n=[l&&l.tagName==='LABEL'?l.textContent.trim():'',pt].filter(Boolean).join(' ')}
+  if(n)e.setAttribute('aria-label',n)})}
+(()=>{let q=0;const m=document.body;
+ new MutationObserver(()=>{if(q)return;q=requestAnimationFrame(()=>{q=0;cardify();a11yFix()})}).observe(m,{childList:true,subtree:true});cardify();a11yFix()})();
+
+// ---------- Status dots, toasts ----------
+// Save, copy, and errors all use the bottom-right toast instead of alert; errors stay longer.
+function toast(msg,kind){const el=document.createElement('div');el.className='toast'+(kind==='bad'?' bad':'');el.textContent=msg;
+ const box=$('toasts');box.append(el);while(box.children.length>4)box.firstChild.remove();
+ setTimeout(()=>{el.classList.add('out');setTimeout(()=>el.remove(),220)},kind==='bad'?6000:2800)}
+
+// ---------- Command palette (Ctrl/Cmd+K): jump to pages, run common actions, search logs by device or keyword ----------
+const PAGES=[['mon','Monitor','Live'],['history','Monitor','History'],['rules','Monitor','Log rules'],
+ ['notify','Monitor','Notifications',1],['monitored','Monitor','Monitored ports',1],['ports','Monitor','SNMP probe',1],['system','System','Overview'],['receive','System','Receive'],['archive','System','Archive'],['backup','System','Backup'],['users','System','Accounts',1],['audit','System','Audit',1]];
+let PAL={sel:0,items:[],hosts:[],at:0};
+function palBuild(q){const ql=q.trim().toLowerCase(),out=[],go=h=>()=>{location.hash='#'+h};
+ const has=(...xs)=>!ql||xs.some(x=>String(x).toLowerCase().includes(ql));
+ for(const[id,g,n,adm]of PAGES)if((!adm||ME.role==='admin')&&has(n,g,id))out.push({n,g,run:go(id)});
+ if(ME.role!=='viewer'){
+  if(has('New rule','Rule'))out.push({n:'New rule',g:'Action',run:()=>{location.hash='#rules';openWiz()}})}
+ if(has('Change password','Password'))out.push({n:'Change password',g:'Action',run:()=>$('dlgPw').showModal()});
+ if(has('Sign out','Sign out','logout'))out.push({n:'Sign out',g:'Action',run:logout});
+ if(ql){const seen=new Set();
+  for(const h of PAL.hosts)if(h&&!seen.has(h)&&h.toLowerCase().includes(ql)&&seen.size<6){seen.add(h);out.push({n:h,g:'Devices',run:()=>{location.hash='#mon';$('host').value=h;$('q').value='';loadLogs()}})}
+  out.push({n:LBF('Search logs for “{1}”',q.trim()),g:'Search',run:()=>{location.hash='#mon';$('q').value=q.trim();$('host').value='';loadLogs()}})}
+ return out}
+function palRender(){PAL.items=palBuild($('palQ').value);PAL.sel=Math.min(PAL.sel,Math.max(0,PAL.items.length-1));
+ $('palList').innerHTML=PAL.items.map((x,i)=>`<div class="pi" role="option" id="pi${i}" aria-selected="${i===PAL.sel}" data-click="palPick" data-arg="${i}"><span>${esc(x.n)}</span><span class="g">${esc(x.g)}</span></div>`).join('')||'<div class="lempty">Nothing matches</div>';
+ $('palQ').setAttribute('aria-activedescendant',PAL.items.length?'pi'+PAL.sel:'');
+ const cur=$('pi'+PAL.sel);if(cur)cur.scrollIntoView({block:'nearest'})}
+async function openPalette(){const d=$('pal');if(!d.open)d.showModal();$('palQ').value='';PAL.sel=0;palRender();
+ if(Date.now()-PAL.at>60000){PAL.at=Date.now();try{PAL.hosts=(await get('/api/v1/sources')).map(x=>x.host||x.source)}catch(e){}palRender()}}
+function palPick(i){const x=PAL.items[i];if(!x)return;$('pal').close();x.run()}
+$('palQ').addEventListener('input',()=>{PAL.sel=0;palRender()});
+$('palQ').addEventListener('keydown',e=>{const n=PAL.items.length;
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(n){PAL.sel=(PAL.sel+(e.key==='ArrowDown'?1:n-1))%n;palRender()}}
+ else if(e.key==='Enter'){e.preventDefault();palPick(PAL.sel)}});
+$('pal').addEventListener('click',e=>{if(e.target===$('pal'))$('pal').close()});
+
+// ---------- Keyboard: Ctrl/Cmd+K command palette, / focuses search ----------
+document.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(!document.body.classList.contains('forcepw'))openPalette();return}
+ const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||e.target.isContentEditable;
+ if(typing||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]'))return;
+ if((location.hash||'#mon')==='#mon'){
+  const rows=[...$('logs').querySelectorAll('.lrow')];
+  if(e.key==='j'||e.key==='k'){const i=rows.indexOf(document.activeElement.closest&&document.activeElement.closest('.lrow')),n=e.key==='j'?i+1:(i<0?0:i-1);if(rows[n]){e.preventDefault();rows[n].setAttribute('tabindex','0');rows[n].focus();rows[n].scrollIntoView({block:'nearest'})}return}
+  if(e.key==='p'){$('follow').checked=!$('follow').checked;$('follow').dispatchEvent(new Event('change',{bubbles:true}));toast($('follow').checked?'Live scrolling resumed':'Paused','ok');return}
+  if(e.key==='Escape'){const o=$('logs').querySelector('.lrow.open');if(o)toggleLog(+o.id.slice(2));return}
+ }
+ if(e.key==='/'){e.preventDefault();const h=(location.hash||'#mon').slice(1);if(h==='history')$('hQ').focus();else{if(h!=='mon')location.hash='#mon';$('q').focus()}}
+});
+
+// ---------- System page: save results all use toasts; alert becomes a toast ----------
+window.alert=m=>toast(String(m),'bad');
+(()=>{const ok=/sent|saved|applied|restored|cleared|effective|created|complete/i;document.querySelectorAll('#p-system .hint[id$="Msg"]').forEach(el=>{
+ new MutationObserver(()=>{const t=el.textContent.trim(),src=window.LB?LB.source(el):t;if(t)toast(t,ok.test(src)?'':'bad')}).observe(el,{childList:true,characterData:true,subtree:true})})})();

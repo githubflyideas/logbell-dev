@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LogBell</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<link rel="stylesheet" href="/app.css"></head><body>
+<script src="/i18n.js"></script>
+<header><h1 class="bh"><a class="brand" href="#mon" aria-label="LogBell"><span class="brand-logo"><img src="/logo.svg" alt="" width="36" height="36"></span>LogBell</a></h1><span class="tagline">Syslog</span>
+ <nav id="top" aria-label="Main navigation"><a href="#mon" data-g="mon">Monitor</a><a href="#system" data-g="sys">System</a></nav><span class="grow"></span>
+ <span id="who" class="mut"></span><button class="ghost hdr-act" data-click="logout">Sign out</button></header>
+<nav id="sub" aria-label="Sub navigation"><span data-g="mon"><a href="#mon">Live</a><a href="#history">History</a><a href="#rules">Log rules</a><a href="#notify" class="adm">Notifications</a><a href="#monitored" class="adm">Monitored ports</a><a href="#ports" class="adm">SNMP probe</a></span><span data-g="sys"><a href="#system">Overview</a><a href="#users" class="adm">Accounts</a><a href="#audit" class="adm">Audit</a><a href="#receive">Receive</a><a href="#archive">Archive</a><a href="#backup">Backup</a><a href="#" data-click="openDlg" data-arg="dlgPw">Change password</a></span></nav>
+<main class="page on" id="p-mon">
+ <div class="card span4 hero idle" id="hero">
+  <div>
+   <div class="hero-state"><div class="orb" id="orb" aria-hidden="true"></div>
+    <div><div class="hero-t skel" id="heroT">Checking</div><div class="hero-s" id="heroS"></div></div></div>
+   <div class="kpis">
+    <div class="kpi"><div class="l">Logs, last 60 min</div><div class="num skel" id="total">0000</div></div>
+    <div class="kpi" id="kErr"><div class="l">Error and above</div><div class="num skel" id="errs">000</div></div>
+    <div class="kpi" id="kAl"><div class="l">Alerts, last 60 min</div><div class="num skel" id="nalerts">00</div></div>
+    <div class="kpi"><div class="l">Active devices</div><div class="num skel" id="nhosts">00</div></div>
+   </div>
+   <div class="hint" id="drop" style="margin-top:12px"></div>
+  </div>
+  <div><div class="hint" style="margin-bottom:6px">Logs per minute</div><div class="bars" id="bars" role="img" aria-label="Logs per minute, last 60 minutes"></div><div class="bars-ax"><span>60 min ago</span><span>now</span></div></div>
+ </div>
+ <div class="card span4"><h2>Top 10 devices</h2><div id="hosts"></div></div>
+ <div class="card span4"><div class="toolbar" style="margin-bottom:var(--s3)"><h2 style="margin:0">Alerts</h2>
+   <div class="seg" role="group" aria-label="Alert filter"><button id="afNew" class="on" data-click="alertFilter" data-arg="new">Unacknowledged</button><button id="afAll" data-click="alertFilter" data-arg="all">All</button></div>
+   <label id="aBatchWrap" class="hint" style="display:none;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="aSelAll" data-change="toggleAllAlerts"> Select all</label>
+   <button id="aBatchBtn" class="btn-p" style="display:none" data-click="batchAckAlerts">Batch acknowledge</button>
+   <span class="grow"></span><span class="hint" id="aMore"></span></div>
+  <div id="muteBanner"></div><div class="acards" id="alerts"></div>
+  <p class="hint" style="margin-top:12px">Acknowledging covers only that alert by default, with no silence; later firings still notify. You may pick a silence duration, tick several alerts to acknowledge them in batch, or choose “never send this kind again” to hold that kind permanently until manually unacknowledged. Inside a maintenance window alerts are recorded but not pushed.</p></div>
+ <div class="card span4"><h2>Maintenance windows / muting <span class="tag" id="muteN"></span></h2>
+  <div class="toolbar"><select id="m_rule" aria-label="Rule name"><option value="">All rules</option></select><select id="m_host" aria-label="Device / IP"><option value="">All devices</option></select>
+   <select id="m_dur" style="width:auto"><option value="1">1 hour</option><option value="4" selected>4 hours</option><option value="tonight">Tonight (until 8:00 tomorrow)</option><option value="24">24 hours</option><option value="168">7 days</option></select>
+   <input id="m_reason" placeholder="Reason (optional)" size="18"><button class="btn-p" data-click="createMute">New maintenance window</button><span class="hint" id="m_msg"></span></div>
+  <table id="muteTbl"></table></div>
+ <div class="card span4"><h2>Rule match test</h2>
+  <div class="toolbar"><input id="tline" style="flex:1" placeholder="<187>Dec  4 10:00:00 core-sw1 %BGP-5-ADJCHANGE: neighbor 10.0.0.1 Down"><button data-click="tryLine">Run match</button></div>
+  <div id="tres" class="hint"></div></div>
+ <div class="card span4" id="logCard"><div class="toolbar"><h2 style="margin:0">Logs</h2>
+   <input id="q" type="search" placeholder="Keyword (press / to search)" aria-label="Keyword" size="22"><input id="host" placeholder="Device / IP" aria-label="Device / IP" size="14">
+   <select id="sev" aria-label="Level"><option value="7">All levels</option><option value="3">Error and above</option><option value="4">Warning and above</option><option value="5">Notice and above</option></select>
+   <button data-click="clearLogFilter">Clear filters</button><span class="grow"></span><label><input type="checkbox" id="follow" checked> Auto-scroll</label></div>
+  <div class="pausebar" id="pausebar"><span id="pauseTxt"></span><span class="grow"></span><button data-click="logTop">Jump to latest</button></div>
+  <div class="lhead" aria-hidden="true"><span>Received</span><span>Devices</span><span>Level</span><span>Module</span><span>Content</span></div>
+  <div class="lstream" id="logs" role="log" aria-label="Log stream" aria-live="off"></div></div>
+</main>
+
+<main class="page" id="p-rules">
+ <div class="card span4"><div class="toolbar"><h2 style="margin:0">Alert rules</h2><span class="grow"></span><button data-click="toggleTpl" id="tplBtn" aria-expanded="false" aria-controls="tplBox">Common rules</button><button class="btn-p" data-click="openWiz">+ New rule</button></div>
+  <div id="tplBox" hidden></div>
+  <table id="ruleTbl"></table></div>
+</main>
+<main class="page" id="p-ports">
+ <div class="card span4"><div class="toolbar"><h2 style="margin:0">SNMP probe</h2><span class="grow"></span>
+  <button class="btn-p" disabled data-click="savePortMon">Save and back to list</button>
+  <button disabled data-click="pmSaveSelected">Save selected and back</button></div>
+  <div class="toolbar" id="pmAddBar"><input id="pm_addr" placeholder="Switch IP" aria-label="Switch IP" size="22" autocomplete="off">
+   <input id="pm_comm" type="password" placeholder="public" title="community (optional, blank = public)" aria-label="community (optional, blank = public)" size="16" autocomplete="off">
+   <label>Port <input id="pm_port" type="number" min="1" max="65535" value="161" size="5" style="width:72px" aria-label="SNMP Port"></label>
+   <button data-click="pmAdvToggle" id="pm_adv_btn" aria-expanded="false" aria-controls="pm_v3">Advanced</button>
+   <button data-click="addPortDev">Add device & discover ports</button><span class="hint" id="pm_msg" role="status"></span></div>
+  <div class="toolbar" id="pm_v3" style="display:none">
+   <span class="hint">SNMP v3 (a username means v3; blank uses the community above)</span>
+   <label>Username <span class="req" title="required">*</span> <input id="pm_user" placeholder="required" size="11" style="width:104px" autocomplete="off"></label>
+   <label>Auth <select id="pm_auth" data-change="pmV3Marks" title="Authentication protocol"><option value="none">No auth</option><option value="md5">MD5</option><option value="sha1">SHA1</option><option value="sha224">SHA224</option><option value="sha256" selected>SHA256</option><option value="sha384">SHA384</option><option value="sha512">SHA512</option></select></label>
+   <label>Auth password <span class="req" id="pm_auth_req" title="required">*</span> <input id="pm_authpass" type="password" placeholder="required" size="11" style="width:104px" autocomplete="off"></label>
+   <label>Priv (optional) <select id="pm_priv" data-change="pmV3Marks" title="Privacy protocol"><option value="none" selected>No priv</option><option value="des">DES</option><option value="aes128">AES128</option><option value="aes192">AES192</option><option value="aes256">AES256</option></select></label>
+   <label>Privacy password <span class="req" id="pm_priv_req" title="required if priv is on" style="display:none">*</span> <input id="pm_privpass" type="password" placeholder="required if priv is on" size="11" style="width:104px" autocomplete="off"></label>
+  </div>
+  <div id="pmDevs"></div></div>
+</main>
+
+
+
+
+
+
+<main class="page" id="p-monitored">
+ <div class="card span4"><div class="toolbar"><h2 style="margin:0">Monitored ports</h2><span class="hint" id="monCount"></span><span class="grow"></span>
+  <button data-click="loadMonitored">Refresh</button></div>
+  <div class="toolbar"><input id="mon_q" type="search" placeholder="Filter device / port / tag" aria-label="Filter device / port / tag" data-input="renderMonitored">
+   <select id="mon_dev" aria-label="Devices" data-change="renderMonitored"><option value="">All devices</option></select>
+   <select id="mon_status" aria-label="Status" data-change="renderMonitored"><option value="">All</option><option value="up">Up only</option><option value="down">Down only</option></select>
+   <span class="grow"></span><span class="hint" id="monSelN"></span>
+   <button id="monBatchEdit" data-click="monBatchEdit" disabled>Batch edit</button>
+   <button id="monBatchDel" class="btn-d" data-click="monBatchDel" disabled>Batch delete</button></div>
+  <p class="hint">Saved ports with monitoring on only. Edit opens that device's port editor; Delete removes only that port's monitoring. When there is no traffic number, the cell says why (poll failed / waiting for samples).</p><div id="monErr"></div>
+  <div class="pm-scroll"><table id="monTbl"></table></div></div>
+</main>
+
+<main class="page" id="p-users">
+ <div class="card span4"><div class="toolbar"><button class="btn-p" data-click="editUser" data-arg="-1">New account</button>
+  <span class="hint">Roles: administrators have full access; operators manage rules (notification channels are admin-only); viewers are read-only. Passwords need 12+ characters from three of upper/lowercase, digits and symbols, and must be reset at first login.</span></div>
+  <table id="userTbl"></table></div>
+</main>
+
+<main class="page" id="p-history">
+ <div class="card span4"><div class="toolbar">
+  <select id="hKind"><option value="logs">Logs</option><option value="alerts">Alerts</option></select>
+  <label>From <input type="datetime-local" id="hFrom"></label><label>To <input type="datetime-local" id="hTo"></label>
+  <input id="hHost" placeholder="Device / IP"><input id="hQ" placeholder="Keyword">
+  <select id="hSev" class="hLog"><option value="-1">All levels</option><option value="3">Error and above</option><option value="4">Warning and above</option></select>
+  <select id="hEv" class="hLog"><option value="">All events</option></select>
+  <button class="btn-p" data-click="histSearch">Search</button></div>
+  <p class="hint">Logs and alerts are stored in data/logbell.db per the retention policy; keywords are case-insensitive, and 3+ characters use the full-text index.</p>
+  <table id="hTbl"></table><div class="toolbar"><button id="hMore" data-click="histMore">Load more</button><span id="hMsg" class="hint"></span></div></div>
+</main>
+
+<main class="page" id="p-system">
+ <div class="card span4" data-sec="system"><h2>Overview</h2><p>Version <b id="sysVersion">-</b></p><div class="toolbar"><label>Language <span data-lb-switch></span></label><span class="hint">The colour theme follows the system light / dark setting.</span></div></div>
+ <div class="card span4" id="sys-webtls" data-sec="system"><h2>Console HTTPS</h2>
+  <p><span id="wtState">-</span> <span id="wtCert" class="hint"></span></p>
+  <div class="adm">
+   <label>Mode <select id="wtMode" data-change="webTLSMode">
+    <option value="self">Self-signed certificate (default)</option>
+    <option value="upload">Upload your own certificate</option>
+    <option value="acme">Let's Encrypt automatic certificate</option>
+    <option value="off">Disable HTTPS (HTTP only)</option>
+   </select></label>
+   <label><input type="checkbox" id="wtRedirect"> Redirect HTTP requests to HTTPS</label>
+   <div id="wtUpload" style="display:none">
+    <label>Certificate (PEM, incl. chain)<br><textarea id="wtCertPem" rows="4" style="width:100%;box-sizing:border-box" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+    <label>Private key (PEM)<br><textarea id="wtKeyPem" rows="4" style="width:100%;box-sizing:border-box" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>
+    <p class="hint">Leave blank to keep the previously uploaded certificate. The private key stays in the local data directory (0600) and is never shown back.</p>
+   </div>
+   <div id="wtAcme" style="display:none">
+    <label>Domain <input id="wtDomain" placeholder="logbell.example.com" style="width:240px"></label>
+    <label>Contact email <input id="wtEmail" placeholder="admin@example.com" style="width:220px"></label>
+    <p class="hint">Requires: the domain resolves to this host and external port 80 or 443 is forwarded to this console port, so Let's Encrypt can validate and issue; issuance and renewal are automatic. Without a public domain, use self-signed.</p>
+   </div>
+   <div class="toolbar"><button class="btn-p" id="wtSave" data-click="saveWebTLS">Save & apply now</button>
+   <a class="btn" id="wtCertDl" href="/api/v1/web-tls/cert" download>Download current certificate</a><span id="wtMsg" class="hint"></span></div>
+   <p class="hint" id="wtLock" style="display:none"></p>
+   <p class="hint">Applies immediately on the same port, no restart. Reopen the console at the new address after switching (you may need to log in again). Browsers warn about self-signed certificates; download it and trust it in your system to silence the warning.</p>
+  </div>
+ </div>
+ <div class="card span4" id="sys-recv" data-sec="receive"><h2>Receive settings</h2>
+  <p>Syslog listen address: <code id="slRun"></code> <span id="slState"></span></p>
+  <div class="adm"><label>Listen address <input id="slAddr" placeholder=":514" style="width:160px"></label> <button class="btn-p" data-click="saveSyslogAddr">Save</button> <span id="slMsg" class="hint"></span>
+  <p class="hint">Example: <code>:514</code>(Linux needs root or low-port capability) or <code>:5514</code>. Restart to apply; if the startup flag <code>-syslog</code>is given, it wins.</p>
+  <div id="linuxJoin" class="tpl-join"><h3>Linux host onboarding</h3>
+   <p class="hint">Run this on the target host as administrator (rsyslog must be installed). Logs queue locally while offline and are sent when the network returns.</p>
+   <pre id="lxCmd" class="lxcmd"></pre>
+   <div class="toolbar"><button class="btn-p" data-click="copyLinuxCmd">Copy command</button><button data-click="watchLinux">Check incoming logs</button><span id="lxMsg" class="hint"></span></div></div></div>
+  <p>Encrypted receiving (Syslog over TLS): <code id="tlsRun"></code> <span id="tlsState"></span></p>
+  <p class="hint">Certificate SHA-256 fingerprint: <code id="tlsFp" style="word-break:break-all"></code><br>Enabled by default on port 6514. The certificate is the one given by -cert/-key, or the self-signed tls.crt in the data directory (not the certificate uploaded or issued through ACME for the console; if a device reports it as untrusted, verify the fingerprint and then trust it). Octet-counting framing is supported.</p>
+  <div class="adm">
+   <label><input type="checkbox" id="tlsOn" checked> Enable TLS receiving</label>
+   <label>Address <input id="tlsAddr" placeholder=":6514" style="width:130px"></label>
+   <label><input type="checkbox" id="tlsReq"> Require client certificate (mTLS)</label><br>
+   <label>Client CA certificate (PEM, required when client certificates are required)<br><textarea id="tlsCA" rows="3" style="width:100%;box-sizing:border-box" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+   <div class="toolbar"><button class="btn-p" data-click="saveSyslogTLS">Save TLS settings</button><span id="tlsMsg" class="hint"></span></div>
+   <p class="hint">Restart to apply. With mTLS, only devices with a valid client certificate can connect; the source identity comes from the certificate subject.</p>
+  </div>
+  <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
+   <p>Local log directory / file watcher (rsyslog): <span id="fwStat" class="hint">Disabled</span></p>
+   <p class="hint">If rsyslog already writes logs to several directories on the network, LogBell can follow those files directly (the <code>**</code> wildcard is supported). Compressed <code>.gz</code> archives are skipped, logrotate is supported, and the lines are not written to the local log archive again.</p>
+   <div class="adm">
+    <label><input type="checkbox" id="fwOn"> Enable file watcher</label><br>
+    <label>Directories or file paths (one per line)<br><textarea id="fwPaths" rows="3" style="width:100%;box-sizing:border-box" placeholder="/var/log/remote/**/*.log"></textarea></label>
+    <div class="toolbar"><button class="btn-p" data-click="saveFileWatch">Save file watcher</button><span id="fwMsg" class="hint"></span></div>
+   </div>
+  </div>
+</div>
+ <div class="card span4" id="archCard" data-sec="archive"><h2>Log archive</h2>
+  <p>Raw logs are archived by device and date in <code id="archDir">-</code>. Files are compressed to .log.gz the next day. The oldest day is removed and a critical alert raised only when free space is below 5%.</p>
+  <table id="archTbl"></table>
+  <p class="hint">To search one device on one day: <code>zgrep Keyword hosts/10.0.0.1/2026-12-09.log.gz</code>; to verify the archive has not been altered, run in the archive directory:  <code>sha256sum -c SHA256SUMS</code>.</p></div>
+ <div class="card span4" id="sys-src" data-sec="archive"><h2>Log sources & silence detection</h2>
+  <p class="hint">Source silence detection is off by default and never turns itself on. After you pick a duration for a source, exceeding it with no logs only records an info note in the console, with no notification pushed; recovery records one too.</p>
+  <table id="srcTbl"></table></div>
+ <div class="card span4" data-sec="archive"><div class="toolbar"><h2>Unrecognized logs</h2><button data-click="resetUnknown">Reset statistics</button>
+  <span class="hint">Unrecognized-format logs are still archived and keyword-matched, but field extraction and event classification do not apply.</span></div>
+  <table id="unkTbl"></table></div>
+ <div class="card span4" id="sys-bak" data-sec="backup"><h2>Backup & restore</h2>
+  <div class="toolbar"><a class="btn" href="/api/v1/backup" download>Download backup</a>
+  <label class="backup-picker">Choose backup file<input type="file" id="rsFile" accept=".json,application/json" aria-describedby="rsName"></label>
+  <span id="rsName" class="hint" dir="auto">No backup file selected</span><button data-click="restore">Restore from backup</button><span id="rsMsg" class="hint" role="status"></span></div>
+  <p class="hint">A backup contains rules, notification channels, receive settings and accounts (password hashes only). Restoring overwrites current configuration immediately; if accounts are included, everyone must log in again. Back up logs and audit data by directory separately.</p></div>
+</main>
+
+<main class="page" id="p-audit">
+ <div class="card span4"><div class="toolbar"><button data-click="verifyAudit">Verify integrity</button><span id="auditMsg" class="hint">The audit log is stored as a tamper-evident hash chain with live integrity verification.</span></div>
+  <div class="scroll" style="max-height:640px"><table id="auditTbl"></table></div></div>
+</main>
+
+<main class="page" id="p-notify">
+ <div class="card span4"><div class="toolbar"><button class="btn-p" data-click="editTarget" data-arg="-1">Add channel</button></div>
+  <table id="ntTbl"></table></div>
+</main>
+
+<dialog id="dlgWiz" style="width:min(640px,96vw)"><form method="dialog" data-nosubmit>
+ <h2 style="font-size:16px;color:var(--fg)">New rule <span class="hint" id="wz_step"></span></h2>
+ <div id="wz1"><p><b>Condition</b> <span class="hint">(select built-in events, enter a custom keyword, or combine both)</span></p>
+  <div class="chips" id="wz_sel"></div>
+  <div id="wz_evkw" class="hint kw-preview"></div>
+  <input id="wz_q" placeholder="Search built-in events: port, optical module, A10, SSL VPN, IDS, BGP, restart…" data-input="wizEv" style="width:100%;box-sizing:border-box;margin-top:4px">
+  <div class="evp" id="wz_evp"></div>
+  <div class="wz-custom">
+   <label>Custom keyword / regex (beyond built-in events)</label>
+   <input id="wz_match" placeholder="e.g. (?i)sslvpn.*fail|a10.*down (optional)" style="width:100%;box-sizing:border-box">
+   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px">
+    <input id="wz_exclude" placeholder="Exclude keyword / regex (optional)">
+    <input id="wz_hosts" placeholder="Limit to device names or IPs, comma-separated (optional)">
+   </div>
+  </div></div>
+ <div id="wz2" style="display:none"><p><b>Alert severity</b></p>
+  <label><input type="radio" name="wz_lv" value="critical" style="width:auto"> Critical <span class="hint">Needs immediate action, such as a device restart or a core link outage</span></label><br>
+  <label><input type="radio" name="wz_lv" value="warning" checked style="width:auto"> Warning <span class="hint">Needs attention, such as an abnormal port state</span></label><br>
+  <label><input type="radio" name="wz_lv" value="info" style="width:auto"> Info <span class="hint">Recorded only, such as configuration changes</span></label>
+  <p><b>Trigger threshold</b></p>
+  <select id="wz_cnt"><option value="1/5m">Trigger on a single match</option><option value="3/5m">3 or more matches in 5 minutes (filters one-offs)</option><option value="5/10m">5 or more matches in 10 minutes (suppresses flapping)</option></select>
+  <p><b>Cooldown</b></p>
+  <select id="wz_cool"><option value="0s" selected>No silence — notify on every hit (default)</option><option value="5m">Notify once per 5 minutes</option><option value="10m">Notify once per 10 minutes</option><option value="30m">Notify once per 30 minutes</option><option value="1h">Notify once per hour</option></select></div>
+ <div id="wz3" style="display:none"><p><b>Name & verify</b></p>
+  <input id="wz_name" style="width:100%;box-sizing:border-box"><p id="wz_sum" class="hint"></p>
+  <p><b>Sample log verification</b> <span class="hint">(optional) Enter one device log line to check whether the rule matches it</span></p>
+  <textarea id="wz_line" rows="2" placeholder="<187>Dec  4 10:00:00 core-sw1 %LINK-3-UPDOWN: Interface GigabitEthernet1/0/1, changed state to down" style="width:100%;box-sizing:border-box"></textarea>
+  <div class="toolbar"><button data-click="wizTry">Verify</button><span id="wz_res"></span></div></div>
+ <div id="wz_err" class="bad"></div>
+ <div class="toolbar" style="justify-content:space-between"><a href="#" data-click="wizAdv">Advanced settings…</a>
+  <span><button data-click="closeDlg" data-arg="dlgWiz">Cancel</button> <button id="wz_back" data-click="wizBack" style="display:none">Back</button> <button class="btn-p" id="wz_next" data-click="wizNext">Next</button></span></div>
+</form></dialog>
+
+<dialog id="dlgRule" style="width:min(760px,96vw)"><form method="dialog" data-nosubmit>
+ <h2 id="drTitle" style="font-size:16px;color:var(--fg)">Edit rule</h2>
+ <div class="form">
+  <label>Name</label><input id="r_name" required>
+  <label>Mode</label><select id="r_state" style="width:auto" data-change="stateVis"><option value="on">Enabled (alerting)</option><option value="shadow">Shadow mode (record only)</option><option value="drop">Drop directly (skip storage & alerts)</option><option value="off">Disabled</option></select>
+  <label class="drop-hide">Alert severity</label><select id="r_level" class="drop-hide"><option value="critical">Critical</option><option value="warning">Warning</option><option value="info">Info</option></select>
+  <label>Events</label><div><div class="chips" id="r_evsel"></div><div id="r_evkw" class="hint kw-preview"></div>
+   <input id="r_evq" placeholder="Search events: port, optical module, A10, SSL VPN, IDS, BGP, restart…" data-input="renderEv" style="margin-top:4px">
+   <div class="evp" id="r_evp"></div><span class="hint">Multiple selection is supported; any selected event matches. The built-in library normalizes the log formats of different vendors.</span></div>
+  <label>Field conditions</label><div><div id="r_conds"></div>
+   <button type="button" data-click="addCond">+ Add condition</button>
+   <select id="r_logic" style="width:auto"><option value="all">All must match</option><option value="any">Any may match</option></select>
+   <span class="hint">e.g. port description contains uplink; status in 502,504; source IP not in 10.0.0.1</span></div>
+ </div>
+ <datalist id="fieldList"></datalist>
+ <details class="adv"><summary>More conditions (regex, module, level, devices)</summary><div class="form">
+  <label>Match</label><input id="r_match" placeholder="Regex, e.g. (?i)BGP.*down">
+  <label>Exclude</label><input id="r_exclude" placeholder="Regex; matching logs are ignored (optional)">
+  <label>Vendor module</label><input id="r_module" placeholder="e.g. BGP, IFNET, LINEPROTO (optional)">
+  <label>Mnemonic</label><input id="r_mnemonic" placeholder="e.g. ADJCHANGE, UPDOWN (optional)">
+  <label>Log level</label><select id="r_sev"><option value="">Any</option><option value="0">Emergency</option><option value="1">Alert and above</option><option value="2">Critical and above</option><option value="3">Error and above</option><option value="4">Warning and above</option><option value="5">Notice and above</option></select>
+  <label>Devices</label><input id="r_hosts" placeholder="Device names or IPs, comma separated (empty = all)">
+ </div></details>
+ <div class="form drop-hide" style="margin-top:8px">
+  <label>Trigger type</label><select id="r_mode" data-change="modeVis"><option value="count">Count: ≥ N matches in window</option><option value="ratio">Ratio: matches ≥ N% (e.g. 5xx error rate)</option></select>
+  <label>Condition</label><div><input id="r_window" style="width:70px" placeholder="5m"> within <span class="m-count">matches ≥ <input id="r_count" type="number" min="1" style="width:70px"> times</span>
+   <span class="m-ratio">match ratio ≥ <input id="r_pct" type="number" min="0.1" step="0.1" style="width:70px">%, denominator <select id="r_base" style="width:auto"></select> at least <input id="r_rmin" type="number" min="1" style="width:70px"> </span></div>
+  <label>Count per</label><div><select id="r_group" style="width:auto"><option value="host">Each device</option><option value="source">Source IP</option><option value="none">All devices together</option></select>
+   and by field <input id="r_gf" list="fieldList" placeholder="e.g. interface, src_ip (optional)" style="width:260px"></div>
+  <label>Absence timeout</label><div><input id="r_absent" style="width:70px" placeholder="Empty"> <span class="hint">Setting this turns the rule into an absence alert: it triggers once when a device that reported this log before has not reported it again for the given time (for example 26h for a backup job). The count and cooldown above are then ignored.</span></div>
+  <label>Cooldown</label><div><input id="r_cool" style="width:70px" placeholder="0s"> <span class="hint">The same group alerts once within this time; empty or 0s means no silence and every match notifies (default)</span></div>
+ </div>
+ <p class="hint">Durations: 30s, 5m, 1h. Fill at least one of events, field conditions, match, module, mnemonic or level.</p>
+ <div class="hint"><b>Rule description:</b><span id="r_summary"></span> <button type="button" data-click="refreshSummary">Refresh explanation</button></div>
+ <div class="toolbar"><label>Backtest</label><select id="r_bt_hours" style="width:auto"><option value="1">Last 1 hour</option><option value="24" selected>Last 24 hours</option><option value="168">Last 7 days</option></select><button type="button" data-click="backtestRule">Run backtest</button><span class="hint">Replays archived logs to verify the rule; live alerting is not affected</span></div>
+ <div id="r_bt" class="hint"></div>
+ <div id="r_err" class="bad"></div>
+ <div class="toolbar" style="justify-content:flex-end"><button data-click="closeDlg" data-arg="dlgRule">Cancel</button><button class="btn-p" data-click="saveRule">Save</button></div>
+</form></dialog>
+
+<dialog id="dlgFl" style="width:min(720px,96vw)"><form method="dialog" data-nosubmit>
+ <h2 style="font-size:16px;color:var(--fg)">Create rule from log</h2>
+ <p class="hint">Tick the log features to use (conditions are combined with AND); the number of past matches is shown below.</p>
+ <div id="fl_body"></div>
+ <div class="toolbar"><label>Backtest range</label><select id="fl_hours" style="width:auto" data-change="flPreview"><option value="1">Last 1 hour</option><option value="24" selected>Last 24 hours</option><option value="168">Last 7 days</option></select></div>
+ <div id="fl_prev" class="hint" aria-live="polite"></div>
+ <div class="form">
+  <label>Name</label><input id="fl_name" maxlength="80">
+  <label>Alert severity</label><select id="fl_level" style="width:auto"><option value="critical">Critical</option><option value="warning" selected>Warning</option><option value="info">Info</option></select>
+  <label>Trigger</label><div><input id="fl_count" type="number" min="1" value="1" style="width:70px" data-input="flPreview"> times within <input id="fl_window" value="5m" style="width:70px" data-input="flPreview"> ; same device <input id="fl_cool" value="0s" style="width:70px"> alerts only once</div>
+ </div>
+ <div id="fl_err" class="bad"></div>
+ <div class="toolbar" style="justify-content:flex-end"><button data-click="closeDlg" data-arg="dlgFl">Cancel</button><button data-click="flAdvanced">Adjust in full editor</button><button class="btn-p" data-click="flSave">Save and enable</button></div>
+</form></dialog>
+
+<dialog id="dlgNt"><form method="dialog" data-nosubmit>
+ <h2 style="font-size:16px;color:var(--fg)">Notifications</h2>
+ <div class="form">
+  <label>Name</label><input id="n_name" placeholder="e.g. Network team group">
+  <label>Enabled</label><label><input type="checkbox" id="n_enabled" style="width:auto"> Enabled</label>
+  <label>Search types</label><input id="n_search" type="search" placeholder="Search channels, e.g. DingTalk, Telegram, email" data-input="ntSearch">
+  <label>Type</label><select id="n_type" data-change="ntType"><option value="dingtalk">DingTalk bot</option><option value="feishu">Feishu (Lark) bot</option><option value="wecom">WeCom bot</option><option value="webhook">Generic webhook</option><option value="smtp">Email (direct SMTP)</option><option value="mail">Email (local mail command)</option></select>
+  <label id="n_urllbl">Webhook URL</label><input id="n_url" placeholder="https://oapi.dingtalk.com/robot/send?access_token=...">
+  <label id="n_seclbl">Signing secret</label><input id="n_secret" placeholder="Fill in if signing is enabled on DingTalk / Feishu (optional)">
+ </div>
+ <div class="form" id="n_dyn" hidden></div>
+ <div class="form" id="n_smtp" hidden>
+  <label>SMTP server</label><input id="n_server" placeholder="smtp.example.com:587">
+  <label>Encryption</label><select id="n_tls"><option value="starttls">STARTTLS (port 587, recommended)</option><option value="tls">TLS (port 465)</option><option value="none">No encryption (internal relay only)</option></select>
+  <label>From</label><input id="n_from" placeholder="logbell@example.com">
+  <label>Sign-in account</label><input id="n_user" placeholder="Leave empty if no sign-in is required" autocomplete="off">
+ </div>
+ <div id="n_err" style="margin-top:8px"></div>
+ <div class="toolbar" style="justify-content:flex-end;margin-top:8px"><button id="n_test" data-click="testTarget">Send test message</button><button data-click="closeDlg" data-arg="dlgNt">Cancel</button><button class="btn-p" data-click="saveTarget">Save</button></div>
+</form></dialog>
+
+
+
+<dialog id="dlgPw"><form method="dialog" data-nosubmit>
+ <h2 style="font-size:16px;color:var(--fg)" id="pwTitle">Change password</h2>
+ <div class="form"><label>Current password</label><input id="pw_old" type="password" autocomplete="current-password">
+  <label>New password</label><input id="pw_new" type="password" autocomplete="new-password">
+  <label>Repeat</label><input id="pw_new2" type="password" autocomplete="new-password"></div>
+ <p class="hint">12+ characters from three of upper case, lower case, digits and symbols, not containing the username. You will need to sign in again.</p><div id="pw_err" class="bad"></div>
+ <div class="toolbar" style="justify-content:flex-end"><button id="pwCancel" data-click="closeDlg" data-arg="dlgPw">Cancel</button><button class="btn-p" data-click="changePw">Save</button></div>
+</form></dialog>
+<dialog id="dlgUser"><form method="dialog" data-nosubmit>
+ <h2 style="font-size:16px;color:var(--fg)" id="uTitle">Accounts</h2>
+ <div class="form"><label>Username</label><input id="u_name" autocomplete="off">
+  <label>Role</label><select id="u_role"><option value="admin">Admin</option><option value="operator">Operator</option><option value="viewer">Viewer</option></select>
+  <label>Disabled</label><label><input type="checkbox" id="u_dis" style="width:auto"> Disable this account</label>
+  <label id="u_pwl">Initial password</label><div><input id="u_pw" autocomplete="new-password" style="width:70%"> <button type="button" data-click="fillPw">Generate</button></div></div>
+ <p class="hint">Share the initial password through a secure channel; it must be changed at first sign-in.</p><div id="u_err" class="bad"></div>
+ <div class="toolbar" style="justify-content:flex-end"><button data-click="closeDlg" data-arg="dlgUser">Cancel</button><button class="btn-p" data-click="saveUser">Save</button></div>
+</form></dialog>
+
+<dialog id="pal" aria-label="Command palette"><input id="palQ" role="combobox" aria-expanded="true" aria-controls="palList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Jump to a page, search devices…">
+ <div id="palList" role="listbox"></div>
+ <div class="pal-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> select</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> Off</span></div></dialog>
+<div id="toasts" role="status" aria-live="polite"></div>
+<script src="/notify-types.js"></script>
+<script src="/app.js"></script></body></html>

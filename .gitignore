@@ -1,0 +1,7 @@
+/data/
+/logbell
+/logbell.exe
+/cmd/logbell/logbell
+/cmd/logbell/logbell.exe
+/dist/
+*.test

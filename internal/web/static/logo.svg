@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="LogBell">
+  <title>LogBell</title>
+  <!-- Syslog lines narrow through an hourglass funnel into a bell of log lines; the magnifier clapper enlarges the matched line, shown red. -->
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="#18220D"/>
+  <rect x="164.0" y="54.0" width="62.6" height="10" rx="5.0" fill="#B6D68A" opacity="0.55"/>
+  <rect x="237.6" y="54.0" width="73.6" height="10" rx="5.0" fill="#B6D68A" opacity="0.55"/>
+  <rect x="320.4" y="54.0" width="29.4" height="10" rx="5.0" fill="#B6D68A" opacity="0.55"/>
+  <rect x="186.0" y="80.0" width="77.0" height="10" rx="5.0" fill="#B6D68A" opacity="0.73"/>
+  <rect x="271.4" y="80.0" width="49.0" height="10" rx="5.0" fill="#B6D68A" opacity="0.73"/>
+  <rect x="212.0" y="106.0" width="88.0" height="10" rx="5.0" fill="#B6D68A" opacity="0.91"/>
+  <path d="M156 46 L230 124 M356 46 L282 124" stroke="#B6D68A" stroke-width="6" stroke-linecap="round" opacity="0.34" fill="none"/>
+  <circle cx="256" cy="110" r="13" fill="#B6D68A"/>
+  <rect x="226.0" y="118.0" width="60.0" height="12" rx="6.0" fill="#B6D68A" opacity="1"/>
+  <rect x="201.2" y="139.0" width="109.6" height="12" rx="6.0" fill="#8FBC5E" opacity="1"/>
+  <rect x="178.4" y="160.0" width="85.3" height="12" rx="6.0" fill="#B6D68A" opacity="1"/>
+  <rect x="273.1" y="160.0" width="54.3" height="12" rx="6.0" fill="#B6D68A" opacity="1"/>
+  <rect x="159.5" y="181.0" width="65.6" height="12" rx="6.0" fill="#8FBC5E" opacity="1"/>
+  <rect x="236.7" y="181.0" width="77.2" height="12" rx="6.0" fill="#8FBC5E" opacity="1"/>
+  <rect x="323.6" y="181.0" width="30.9" height="12" rx="6.0" fill="#8FBC5E" opacity="1"/>
+  <rect x="146.0" y="202.0" width="74.8" height="12" rx="6.0" fill="#B6D68A" opacity="1"/>
+  <rect x="234.0" y="202.0" width="88.0" height="12" rx="6.0" fill="#B6D68A" opacity="1"/>
+  <rect x="333.0" y="202.0" width="35.2" height="12" rx="6.0" fill="#B6D68A" opacity="1"/>
+  <rect x="138.9" y="223.0" width="79.6" height="12" rx="6.0" fill="#8FBC5E" opacity="1"/>
+  <rect x="232.6" y="223.0" width="93.7" height="12" rx="6.0" fill="#8FBC5E" opacity="1"/>
+  <rect x="338.0" y="223.0" width="37.5" height="12" rx="6.0" fill="#8FBC5E" opacity="1"/>
+  <rect x="138.0" y="244.0" width="80.2" height="12" rx="6.0" fill="#B6D68A" opacity="1"/>
+  <rect x="232.4" y="244.0" width="94.4" height="12" rx="6.0" fill="#B6D68A" opacity="1"/>
+  <rect x="338.6" y="244.0" width="37.8" height="12" rx="6.0" fill="#B6D68A" opacity="1"/>
+  <rect x="138.0" y="265.0" width="80.2" height="12" rx="6.0" fill="#8FBC5E" opacity="1"/>
+  <rect x="232.4" y="265.0" width="94.4" height="12" rx="6.0" fill="#8FBC5E" opacity="1"/>
+  <rect x="338.6" y="265.0" width="37.8" height="12" rx="6.0" fill="#8FBC5E" opacity="1"/>
+  <rect x="123.1" y="286.0" width="90.3" height="12" rx="6.0" fill="#B6D68A" opacity="1"/>
+  <rect x="229.4" y="286.0" width="106.3" height="12" rx="6.0" fill="#D98A16" opacity="1"/>
+  <rect x="349.0" y="286.0" width="42.5" height="12" rx="6.0" fill="#B6D68A" opacity="1"/>
+  <rect x="104.6" y="307.0" width="103.0" height="12" rx="6.0" fill="#8FBC5E" opacity="1"/>
+  <rect x="225.7" y="307.0" width="121.1" height="12" rx="6.0" fill="#8FBC5E" opacity="1"/>
+  <rect x="362.0" y="307.0" width="48.5" height="12" rx="6.0" fill="#8FBC5E" opacity="1"/>
+  <rect x="76.0" y="328.0" width="122.4" height="12" rx="6.0" fill="#B6D68A" opacity="1"/>
+  <rect x="220.0" y="328.0" width="144.0" height="12" rx="6.0" fill="#B6D68A" opacity="1"/>
+  <rect x="382.0" y="328.0" width="57.6" height="12" rx="6.0" fill="#B6D68A" opacity="1"/>
+  <rect x="250" y="342" width="12" height="30" rx="6" fill="#B6D68A"/>
+  <line x1="290" y1="452" x2="318" y2="480" stroke="#E8A33D" stroke-width="15" stroke-linecap="round"/>
+  <circle cx="256" cy="418" r="50" fill="#18220D" stroke="#E8A33D" stroke-width="11"/>
+  <rect x="230" y="389" width="51" height="14" rx="7" fill="#B6D68A"/>
+  <rect x="224" y="411" width="64" height="14" rx="7" fill="#E5484D"/>
+  <rect x="230" y="433" width="51" height="14" rx="7" fill="#B6D68A"/>
+</svg>
