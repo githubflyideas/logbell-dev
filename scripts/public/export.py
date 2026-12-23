@@ -70,9 +70,8 @@ def main():
     table.write_text("\n".join(lines), encoding="utf-8")
 
     edit(out, "docs/adr/README.md", r"^\| \[0003\].*\n", "")
-    edit(out, "internal/kb/README.md", r"^After generation, `go test \./internal/kb` checks:.*\n\n", "")
-    edit(out, "internal/kb/README.md", r"^## How it guards the event library\n.*?(?=^- \*\*Keyword type)", "## Keyword entries\n\n")
     edit(out, "internal/kb/README.md", r"^Keyword entries are \"executable\":.*\n\n", "")
+    edit(out, "internal/kb/README.md", r"\n^After generation, `go test \./internal/kb` checks:[\s\S]*\Z", "")
 
 
 if __name__ == "__main__":
