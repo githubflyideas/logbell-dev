@@ -172,7 +172,7 @@ Requires Go 1.27.5 or later (earlier patch versions have publicly disclosed stan
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$(git describe --tags)" -o logbell ./cmd/logbell
 ```
 
-Release gate `scripts/gate.sh`: action pins, gofmt, vet, staticcheck, errcheck (Linux, Windows, macOS), govulncheck, zero panic / TODO, `-race` tests, dependency count, coverage (total ≥ 90%, each package ≥ 80%), and a strict frontend CSP check. CI runs the full gate on Linux and tests on Windows. How the pieces fit together is in [docs/architecture.md](docs/architecture.md), with decisions in [docs/adr](docs/adr) and the [threat model](docs/threat-model.md). See the quality self-assessment in [docs/quality](docs/quality) and the test plan and report in [docs/test](docs/test). For security issues, see [SECURITY.md](SECURITY.md).
+Release gate `scripts/gate.sh`: action pins, gofmt, vet, staticcheck, errcheck (Linux, Windows, macOS), govulncheck, zero panic / TODO, `-race` tests, dependency count, coverage (total ≥ 90%, each package ≥ 80%), and a strict frontend CSP check. CI runs the full gate on Linux, tests on Windows, and drives the web console in a real browser: `node scripts/e2e/run.cjs ./logbell` (after `npm ci --prefix scripts/e2e`) does every main task through the interface and fails on a script error or when console script coverage drops below its floor. How the pieces fit together is in [docs/architecture.md](docs/architecture.md), with decisions in [docs/adr](docs/adr) and the [threat model](docs/threat-model.md). See the quality self-assessment in [docs/quality](docs/quality) and the test plan and report in [docs/test](docs/test). For security issues, see [SECURITY.md](SECURITY.md).
 
 ## Not yet verified
 

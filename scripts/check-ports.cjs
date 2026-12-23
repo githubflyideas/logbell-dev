@@ -54,6 +54,13 @@ const { chromium } = require('playwright');
         .click();
       await page.waitForSelector('#p-ports[aria-busy=false]');
     };
+    // Saving returns to the device list, so open the editor again before reading or changing ports.
+    const edit = async (i = 0) => {
+      // A save that had nothing to change leaves the editor open.
+      if (await page.locator('[data-pm="' + i + ':0:enabled"]').count()) return;
+      await page.click('[data-click=pmEditDev][data-arg="' + i + '"]');
+      await page.waitForSelector('[data-pm="' + i + ':0:enabled"]');
+    };
     const saved = () => page.evaluate(() => JSON.parse(localStorage.devices || '[]'));
     assert.ok(await page.isDisabled('[data-click=pmSaveSelected]'));
     await page.fill('#pm_addr', '192.0.2.1');
@@ -66,6 +73,7 @@ const { chromium } = require('playwright');
       Array.from({ length: 128 }, (_, i) => 2 * i + 2),
     );
     assert.equal(first.ports[0].tag, 'uplink');
+    await edit();
     assert.equal(await page.locator('.pm-state.ok').count(), 128);
     await page.selectOption('[data-change=pmSetFilt]', 'unsel');
     await page.click('#pmAll0');
@@ -79,24 +87,31 @@ const { chromium } = require('playwright');
     await action('savePortMon');
     await page.reload();
     await load();
+    await edit();
     assert.equal(await page.locator('.pm-state.ok').count(), 256);
     await action('pmClear');
     await action('pmSaveSelected');
     assert.equal((await saved())[0].ports.length, 256);
+    await edit();
     await page.check('[data-pm="0:5:enabled"]');
     await action('pmSaveSelected');
     assert.equal((await saved())[0].ports.filter((p) => p.enabled).length, 256);
+    await edit();
     await action('savePortMon');
     assert.equal((await saved())[0].ports.filter((p) => p.enabled).length, 1);
     await page.fill('#pm_addr', '192.0.2.2');
     await action('addPortDev');
     await action('pmInvert');
     assert.equal(await page.locator('#pmBox1 [data-pm$=":enabled"]:checked').count(), 128);
+    // Saving one port of a new device saves that device.
     await action('pmSaveOnePort');
-    assert.equal((await saved()).length, 1);
-    await action('delPortDev');
-    await page.click('.dlg .danger');
-    await page.waitForFunction(() => localStorage.devices === '[]');
+    assert.equal((await saved()).length, 2);
+    for (const left of [1, 0]) {
+      if (await page.locator('[data-click=pmCancelEdit]').count()) await action('pmCancelEdit');
+      await action('delPortDev');
+      await page.click('.dlg .danger');
+      await page.waitForFunction((n) => JSON.parse(localStorage.devices).length === n, left);
+    }
     assert.deepEqual(errors, []);
     console.log('Port inventory checks passed');
   } finally {

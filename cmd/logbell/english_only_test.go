@@ -205,7 +205,7 @@ func TestEnglishOnlyCommentsAndDocs(t *testing.T) {
 		if info.IsDir() {
 			// Frozen upgrade fixtures are sample data from released
 			// binaries; they must never be edited for style.
-			if rel == ".git" || rel == "cmd/logbell/testdata/upgrade" {
+			if rel == ".git" || rel == "cmd/logbell/testdata/upgrade" || info.Name() == "node_modules" {
 				return filepath.SkipDir
 			}
 			return nil

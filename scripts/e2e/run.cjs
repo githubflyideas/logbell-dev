@@ -1,0 +1,527 @@
+// End-to-end tests of the web console: a real binary, a real browser, every main task done through the interface.
+// Usage: node scripts/e2e/run.cjs <path to the logbell binary>
+// Exit code 1 on a failed step, a script error, or console coverage below the floor.
+'use strict';
+const assert = require('node:assert/strict');
+const dgram = require('node:dgram');
+const fs = require('node:fs');
+const http = require('node:http');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { chromium } = require('playwright');
+const { startAgent } = require('./snmp-agent.cjs');
+
+// Share of the console's script bytes the run must execute. Raise it when coverage rises.
+const COVERAGE_FLOOR = 80;
+const MARK = '<i data-x=1>';
+
+const binary = path.resolve(process.argv[2] || './logbell');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'logbell-e2e-'));
+const freePort = () => new Promise((resolve) => {
+  const s = net.createServer();
+  s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
+});
+
+const errors = [];
+const scripts = new Map(); // url -> { source, covered: Uint8Array }
+
+function addCoverage(entries) {
+  for (const e of entries) {
+    const name = new URL(e.url).pathname;
+    if (!['/app.js', '/i18n.js', '/login.js'].includes(name)) continue;
+    // The offsets refer to the shipped file; a script that was loaded before collection restarted comes without source.
+    const length = fs.readFileSync(path.join(__dirname, '../../internal/web/static', name), 'utf8').length;
+    // Ranges arrive outer first, so painting them in order leaves each byte with its innermost count.
+    const hit = new Uint8Array(length);
+    for (const f of e.functions) for (const r of f.ranges) hit.fill(r.count ? 1 : 0, r.startOffset, r.endOffset);
+    const seen = scripts.get(name) || { covered: new Uint8Array(length) };
+    hit.forEach((v, i) => { if (v) seen.covered[i] = 1; });
+    scripts.set(name, seen);
+  }
+}
+
+async function main() {
+  const web = await freePort();
+  const syslog = await freePort();
+  const base = `http://127.0.0.1:${web}`;
+
+  const received = [];
+  const hook = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', () => { received.push(body); res.end('{"errcode":0}'); });
+  });
+  await new Promise((r) => hook.listen(0, '127.0.0.1', r));
+
+  const log = fs.createWriteStream(path.join(dir, 'server.log'));
+  const server = spawn(binary, ['-http', '-web', `127.0.0.1:${web}`, '-syslog', `127.0.0.1:${syslog}`,
+    '-data', path.join(dir, 'data')], { cwd: dir });
+  let output = '';
+  for (const stream of [server.stdout, server.stderr]) {
+    stream.on('data', (d) => { output += d; });
+    stream.pipe(log, { end: false });
+  }
+
+  const udp = dgram.createSocket('udp4');
+  const send = (line) => new Promise((r) => udp.send(line, syslog, '127.0.0.1', r));
+  const portDown = (host, port) => send(`<187>Dec 23 10:00:00 ${host} %LINK-3-UPDOWN: Interface ${port}, changed state to down`);
+
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  const sessions = [];
+  // A navigation discards the page's scripts together with their counters, so coverage is collected before leaving.
+  const harvest = async (p) => {
+    addCoverage(await p.coverage.stopJSCoverage());
+    await p.coverage.startJSCoverage({ resetOnNavigation: false });
+  };
+
+  const open = async () => {
+    const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, acceptDownloads: true });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    page.on('pageerror', (e) => errors.push(`${current}: ${e.message}`));
+    page.on('console', (m) => {
+      // Refused requests are expected where a step tries something the server must reject.
+      if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(`${current}: ${m.text()}`);
+    });
+    await page.coverage.startJSCoverage({ resetOnNavigation: false });
+    sessions.push(page);
+    return page;
+  };
+
+  let current = 'start';
+  let failed = 0;
+  const step = async (name, run) => {
+    current = name;
+    try {
+      await run();
+      for (const p of sessions) await harvest(p);
+      console.log('ok  ', name);
+    } catch (e) {
+      failed++;
+      console.log('FAIL', name, '\n     ', e.message.split('\n').slice(0, 4).join('\n      '), (/run\.cjs:\d+/.exec(e.stack) || [''])[0]);
+      for (const p of sessions) await p.screenshot({ path: path.join(dir, `fail-${failed}.png`) }).catch(() => {});
+      // Leave no dialog open for the following steps.
+      for (const p of sessions) await p.reload().catch(() => {});
+    }
+  };
+
+  try {
+    for (let i = 0; i < 100; i++) {
+      if (await fetch(`${base}/api/v1/version`).then((r) => r.ok, () => false)) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    const temporary = /temporary password: (\S+)/.exec(output)?.[1];
+    assert.ok(temporary, 'the first start prints a temporary password');
+    const page = await open();
+    const $ = (s) => page.locator(s);
+    const click = (name, scope) => (scope ? $(scope) : page).getByRole('button', { name, exact: true }).first().click();
+    const confirm = () => page.locator('.dlg .dlg-btns button').last().click();
+    const go = async (hash) => { await harvest(page); await page.goto(`${base}/#${hash}`); await harvest(page); await page.reload(); };
+    const sees = (selector, text) => $(selector).filter({ hasText: text }).first().waitFor();
+    const gone = (selector, text) => $(selector).filter({ hasText: text }).first().waitFor({ state: 'detached' });
+    const signIn = async (p, user, password) => {
+      await harvest(p);
+      await p.goto(`${base}/login.html`);
+      await p.fill('#u', user);
+      await p.fill('#p', password);
+      await harvest(p);
+      await p.click('#go');
+    };
+
+    await step('a wrong password is refused', async () => {
+      await signIn(page, 'admin', 'not-the-password');
+      await sees('#err', /password/i);
+    });
+
+    await step('the first sign-in forces a password change', async () => {
+      await signIn(page, 'admin', temporary);
+      await $('#dlgPw[open]').waitFor();
+      await page.fill('#pw_old', temporary);
+      await page.fill('#pw_new', 'Second-Pass-2026-y');
+      await page.fill('#pw_new2', 'something else');
+      await click('Save', '#dlgPw');
+      await sees('#pw_err', 'do not match');
+      await page.fill('#pw_new2', 'Second-Pass-2026-y');
+      await click('Save', '#dlgPw');
+      await page.waitForURL(/login\.html/);
+      await signIn(page, 'admin', 'Second-Pass-2026-y');
+      await sees('#who', 'admin');
+    });
+
+    await step('a log arrives, raises an alert and can be expanded', async () => {
+      await go('mon');
+      for (const n of [1, 2, 3]) await portDown('core-sw1', `GigabitEthernet1/0/${n}`);
+      await page.waitForTimeout(500);
+      await go('mon');
+      await sees('#alerts .acard', 'Port down');
+      await $('.lrow').first().click();
+      await sees('.ldet', 'Source address');
+    });
+
+    await step('alerts are acknowledged, one and in a batch', async () => {
+      await $('#alerts .acard').first().getByRole('button', { name: 'Ack', exact: true }).click();
+      await page.locator('.dlg input[type=text]').fill('seen');
+      await confirm();
+      await click('All');
+      await sees('#alerts .acard', 'Acknowledged by admin');
+      await $('#alerts .acard').first().getByRole('button', { name: 'Un-ack' }).click();
+      await click('Unacknowledged');
+      await $('#aSelAll').check();
+      await $('#aBatchBtn').click();
+      await confirm();
+      await sees('#alerts', 'No unacknowledged alerts');
+    });
+
+    await step('a maintenance window is created and ended', async () => {
+      await $('#m_host').selectOption('core-sw1').catch(() => page.fill('#m_host', 'core-sw1'));
+      await $('#m_reason').fill('planned work');
+      await click('New maintenance window');
+      await sees('#muteTbl', 'core-sw1');
+      await $('#muteTbl').getByRole('button', { name: 'End now' }).click();
+      await confirm();
+      await gone('#muteTbl td', 'core-sw1');
+    });
+
+    await step('history is searchable', async () => {
+      await go('history');
+      await page.fill('#hQ', 'GigabitEthernet1/0/2');
+      await $('[data-click=histSearch]').click();
+      await sees('#hTbl', 'GigabitEthernet1/0/2');
+      await $('#hTbl .hrow').first().click();
+      await sees('#hTbl', 'Source address');
+    });
+
+    await step('the wizard creates a rule', async () => {
+      await go('rules');
+      await $('[data-click=openWiz]').click();
+      await click('Next', '#dlgWiz');
+      await sees('#wz_err', 'Select at least one');
+      await page.fill('#wz_q', 'bgp');
+      await $('#wz_evp input[type=checkbox]').first().check();
+      await page.fill('#wz_match', 'peer reset');
+      await click('Next', '#dlgWiz');
+      await click('Next', '#dlgWiz');
+      await sees('#wz_sum', 'When');
+      await page.fill('#wz_line', '<189>Dec 23 10:00:00 r1 %BGP-5-ADJCHANGE: neighbor 10.0.0.2 Down peer reset');
+      await $('[data-click=wizTry]').click();
+      await sees('#wz_res', /fire/);
+      await page.fill('#wz_name', 'E2E wizard rule');
+      await $('#wz_next').click();
+      await sees('#ruleTbl', 'E2E wizard rule');
+    });
+
+    await step('a rule is edited, backtested and deleted', async () => {
+      const row = () => $('#ruleTbl tr').filter({ hasText: 'E2E wizard rule' });
+      await row().getByRole('button', { name: 'Edit' }).click();
+      await page.fill('#r_count', '2');
+      await $('[data-click=backtestRule]').click();
+      await sees('#r_bt', /Scanned/);
+      await $('[data-click=addCond]').click();
+      await $('#r_conds > *').last().locator('[data-click=removeParent]').click();
+      await click('Save', '#dlgRule');
+      await sees('#ruleTbl', 'At least 2 times');
+      await row().getByRole('button', { name: 'Delete' }).click();
+      await confirm();
+      await gone('#ruleTbl tr', 'E2E wizard rule');
+    });
+
+    await step('a built-in template is added and the table sorts and toggles', async () => {
+      await $('[data-click=toggleTpl]').click();
+      const before = await $('#ruleTbl tr').count();
+      await $('#tplBox [data-click=addTpl]').first().click();
+      await page.waitForFunction((n) => document.querySelectorAll('#ruleTbl tr').length > n, before);
+      await $('#ruleTbl th').filter({ hasText: 'Name' }).click();
+      await $('#ruleTbl th').filter({ hasText: 'Name' }).click();
+      await $('#ruleTbl input[type=checkbox]').first().click();
+      await page.waitForTimeout(400);
+    });
+
+    await step('markup typed as a rule or group name stays text', async () => {
+      const status = await page.evaluate(async (m) => {
+        const csrf = (await (await fetch('/api/v1/me')).json()).csrf;
+        const rules = await (await fetch('/api/v1/rules')).json();
+        rules.push({ name: 'n' + m, enabled: true, severity: 'warning', match: 'k' + m, logic: 'all', window: '5m', count: 1, cooldown: '0s', group_by: 'host', group_fields: ['g' + m] });
+        return (await fetch('/api/v1/rules', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(rules) })).status;
+      }, MARK);
+      assert.equal(status, 200);
+      await send(`<187>Dec 23 10:00:00 h${MARK} %LINK-3-UPDOWN: Interface ${MARK}, changed state to down k${MARK}`);
+      await page.waitForTimeout(500);
+      for (const hash of ['rules', 'mon', 'history']) {
+        await go(hash);
+        await page.waitForTimeout(600);
+        assert.equal(await $('i[data-x]').count(), 0, `markup parsed on ${hash}`);
+      }
+    });
+
+    await step('a webhook channel is added, tested and used by an alert', async () => {
+      await go('notify');
+      await $('[data-click=editTarget][data-arg="-1"]').click();
+      await page.fill('#n_name', 'e2e hook');
+      await page.selectOption('#n_type', 'webhook');
+      await page.fill('#dlgNt [data-np=url]', `http://127.0.0.1:${hook.address().port}/x`);
+      await $('#n_test').click();
+      await sees('#n_err', 'Test message sent');
+      assert.ok(received.length > 0, 'the test message did not arrive');
+      await click('Save', '#dlgNt');
+      await sees('#ntTbl', 'e2e hook');
+      const before = received.length;
+      await portDown('edge-sw9', 'GigabitEthernet9/0/9');
+      for (let i = 0; i < 50 && received.length === before; i++) await page.waitForTimeout(100);
+      assert.ok(received.slice(before).some((b) => b.includes('edge-sw9')), 'the alert did not reach the webhook');
+      await $('#ntTbl').getByRole('button', { name: 'Edit' }).first().click();
+      await click('Cancel', '#dlgNt');
+      await $('#ntTbl').getByRole('button', { name: 'Delete' }).first().click();
+      await confirm();
+      await gone('#ntTbl td', 'e2e hook');
+    });
+
+    await step('an unreachable SNMP device reports why', async () => {
+      await go('ports');
+      await page.fill('#pm_addr', '127.0.0.1');
+      await page.fill('#pm_comm', 'public');
+      await $('#pm_port').fill(String(await freePort())).catch(() => {});
+      await $('[data-click=addPortDev]').first().click();
+      await page.waitForFunction(() => /\S/.test(document.querySelector('#pm_msg').textContent), null, { timeout: 30000 });
+      await go('monitored');
+      await sees('#monTbl', /./);
+    });
+
+    await step('an SNMP switch is added, its ports monitored, edited and removed', async () => {
+      const agent = await startAgent('public');
+      try {
+        await go('ports');
+        await $('[data-click=pmAdvToggle]').click();
+        await page.selectOption('#pm_auth', 'sha1');
+        await $('[data-click=pmAdvToggle]').click();
+        await page.fill('#pm_addr', 'localhost');
+        await page.fill('#pm_comm', 'public');
+        await page.fill('#pm_port', String(agent.port));
+        await $('[data-click=addPortDev]').click();
+        await page.locator('[data-pm="1:0:tag"], [data-pm="0:0:tag"]').first().waitFor();
+        const editor = (suffix) => page.locator(`[data-pm$="${suffix}"]`);
+        await editor(':0:tag').first().fill('uplink');
+        await page.selectOption('[data-change=pmSetFilt]', 'unsel');
+        await page.selectOption('[data-change=pmSetFilt]', 'all');
+        await $('#pmDevs th.sortable, #pmDevs [data-click=pmSortBy]').first().click();
+        await $('[data-click=pmInvert]').click();
+        await $('[data-click=pmClear]').click();
+        await $('[data-change=pmToggleAll]').first().check();
+        await $('[data-click=pmSaveSelected]').first().click();
+        await sees('#pmDevs', 'Edit ports');
+
+        await go('monitored');
+        await sees('#monTbl', 'uplink');
+        await page.fill('#mon_q', 'uplink');
+        await sees('#monTbl', 'Gi0/');
+        await page.fill('#mon_q', '');
+        await $('#monTbl [data-click=monSort]').first().click();
+        await $('#monTbl [data-click=monSort]').first().click();
+        await $('#monTbl [data-change=monToggleAllSel]').check();
+        await $('#monBatchEdit').click();
+        await page.locator('.dlg label').filter({ hasText: 'Floor Mbps' }).locator('input').fill('5');
+        await page.locator('.dlg').getByRole('button', { name: 'Save' }).click();
+        await sees('#monTbl', 'Floor 5 ·');
+        const monitored = () => $('#monTbl [data-click=monDelPort]').count();
+        const rows = () => page.waitForFunction(() => document.querySelectorAll('#monTbl [data-click=monDelPort]').length).then(monitored);
+        const fewer = (n) => page.waitForFunction((m) => document.querySelectorAll('#monTbl [data-click=monDelPort]').length === m, n);
+        let left = await rows();
+        // The selection survives a batch edit; clear it so the batch delete removes one port only.
+        await $('#monTbl [data-change=monToggleAllSel]').check();
+        await $('#monTbl [data-change=monToggleAllSel]').uncheck();
+        await $('#monTbl [data-change=monToggleSel]').first().check();
+        await $('#monBatchDel').click();
+        await confirm();
+        await fewer(--left);
+        await $('#monTbl [data-click=monDelPort]').first().click();
+        await confirm();
+        await fewer(--left);
+        await $('#monTbl [data-click=monEdit]').first().click();
+        await $('[data-click=pmCancelEdit]').click();
+        await $('#pmDevs [data-click=discoverPortDev]').first().click();
+        await page.locator('[data-click=pmCancelEdit]').click();
+        const devices = await $('#pmDevs [data-click=delPortDev]').count();
+        await $('#pmDevs [data-click=delPortDev]').first().click();
+        await confirm();
+        await page.waitForFunction((n) => document.querySelectorAll('#pmDevs [data-click=delPortDev]').length === n - 1, devices);
+      } finally {
+        agent.close();
+      }
+    });
+
+    await step('a rule is made from a log, and a log line is tried against the rules', async () => {
+      await go('mon');
+      await page.fill('#tline', '<187>Dec 23 10:00:00 core-sw1 %LINK-3-UPDOWN: Interface Gi0/7, changed state to down');
+      await $('[data-click=tryLine]').click();
+      await sees('#tres', 'Port down');
+      await $('.lrow').first().click();
+      await $('.ldet [data-click=copyRaw]').first().click();
+      await $('.ldet [data-click=tryRaw]').first().click();
+      await sees('#tres', 'Parsed: device');
+      await $('.ldet [data-click=filterHost]').first().click();
+      await page.waitForFunction(() => document.querySelector('#host').value !== '');
+      await $('[data-click=clearLogFilter]').click();
+      await page.waitForFunction(() => document.querySelector('#host').value === '');
+      await $('.lrow').first().click();
+      await $('.ldet [data-click=ruleFromLog]').first().click();
+      await $('#dlgFl[open]').waitFor();
+      await page.fill('#fl_name', 'E2E rule from a log');
+      await sees('#fl_prev', /./);
+      await $('#dlgFl [data-click=flSave]').click();
+      await $('#dlgFl[open]').waitFor({ state: 'detached' });
+      await go('rules');
+      await sees('#ruleTbl', 'E2E rule from a log');
+    });
+
+    await step('the command palette and keyboard reach every page', async () => {
+      await go('mon');
+      await page.keyboard.press('Control+k');
+      await $('#palQ').fill('audit');
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('Enter');
+      await page.waitForURL(/#audit/);
+      await go('mon');
+      for (const key of ['j', 'k', 'Enter', 'Escape', '/']) await page.keyboard.press(key);
+    });
+
+    await step('receive settings are saved', async () => {
+      await go('receive');
+      await page.waitForTimeout(500);
+      const file = path.join(dir, 'device.log');
+      fs.writeFileSync(file, '');
+      await $('#fwOn').check();
+      await page.fill('#fwPaths', file);
+      await $('[data-click=saveFileWatch]').click();
+      await sees('#fwStat', /./);
+      await go('receive');
+      await page.waitForFunction((f) => document.querySelector('#fwPaths').value === f, file);
+      await $('[data-click=watchLinux]').click();
+      await $('[data-click=copyLinuxCmd]').click();
+      await $('[data-click=saveSyslogTLS]').click();
+      await page.waitForTimeout(500);
+      await $('[data-click=saveSyslogAddr]').click();
+      await page.waitForTimeout(500);
+      await go('archive');
+      await $('[data-click=resetUnknown]').click();
+    });
+
+    await step('accounts are created, edited and deleted', async () => {
+      await go('users');
+      await $('[data-click=editUser][data-arg="-1"]').click();
+      await page.fill('#u_name', 'watcher');
+      await page.selectOption('#u_role', 'viewer');
+      await page.fill('#u_pw', 'Reader-Pass-2026-x');
+      await click('Save', '#dlgUser');
+      await sees('#userTbl', 'watcher');
+      await $('#userTbl tr').filter({ hasText: 'watcher' }).getByRole('button', { name: 'Edit' }).click();
+      await click('Save', '#dlgUser');
+    });
+
+    await step('a read-only account sees alerts and cannot change anything', async () => {
+      const viewer = await open();
+      await signIn(viewer, 'watcher', 'Reader-Pass-2026-x');
+      await viewer.locator('#dlgPw[open]').waitFor();
+      await viewer.fill('#pw_old', 'Reader-Pass-2026-x');
+      await viewer.fill('#pw_new', 'Reader-Pass-2027-y');
+      await viewer.fill('#pw_new2', 'Reader-Pass-2027-y');
+      await viewer.locator('#dlgPw').getByRole('button', { name: 'Save' }).click();
+      await viewer.waitForURL(/login\.html/);
+      await signIn(viewer, 'watcher', 'Reader-Pass-2027-y');
+      await viewer.locator('#who').filter({ hasText: 'watcher' }).waitFor();
+      await viewer.locator('#alerts .acard').first().waitFor();
+      assert.equal(await viewer.locator('#alerts [data-click=ackAlert]').count(), 0);
+      assert.equal(await viewer.locator('nav a[href="#users"]:visible').count(), 0);
+      assert.equal(await viewer.evaluate(async () => (await fetch('/api/v1/users')).status), 403);
+      await viewer.locator('[data-click=logout]').click();
+      await viewer.waitForURL(/login\.html/);
+      await $('#userTbl tr').filter({ hasText: 'watcher' }).getByRole('button', { name: 'Delete' }).click();
+      await confirm();
+      await gone('#userTbl td', 'watcher');
+    });
+
+    await step('system pages load and the audit log verifies', async () => {
+      for (const hash of ['system', 'receive', 'archive', 'audit']) {
+        await go(hash);
+        await page.waitForTimeout(500);
+      }
+      await $('[data-click=verifyAudit]').click();
+      await sees('#auditMsg', '✓');
+    });
+
+    await step('a backup restores, and a broken file is refused', async () => {
+      await go('backup');
+      const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name: 'Download backup' }).click()]);
+      const good = path.join(dir, 'backup.json');
+      await download.saveAs(good);
+      const bad = path.join(dir, 'broken.json');
+      fs.writeFileSync(bad, '{not json');
+      await page.setInputFiles('#rsFile', bad);
+      await click('Restore from backup');
+      await confirm();
+      await sees('#rsMsg', 'not valid JSON');
+      await page.setInputFiles('#rsFile', good);
+      await click('Restore from backup');
+      await confirm();
+      await sees('#rsMsg', 'restored');
+      await page.waitForURL(/login\.html/);
+      await signIn(page, 'admin', 'Second-Pass-2026-y');
+      await sees('#who', 'admin');
+    });
+
+    await step('every language renders every page', async () => {
+      const languages = await page.evaluate(() => window.LB.LANGS);
+      assert.equal(languages.length, 17);
+      for (const lang of languages) {
+        await page.evaluate((l) => localStorage.setItem('logbell.lang.manual', l), lang);
+        for (const hash of ['mon', 'history', 'rules', 'notify', 'monitored', 'ports', 'system', 'users', 'audit', 'receive', 'archive', 'backup']) {
+          await go(hash);
+          await page.locator('main.on').waitFor();
+          await page.waitForTimeout(120);
+          const state = await page.evaluate(() => ({
+            dir: document.documentElement.dir,
+            junk: document.body.innerText.match(/\bundefined\b|\bNaN\b|\[object |\{\d\}/g),
+          }));
+          assert.equal(state.dir, ['ar', 'ur'].includes(lang) ? 'rtl' : 'ltr', `${lang} direction`);
+          assert.equal(state.junk, null, `${lang} ${hash}`);
+        }
+      }
+      await page.evaluate(() => localStorage.setItem('logbell.lang.manual', 'en'));
+    });
+
+    await step('signing out ends the session', async () => {
+      await go('mon');
+      await $('[data-click=logout]').click();
+      await page.waitForURL(/login\.html/);
+      assert.equal((await fetch(`${base}/api/v1/me`)).status, 401);
+    });
+  } finally {
+    for (const p of sessions) addCoverage(await p.coverage.stopJSCoverage().catch(() => []));
+    await browser.close();
+    server.kill();
+    udp.close();
+    hook.close();
+  }
+
+  let total = 0;
+  let covered = 0;
+  console.log('\nconsole script coverage (bytes executed)');
+  for (const [name, s] of [...scripts].sort()) {
+    const n = s.covered.reduce((a, b) => a + b, 0);
+    console.log(`  ${name.padEnd(10)} ${(100 * n / s.covered.length).toFixed(1)}%`);
+    total += s.covered.length;
+    covered += n;
+  }
+  const share = total ? 100 * covered / total : 0;
+  console.log(`  total      ${share.toFixed(1)}% (floor ${COVERAGE_FLOOR}%)`);
+  if (errors.length) console.log('\nscript errors:\n  ' + [...new Set(errors)].slice(0, 20).join('\n  '));
+  if (failed || errors.length || share < COVERAGE_FLOOR) {
+    console.log(`\nFAILED: ${failed} step(s), ${errors.length} script error(s); screenshots and server log in ${dir}`);
+    process.exit(1);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+  console.log('\nend-to-end tests passed');
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });
