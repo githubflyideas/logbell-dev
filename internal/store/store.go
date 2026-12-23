@@ -823,7 +823,7 @@ func (s *Store) QueryLogs(ctx context.Context, q LogQuery) ([]LogRow, error) {
 	out := []LogRow{}
 	// Shards by descending maxID; stop once Limit entries are gathered and later shards all have ids below the Limit-th entry (usually only today's file is queried).
 	for _, sh := range s.shardsFor(from, to, q.BeforeID) {
-		if len(out) >= q.Limit && sh.maxID <= out[q.Limit-1].ID {
+		if len(out) >= q.Limit && s.shardMaxID(sh) <= out[q.Limit-1].ID {
 			break
 		}
 		rows, err := queryShard(ctx, sh.db, q)

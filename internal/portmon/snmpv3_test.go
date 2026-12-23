@@ -425,3 +425,69 @@ func TestSNMPv3RejectsDowngradedResponse(t *testing.T) {
 		t.Fatalf("engine state must not be overwritten by unauthenticated response: id=%x boots=%d time=%d", c.engineID, c.boots, c.engineTime)
 	}
 }
+
+// A PDU full of zero bytes must not attract the MAC: the zeroed authParams
+// placeholder is located by offset, never by searching for a zero run, which
+// would find the payload's zeros (later in the packet) and sign there instead.
+func TestBuildV3MACLandsInAuthParamsWithZeroPayload(t *testing.T) {
+	for _, proto := range []string{"md5", "sha1", "sha256", "sha512"} {
+		t.Run(proto, func(t *testing.T) {
+			c := &snmpClient{
+				cred: Credentials{
+					Version:   "v3",
+					User:      "monitor",
+					AuthProto: proto,
+					AuthPass:  "auth-pass-1",
+					PrivProto: "none",
+				},
+				engineID:   []byte{0x80, 0x00, 0x1f, 0x88, 0x80, 0x01, 0x02, 0x03},
+				boots:      7,
+				engineTime: 4242,
+			}
+			c.deriveKeys()
+			pkt, _, err := c.buildV3(make([]byte, 64), "monitor", true, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The 64 zero payload bytes close the packet and must stay zero.
+			if tail := pkt[len(pkt)-64:]; !bytes.Equal(tail, make([]byte, 64)) {
+				t.Fatalf("MAC overwrote the zero payload: tail %x", tail)
+			}
+			// Walk to msgAuthoritativeEngineBoots..msgUserName, then authParams.
+			_, msg, _, err := readTLV(pkt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _, rest, _ := readTLV(msg) // version
+			_, _, rest, _ = readTLV(rest) // global header
+			_, secOuter, _, _ := readTLV(rest)
+			_, sec, _, _ := readTLV(secOuter)
+			for i := 0; i < 4; i++ { // engineID, boots, time, user
+				_, _, sec, _ = readTLV(sec)
+			}
+			_, authVal, _, _ := readTLV(sec)
+			_, truncLen, _ := authHash(proto)
+			if len(authVal) != truncLen {
+				t.Fatalf("authParams length = %d, want %d", len(authVal), truncLen)
+			}
+			if bytes.Equal(authVal, make([]byte, truncLen)) {
+				t.Fatal("authParams left zero: MAC was written somewhere else")
+			}
+			// authVal is a subslice of pkt; the capacity difference is its offset.
+			idx := cap(pkt) - cap(authVal)
+			if idx < 0 || idx+truncLen > len(pkt) {
+				t.Fatalf("authParams offset %d out of packet of %d bytes", idx, len(pkt))
+			}
+			zeroed := append([]byte{}, pkt...)
+			for i := 0; i < truncLen; i++ {
+				zeroed[idx+i] = 0
+			}
+			hf, _, _ := authHash(proto)
+			mac := hmac.New(hf, c.authKey)
+			mac.Write(zeroed)
+			if !hmac.Equal(mac.Sum(nil)[:truncLen], authVal) {
+				t.Fatal("MAC in authParams does not verify over the zeroed packet")
+			}
+		})
+	}
+}

@@ -456,21 +456,27 @@ func (c *snmpClient) buildV3(pdu []byte, user string, auth, priv bool) ([]byte, 
 	sec = append(sec, encodeInt(int64(c.boots))...)
 	sec = append(sec, encodeInt(int64(c.engineTime))...)
 	sec = append(sec, encodeTLV(tagOctetString, []byte(user))...)
-	sec = append(sec, encodeTLV(tagOctetString, authParams)...)
+	// Track the authParams value offset as the message is assembled: the
+	// placeholder is a run of zero bytes, and searching the finished packet
+	// for it can land on zero bytes inside the payload instead.
+	authTLV := encodeTLV(tagOctetString, authParams)
+	authOffInSec := len(sec) + len(authTLV) - len(authParams)
+	sec = append(sec, authTLV...)
 	sec = append(sec, encodeTLV(tagOctetString, privParams)...)
-	secParams := encodeTLV(tagOctetString, encodeTLV(tagSequence, sec))
+	secSeq := encodeTLV(tagSequence, sec)
+	secParams := encodeTLV(tagOctetString, secSeq)
+	authOffInSecParams := len(secParams) - len(secSeq) + len(secSeq) - len(sec) + authOffInSec
 
 	var msg []byte
 	msg = append(msg, encodeInt(3)...)
 	msg = append(msg, globalHdr...)
+	secParamsOffInMsg := len(msg)
 	msg = append(msg, secParams...)
 	msg = append(msg, scoped...)
 	pkt := encodeTLV(tagSequence, msg)
 	if auth {
-		// The zeroed authParams placeholder is unique enough at this
-		// length; locate it from the end of the security parameters.
-		idx := bytes.LastIndex(pkt, authParams)
-		if idx < 0 {
+		idx := len(pkt) - len(msg) + secParamsOffInMsg + authOffInSecParams
+		if idx < 0 || idx+truncLen > len(pkt) {
 			return nil, 0, errors.New("SNMPv3 auth placeholder lost")
 		}
 		hf, _, _ := authHash(c.cred.AuthProto)

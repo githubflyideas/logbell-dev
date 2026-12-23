@@ -197,6 +197,14 @@ func (s *Store) shardsFor(from, to, before int64) []*shard {
 	return out
 }
 
+// shardMaxID reads a shard's maxID under the lock that guards it: the writer
+// updates it via noteRange while queries run, so a bare read races.
+func (s *Store) shardMaxID(sh *shard) int64 {
+	s.shMu.RLock()
+	defer s.shMu.RUnlock()
+	return sh.maxID
+}
+
 // shardsAsc is like shardsFor but oldest to newest (for scanning).
 func (s *Store) shardsAsc(from, to int64) []*shard {
 	out := s.shardsFor(from, to, 0)
