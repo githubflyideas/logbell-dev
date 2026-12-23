@@ -73,6 +73,9 @@ def main():
     edit(out, "internal/kb/README.md", r"^Keyword entries are \"executable\":.*\n\n", "")
     edit(out, "internal/kb/README.md", r"\n^After generation, `go test \./internal/kb` checks:[\s\S]*\Z", "")
 
+    edit(out, "docs/adr/0004-dcasset-link-only.md", r"^- The address is a new field, so the frozen.*\n", "- The address is a new field.\n")
+    edit(out, ".github/workflows/release.yml", r" Otherwise the README, fixtures, and toolchain on main", " Otherwise the README and toolchain on main")
+
 
 if __name__ == "__main__":
     main()
