@@ -4,7 +4,7 @@ All notable changes to LogBell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
-## [Unreleased]
+## [3.1.0] - 2026-12-24
 
 ### Added
 
@@ -21,6 +21,11 @@ versioning.
   plus drop-and-down-only in one click; nothing is pre-selected.
 - Monitored ports now alert on link down (after the confirm count)
   and on recovery, subject to the description filter.
+
+### Fixed
+
+- SNMPv3 authentication is placed by offset in the packet.
+- A data race in log queries across shards is fixed.
 
 ## [3.0.0] - 2026-12-23
 

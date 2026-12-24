@@ -54,11 +54,6 @@ def main():
     head = re.sub(r"^# Pushing a tag.*?\n(?=# binaries)", "# Pushing a tag like v1.3.0 triggers this: confirm the tag is on main, then build the four platform\n", head, flags=re.M | re.S)
     (out / ".github" / "workflows" / "release.yml").write_text(f"{head}\njobs:\n{on_main}{build}", encoding="utf-8")
 
-    edit(out, "README.md", r"^Release gate `scripts/gate\.sh`:.*?How the pieces fit together", "How the pieces fit together")
-    edit(out, "README.md", r" See the quality self-assessment in \[docs/quality\].*?in \[docs/test\]\(docs/test\)\.", "")
-    edit(out, "README.md", r"have only unit tests and lab data and have not run", "have only lab data and have not run")
-    edit(out, "README.md", r"Windows has CI tests but has not run", "Windows has not run")
-    edit(out, "README.md", r"^- The self-assessment in `docs/quality`.*\n", "")
 
     table = out / "COMPATIBILITY.md"
     lines = table.read_text(encoding="utf-8").split("\n")
