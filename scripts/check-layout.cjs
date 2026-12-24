@@ -49,7 +49,7 @@ const { chromium } = require('playwright');
             if(clientW>=1240){
               const nav=document.querySelector('#top').getBoundingClientRect();
               if(Math.abs(nav.left+nav.width/2-clientW/2)>1)issues.push([hash,'nav not centered',nav.left+nav.width/2,clientW/2]);
-              const tag=document.querySelector('.tagline').getBoundingClientRect();
+              const tagEl=document.querySelector('.tagline'); const tag=tagEl?tagEl.getBoundingClientRect():{width:0,left:0,right:0};
               const out=document.querySelector('.hdr-act').getBoundingClientRect();
               if(tag.width&&(rtl?tag.left<nav.right:tag.right>nav.left))issues.push([hash,'tagline overlaps nav',tag.left,tag.right,nav.left,nav.right]);
               if(rtl?out.right>nav.left:out.left<nav.right)issues.push([hash,'tools overlap nav',out.left,out.right,nav.left,nav.right]);

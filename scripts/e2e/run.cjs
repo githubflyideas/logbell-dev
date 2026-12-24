@@ -268,7 +268,8 @@ async function main() {
       await sees('#ntTbl', 'e2e hook');
       const before = received.length;
       await portDown('edge-sw9', 'GigabitEthernet9/0/9');
-      for (let i = 0; i < 50 && received.length === before; i++) await page.waitForTimeout(100);
+      // Alert digests hold the first notification for up to 15 seconds by default.
+      for (let i = 0; i < 250 && received.length === before; i++) await page.waitForTimeout(100);
       assert.ok(received.slice(before).some((b) => b.includes('edge-sw9')), 'the alert did not reach the webhook');
       await $('#ntTbl').getByRole('button', { name: 'Edit' }).first().click();
       await click('Cancel', '#dlgNt');
@@ -306,7 +307,9 @@ async function main() {
         await page.selectOption('[data-change=pmSetFilt]', 'all');
         await $('#pmDevs th.sortable, #pmDevs [data-click=pmSortBy]').first().click();
         await $('[data-click=pmInvert]').click();
-        await $('[data-click=pmClear]').click();
+        // The Clear selection button was removed in 3.4.0; unchecking Select all visible clears the same boxes.
+        await $('[data-change=pmToggleAll]').first().check();
+        await $('[data-change=pmToggleAll]').first().uncheck();
         await $('[data-change=pmToggleAll]').first().check();
         await $('[data-click=pmSaveSelected]').first().click();
         await sees('#pmDevs', 'Edit ports');

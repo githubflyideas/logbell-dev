@@ -4,6 +4,17 @@ All notable changes to Logbell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [3.7.2] - 2026-12-25
+
+### Fixed
+
+- The live log rule filter now matches the recorded rule name exactly,
+  including when a text search falls back to the recorded rule matches.
+  Wildcards and partial names no longer return unrelated logs, and a
+  rule filter is no longer dropped on that fallback path.
+- Incident summary counts no longer ignore database read errors.
+- The top navigation stays centered on wide screens.
+
 ## [3.7.0] - 2026-12-24
 
 ### Added

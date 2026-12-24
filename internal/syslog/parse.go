@@ -251,7 +251,9 @@ func (m *Message) vendor(rest string) string {
 	}
 	if v := submatchIf(strings.Contains(rest, ":"), reF5, rest); v != nil {
 		m.Vendor, m.Module, m.Mnemonic, m.Known = "f5", v[1], strings.ToLower(v[2]), true
-		m.Severity, _ = strconv.Atoi(v[3])
+		if sev, err := strconv.Atoi(v[3]); err == nil {
+			m.Severity = sev
+		}
 		return v[4]
 	}
 	if v := submatchIf(strings.Contains(rest, "]:"), reF5Daemon, rest); v != nil {

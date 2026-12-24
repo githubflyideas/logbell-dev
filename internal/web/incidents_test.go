@@ -35,6 +35,7 @@ func TestIncidentsRBACMatrixAndOpenAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _ = aud.Close() }() // Windows cannot remove the temp dir while audit.jsonl is open
 	cfg, err := settings.Open(dir)
 	if err != nil {
 		t.Fatal(err)

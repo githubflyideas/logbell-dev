@@ -1,9 +1,6 @@
 package settings
 
 import (
-	"encoding/json"
-	"time"
-
 	"github.com/githubflyideas/logbell/internal/rules"
 )
 
@@ -73,30 +70,4 @@ func renameLegacySeedRules(rs []rules.Rule) bool {
 		changed = true
 	}
 	return changed
-}
-
-// sameRuleShape compares two rules with name and enabled switch ignored and
-// the compile-time defaults filled in on both sides.
-func sameRuleShape(a, b rules.Rule) bool {
-	norm := func(r rules.Rule) string {
-		r.Name, r.Enabled = "", false
-		if r.Count == 0 {
-			r.Count = 1
-		}
-		if r.Window == 0 {
-			r.Window = rules.Duration(5 * time.Minute)
-		}
-		if r.Logic == "" {
-			r.Logic = "all"
-		}
-		if r.GroupBy == "" {
-			r.GroupBy = "host"
-		}
-		if r.Severity == "" {
-			r.Severity = "warning"
-		}
-		j, _ := json.Marshal(r)
-		return string(j)
-	}
-	return norm(a) == norm(b)
 }

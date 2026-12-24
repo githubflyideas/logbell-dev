@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -337,20 +338,31 @@ func (s *Store) IncidentStats(now time.Time) IncidentStats {
 	var st IncidentStats
 	cut24h := ms(now.Add(-24 * time.Hour))
 
-	_ = s.db.QueryRow(`SELECT COUNT(*) FROM incidents WHERE state = 'firing'`).Scan(&st.Firing)
-	_ = s.db.QueryRow(`SELECT COUNT(*) FROM incidents WHERE state = 'acked'`).Scan(&st.Acked)
-	_ = s.db.QueryRow(`SELECT COUNT(*) FROM incidents WHERE state = 'resolved' AND resolved_at_ms >= ?`, cut24h).Scan(&st.Resolved24h)
-	_ = s.db.QueryRow(`SELECT COALESCE(SUM(flap_count), 0) FROM incidents WHERE state IN ('firing', 'acked')`).Scan(&st.TotalFlaps)
+	count := func(dst any, query string, args ...any) {
+		if err := s.db.QueryRow(query, args...).Scan(dst); err != nil {
+			log.Printf("incident stats query failed: %v", err)
+		}
+	}
+	count(&st.Firing, `SELECT COUNT(*) FROM incidents WHERE state = 'firing'`)
+	count(&st.Acked, `SELECT COUNT(*) FROM incidents WHERE state = 'acked'`)
+	count(&st.Resolved24h, `SELECT COUNT(*) FROM incidents WHERE state = 'resolved' AND resolved_at_ms >= ?`, cut24h)
+	if err := s.db.QueryRow("SELECT COALESCE(SUM(flap_count), 0) FROM incidents WHERE state IN ('firing', 'acked')").Scan(&st.TotalFlaps); err != nil {
+		log.Printf("incident stats query failed: %v", err)
+	}
 
 	var avgMTTAMs, avgMTTRMs sql.NullFloat64
-	_ = s.db.QueryRow(`
+	if err := s.db.QueryRow(`
 		SELECT AVG(acked_at_ms - first_seen_ms)
 		FROM incidents
-		WHERE acked_at_ms > first_seen_ms AND last_seen_ms >= ?`, cut24h).Scan(&avgMTTAMs)
-	_ = s.db.QueryRow(`
+		WHERE acked_at_ms > first_seen_ms AND last_seen_ms >= ?`, cut24h).Scan(&avgMTTAMs); err != nil {
+		log.Printf("incident stats query failed: %v", err)
+	}
+	if err := s.db.QueryRow(`
 		SELECT AVG(resolved_at_ms - first_seen_ms)
 		FROM incidents
-		WHERE state = 'resolved' AND resolved_at_ms > first_seen_ms AND resolved_at_ms >= ?`, cut24h).Scan(&avgMTTRMs)
+		WHERE state = 'resolved' AND resolved_at_ms > first_seen_ms AND resolved_at_ms >= ?`, cut24h).Scan(&avgMTTRMs); err != nil {
+		log.Printf("incident stats query failed: %v", err)
+	}
 	if avgMTTAMs.Valid {
 		st.AvgMTTASec = int64(avgMTTAMs.Float64 / 1000)
 	}

@@ -13,7 +13,10 @@ import (
 // and live pre-notification digest telemetry.
 func (s *Server) listIncidents(w http.ResponseWriter, r *http.Request) {
 	state := r.URL.Query().Get("state")
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	if err != nil {
+		limit = 0 // missing or invalid: the store applies its default limit
+	}
 	now := time.Now()
 	resp := map[string]any{
 		"incidents": s.Store.ListIncidents(state, limit),
