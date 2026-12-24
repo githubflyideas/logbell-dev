@@ -1,4 +1,5 @@
 LB_PACK("fr",{
+"Theme":"Thème",
 "{1}; device level: {2}":"{1} ; niveau de l'équipement : {2}",
 "{1} min ago":"il y a {1} min",
 "{1} h ago":"il y a {1} h",

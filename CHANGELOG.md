@@ -4,6 +4,14 @@ All notable changes to LogBell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [3.5.2] - 2026-12-24
+
+### Changed
+
+- Five colour themes (light, gray, slate, navy, black), the same set
+  as vyos-sflow, picked with dots in System overview and kept per
+  browser. The version in the top bar is plain single colour again.
+
 ## [3.5.1] - 2026-12-24
 
 ### Fixed

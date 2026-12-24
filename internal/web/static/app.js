@@ -589,7 +589,7 @@ function volumeRow(label,v){
 }
 function srcThresholdOptions(x){const cur=x.threshold_min>0?x.threshold_min:0;const opts=[[0,'Off (default)'],[10,'10 minutes'],[30,'30 minutes'],[60,'1 hour'],[360,'6 hours']];if(cur&&!opts.some(o=>o[0]===cur))opts.push([cur,cur+' min']);return opts.map(([v,n])=>`<option value="${v}" ${cur===v?'selected':''}>${n}</option>`).join('')}
 async function loadSys(){
- get('/api/v1/version').then(v=>{const h=$('hdrVersion');if(h)h.innerHTML=verHtml(v.version||'')}).catch(()=>{});
+ get('/api/v1/version').then(v=>{const h=$('hdrVersion');if(h)h.textContent=v.version||''}).catch(()=>{});
  renderInputs(await get('/api/v1/inputs'))
  try{const a=await get('/api/v1/archive');$('archDir').textContent=a.dir;
   $('archTbl').innerHTML=`<tr><th>Covers</th><td>${a.days?LBF('{1} days (oldest {2})',a.days,esc(a.oldest)):'None yet'}, ${LBF('{1} devices',a.hosts)}</td></tr>`+
@@ -709,13 +709,12 @@ async function loadAudit(){const a=await get('/api/v1/audit');
  <td>${e.result==='ok'?'<span class="ok">Sent</span>':'<span class="bad">Failed</span>'}</td><td style="max-width:520px">${auditDetail(e.detail)}</td></tr>`).join('')}
 async function verifyAudit(){const r=await get('/api/v1/audit/verify');$('auditMsg').innerHTML=r.ok?'<span class="ok">✓ '+esc(r.message)+'</span> <span class="hint">'+LB.tr('Last hash')+' '+esc((r.last_hash||'').slice(0,16))+'…</span>':'<span class="bad">✗ '+esc(r.message)+'</span>'}
 
-get('/api/v1/version').then(v=>{const h=$('hdrVersion');if(h)h.innerHTML=verHtml(v.version||'')}).catch(()=>{});
+get('/api/v1/version').then(v=>{const h=$('hdrVersion');if(h)h.textContent=v.version||''}).catch(()=>{});
 (async()=>{ME=await get('/api/v1/me');CSRF=ME.csrf;$('who').innerHTML='';$('who').append(ME.user+' (',Object.assign(document.createElement('span'),{textContent:LB.tr(ME.role_name)}),')');
  if(ME.role!=='admin')document.querySelectorAll('.adm').forEach(e=>e.style.display='none');
  if(ME.must_change){$('pwTitle').textContent='First sign-in: please change your password';$('pwCancel').style.display='none';document.body.classList.add('forcepw');dlgPw.show();return}
  route();loadLogs();refresh();connect();setInterval(refresh,5000)})();
 
-function verHtml(v){return String(v).split('').map((c,i)=>'<span class="vc'+(i%5)+'">'+esc(c)+'</span>').join('')}
 // ---- Event delegation: pages use no inline event handlers, so the CSP can forbid inline scripts ----
 // data-click / data-change / data-input = global function name; data-arg = argument (pure numbers passed as numbers); data-checked = append the checked state
 const ACT={

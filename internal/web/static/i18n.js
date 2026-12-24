@@ -51,19 +51,23 @@ const _a=window.alert.bind(window),_c=window.confirm.bind(window);
 window.alert=m=>_a(tr(String(m)));window.confirm=m=>_c(tr(String(m)));
 // source returns the English text of an element whose text may have been translated
 function source(el){let s="";const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);for(let n=w.nextNode();n;n=w.nextNode())s+=orig.has(n)?orig.get(n):n.nodeValue;return s.trim()}
-// theme: follows the system light / dark setting; no separate choice
-const dark=matchMedia("(prefers-color-scheme: dark)");
-function setTheme(){document.documentElement.dataset.theme=dark.matches?"dark":"light"}
-dark.addEventListener("change",setTheme);
+// theme: five colour themes, same names as vyos-sflow; choice kept per browser, default gray
+const THEMES=["light","gray","slate","navy","black"];
+let theme=localStorage.getItem("logbell.theme");if(!THEMES.includes(theme))theme="gray";
+function setTheme(t){if(THEMES.includes(t)){theme=t;localStorage.setItem("logbell.theme",t)}document.documentElement.dataset.theme=theme;document.querySelectorAll("[data-lb-theme] button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.theme===theme?"true":"false"))}
 setTheme();
 document.documentElement.lang=HTML_LANG[lang]||lang;
 document.documentElement.dir=RTL.includes(lang)?"rtl":"ltr";
 function setLang(l){if(!has(LANGS,l))l="en";localStorage.setItem("logbell.lang.manual",l);location.reload()}
-window.LB={tr,f,source,setLang,get lang(){return lang},LANGS:Object.keys(LANGS),apply};
+window.LB={tr,f,source,setLang,setTheme,get theme(){return theme},THEMES,get lang(){return lang},LANGS:Object.keys(LANGS),apply};
 // language switch control: elements with data-lb-switch
 function mount(){document.querySelectorAll("[data-lb-switch]").forEach(el=>{
  el.innerHTML='<select id="lbLang" title="Language" aria-label="Language" translate="no">'+Object.entries(LANGS).map(([c,n])=>'<option value="'+c+'">'+n+'</option>').join("")+'</select>';
  const l=el.querySelector("#lbLang");l.value=lang;l.onchange=()=>setLang(l.value)});
- apply()}
+ document.querySelectorAll("[data-lb-theme]").forEach(el=>{
+  const dots={"light":"#ffffff","gray":"#dfe9e2","slate":"#46505e","navy":"#162544","black":"#000000"};
+  el.innerHTML='<span class="theme-dots" role="group" aria-label="Theme">'+THEMES.map(t=>'<button type="button" data-theme="'+t+'" title="'+t+'" aria-label="'+t+'" style="background:'+dots[t]+'"></button>').join("")+'</span>';
+  el.querySelectorAll("button").forEach(b=>b.onclick=()=>setTheme(b.dataset.theme))});
+ setTheme();apply()}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",mount);else mount();
 })();

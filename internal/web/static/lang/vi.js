@@ -1,4 +1,5 @@
 LB_PACK("vi",{
+"Theme":"Chủ đề",
 "{1}; device level: {2}":"{1}; cấp độ thiết bị: {2}",
 "{1} min ago":"{1} phút trước",
 "{1} h ago":"{1} giờ trước",

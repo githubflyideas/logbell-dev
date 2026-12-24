@@ -1,4 +1,5 @@
 LB_PACK("id",{
+"Theme":"Tema",
 "{1}; device level: {2}":"{1}; level perangkat: {2}",
 "{1} min ago":"{1} mnt lalu",
 "{1} h ago":"{1} jam lalu",

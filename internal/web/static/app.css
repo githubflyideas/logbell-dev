@@ -3,25 +3,56 @@
    Component class names stay as the script expects (.card .toolbar .lv .tag ...); new classes are in the second half of the file. */
 
 /* ---------- Tokens ---------- */
-:root,[data-theme=light]{
+/* Five colour themes, same names and values as vyos-sflow: light, gray (default), slate, navy, black. */
+:root,[data-theme=gray]{
  color-scheme:light;
- --bg:#F5F7EF;--card:#FFFFFF;--raised:#EDF2E5;--thead:#F5F7EF;--hover:#EDF2E5;--sel:#E2ECCD;
- --fg:#253120;--mut:#505E46;--faint:#5D6953;--line:#DDE5D2;--line2:#C8D4BB;
- --acc:#476627;--acc-h:#344F19;--acc-fg:#FFFFFF;--acc-bg:#E2ECCD;--bell:#56732E;
- --crit:#B91C1C;--major:#C2410C;--warn:#854D0E;--ok:#15803D;--info:#1D4ED8;--unknown:#576574;--maint:#7E22CE;
- --bad:#B91C1C;--bad-fg:#FFFFFF;--bad-bg:#FDECEC;--ok-bg:#E7F6EC;--warn-bg:#FBF3D5;--info-bg:#E8EFFD;--major-bg:#FDEEE6;--maint-bg:#F3E8FD;
- --sh1:0 1px 2px rgba(37,49,32,.05);--sh2:0 2px 8px rgba(37,49,32,.08);--sh3:0 8px 24px rgba(37,49,32,.14);
- --ring:0 0 0 3px rgba(71,102,39,.30);--scrim:rgba(37,49,32,.45);--ver:#566b5e;
+ --bg:#eaf4ed;--card:#ffffff;--raised:#f3f9f5;--thead:#f3f9f5;--hover:#f3f9f5;--sel:#e0f2e7;
+ --fg:#1c2a22;--mut:#435a4c;--faint:#566b5e;--line:#dceadf;--line2:#c8dccd;
+ --acc:#16793f;--acc-h:#0f6332;--acc-fg:#ffffff;--acc-bg:#e0f2e7;--bell:#16793f;
+ --crit:#cf1322;--major:#C2410C;--warn:#8a5300;--ok:#2b7a0b;--info:#1559c7;--unknown:#576574;--maint:#722ed1;
+ --bad:#cf1322;--bad-fg:#ffffff;--bad-bg:#fff1f0;--ok-bg:#e7f6ec;--warn-bg:#fff8e6;--info-bg:#e6efff;--major-bg:#fdeee6;--maint-bg:#f3e8fd;
+ --sh1:0 1px 2px rgba(16,64,36,.08);--sh2:0 2px 8px rgba(16,64,36,.08);--sh3:0 8px 24px rgba(16,64,36,.14);
+ --ring:0 0 0 3px rgba(22,121,63,.30);--scrim:rgba(28,42,34,.45);--ver:#566b5e;
 }
-[data-theme=dark]{
+[data-theme=light]{
+ color-scheme:light;
+ --bg:#f8fafc;--card:#ffffff;--raised:#f6f8fb;--thead:#f6f8fb;--hover:#f6f8fb;--sel:#e6efff;
+ --fg:#1f2633;--mut:#4a5466;--faint:#5f6878;--line:#e8ecf2;--line2:#d9dfe8;
+ --acc:#1559c7;--acc-h:#0f4aa8;--acc-fg:#ffffff;--acc-bg:#e6efff;--bell:#1559c7;
+ --crit:#cf1322;--major:#C2410C;--warn:#8a5300;--ok:#2b7a0b;--info:#1559c7;--unknown:#576574;--maint:#722ed1;
+ --bad:#cf1322;--bad-fg:#ffffff;--bad-bg:#fff1f0;--ok-bg:#e7f6ec;--warn-bg:#fff8e6;--info-bg:#e6efff;--major-bg:#fdeee6;--maint-bg:#f3e8fd;
+ --sh1:0 1px 2px rgba(16,38,80,.08);--sh2:0 2px 8px rgba(16,38,80,.08);--sh3:0 8px 24px rgba(16,38,80,.14);
+ --ring:0 0 0 3px rgba(21,89,199,.30);--scrim:rgba(31,38,51,.45);--ver:#5f6878;
+}
+[data-theme=slate]{
  color-scheme:dark;
- --bg:#12170F;--card:#1B2317;--raised:#283421;--thead:#1B2317;--hover:#283421;--sel:#354924;
- --fg:#EDF3E5;--mut:#BBC8AD;--faint:#A3B498;--line:#303C28;--line2:#435239;
- --acc:#B6D68A;--acc-h:#CDE9A8;--acc-fg:#1A2A0E;--acc-bg:#304220;--bell:#B6D68A;
- --crit:#FF7B72;--major:#FFA657;--warn:#E3B341;--ok:#56D364;--info:#79C0FF;--unknown:#BBC8AD;--maint:#D2A8FF;
- --bad:#FF7B72;--bad-fg:#2A0603;--bad-bg:#3A1714;--ok-bg:#12301F;--warn-bg:#35280C;--info-bg:#18233F;--major-bg:#3A2412;--maint-bg:#2E1A47;
- --sh1:0 1px 2px rgba(0,0,0,.35);--sh2:0 2px 8px rgba(0,0,0,.4);--sh3:0 8px 24px rgba(0,0,0,.55);
- --ring:0 0 0 3px rgba(182,214,138,.35);--scrim:rgba(0,0,0,.6);--ver:#b4bcc8;
+ --bg:#2b313b;--card:#353c48;--raised:#3e4653;--thead:#3a424f;--hover:#3e4653;--sel:rgba(91,155,255,.18);
+ --fg:#e9edf3;--mut:#c3cad5;--faint:#b4bcc8;--line:#46505e;--line2:#56616f;
+ --acc:#5b9bff;--acc-h:#a9c9ff;--acc-fg:#10203a;--acc-bg:rgba(91,155,255,.18);--bell:#5b9bff;
+ --crit:#ff9a97;--major:#ffa940;--warn:#ffd666;--ok:#73d13d;--info:#5b9bff;--unknown:#b4bcc8;--maint:#b37feb;
+ --bad:#ff7875;--bad-fg:#2a0603;--bad-bg:rgba(255,120,117,.16);--ok-bg:rgba(115,209,61,.14);--warn-bg:rgba(255,197,61,.14);--info-bg:rgba(91,155,255,.18);--major-bg:rgba(255,169,64,.14);--maint-bg:rgba(179,127,235,.16);
+ --sh1:0 1px 2px rgba(0,0,0,.35);--sh2:0 2px 8px rgba(0,0,0,.35);--sh3:0 8px 24px rgba(0,0,0,.35);
+ --ring:0 0 0 3px rgba(91,155,255,.35);--scrim:rgba(0,0,0,.6);--ver:#b4bcc8;
+}
+[data-theme=navy]{
+ color-scheme:dark;
+ --bg:#0c1526;--card:#13203a;--raised:#182848;--thead:#162544;--hover:#182848;--sel:rgba(61,139,255,.2);
+ --fg:#e6edf8;--mut:#b4c2da;--faint:#7d8fae;--line:#213357;--line2:#2c4170;
+ --acc:#3d8bff;--acc-h:#7fb2ff;--acc-fg:#081426;--acc-bg:rgba(61,139,255,.2);--bell:#3d8bff;
+ --crit:#ff6b6b;--major:#ff9c3a;--warn:#ffd24d;--ok:#5ad17a;--info:#3d8bff;--unknown:#b4c2da;--maint:#a78bfa;
+ --bad:#ff6b6b;--bad-fg:#2a0603;--bad-bg:rgba(255,107,107,.16);--ok-bg:rgba(90,209,122,.14);--warn-bg:rgba(255,210,77,.14);--info-bg:rgba(61,139,255,.2);--major-bg:rgba(255,156,58,.14);--maint-bg:rgba(167,139,250,.16);
+ --sh1:0 1px 2px rgba(0,0,0,.5);--sh2:0 2px 8px rgba(0,0,0,.5);--sh3:0 8px 24px rgba(0,0,0,.5);
+ --ring:0 0 0 3px rgba(61,139,255,.35);--scrim:rgba(0,0,0,.6);--ver:#7d8fae;
+}
+[data-theme=black]{
+ color-scheme:dark;
+ --bg:#000000;--card:#141414;--raised:#1d1d1d;--thead:#181818;--hover:#1d1d1d;--sel:rgba(64,150,255,.2);
+ --fg:#f2f2f2;--mut:#c9c9c9;--faint:#8c8c8c;--line:#262626;--line2:#363636;
+ --acc:#4096ff;--acc-h:#69b1ff;--acc-fg:#081426;--acc-bg:rgba(64,150,255,.2);--bell:#4096ff;
+ --crit:#ff7875;--major:#ffa940;--warn:#ffd666;--ok:#73d13d;--info:#4096ff;--unknown:#c9c9c9;--maint:#b37feb;
+ --bad:#ff7875;--bad-fg:#2a0603;--bad-bg:rgba(255,120,117,.16);--ok-bg:rgba(115,209,61,.14);--warn-bg:rgba(255,214,102,.14);--info-bg:rgba(64,150,255,.2);--major-bg:rgba(255,169,64,.14);--maint-bg:rgba(179,127,235,.16);
+ --sh1:0 1px 2px rgba(0,0,0,.6);--sh2:0 2px 8px rgba(0,0,0,.6);--sh3:0 8px 24px rgba(0,0,0,.6);
+ --ring:0 0 0 3px rgba(64,150,255,.35);--scrim:rgba(0,0,0,.6);--ver:#8c8c8c;
 }
 :root{
  /* One centered column: header, sub-navigation and main share it, so content stays centered on common screens instead of hugging the left edge. */
@@ -487,4 +518,9 @@ table button,.acard .aa button{min-height:28px}
 .switch input:checked+.sw-track::after{left:18px}
 .switch input:focus-visible+.sw-track{outline:2px solid var(--acc,#476627);outline-offset:2px}
 .hdr-ver{font-weight:700;font-size:12.5px}
-.vc0{color:#16793f}.vc1{color:#1559c7}.vc2{color:#5b9bff}.vc3{color:#3d8bff}.vc4{color:#4096ff}#hdrVersion{font-weight:700;font-size:15px}
+
+
+/* Theme picker: five dots, same order as vyos-sflow. */
+.theme-dots{display:inline-flex;gap:8px;align-items:center;vertical-align:middle}
+.theme-dots button{width:22px;height:22px;min-height:22px;padding:0;border-radius:50%;border:1px solid var(--line2)}
+.theme-dots button[aria-pressed=true]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--acc)}

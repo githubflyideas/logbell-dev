@@ -1,4 +1,5 @@
 LB_PACK("tr",{
+"Theme":"Tema",
 "{1}; device level: {2}":"{1}; cihaz düzeyi: {2}",
 "{1} min ago":"{1} dk önce",
 "{1} h ago":"{1} sa önce",
