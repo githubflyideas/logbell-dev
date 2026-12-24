@@ -138,7 +138,7 @@ func auditDetail(body []byte) string {
 
 // Operation names used in the audit log.
 var actions = map[string]string{
-	"PUT /api/v1/rules": "change log rules", "PUT /api/v1/notify": "change notification channels", "PUT /api/v1/notify/digest": "change alert digest settings", "POST /api/v1/notify/test": "send test notification",
+	"PUT /api/v1/rules": "change log rules", "PUT /api/v1/rules/digest": "change alert digest settings", "PUT /api/v1/notify": "change notification channels", "POST /api/v1/notify/test": "send test notification",
 	"POST /api/v1/users": "create account", "PUT /api/v1/users": "change account", "DELETE /api/v1/users": "delete account",
 	"POST /api/v1/password": "change own password", "POST /api/v1/rules/test": "test rule", "POST /api/v1/rules/summary": "view rule description", "POST /api/v1/rules/suggest": "suggest conditions from a log",
 	"PUT /api/v1/syslog-addr": "change syslog listen address", "PUT /api/v1/web-tls": "change web HTTPS settings", "PUT /api/v1/syslog-tls": "change syslog TLS settings", "PUT /api/v1/file-watch": "change local log file watching", "POST /api/v1/restore": "restore configuration backup", "DELETE /api/v1/unrecognized": "clear unrecognized log statistics",

@@ -4,6 +4,16 @@ All notable changes to Logbell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [3.7.1] - 2026-12-25
+
+### Changed
+
+- The alert digest switch moved from the notification channels page
+  to the top of the alert rules page, and its API moved from
+  `/api/v1/notify/digest` to `/api/v1/rules/digest` (viewer can read,
+  operator can change). Notification channels only send promptly;
+  the 15 second grouping wait belongs to the alert layer.
+
 ## [3.7.0] - 2026-12-24
 
 ### Added

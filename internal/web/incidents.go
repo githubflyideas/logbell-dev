@@ -88,7 +88,7 @@ func (s *Server) getDigest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, resp)
 }
 
-// putDigest updates and hot-applies alert storm digest settings (admin only).
+// putDigest updates and hot-applies alert storm digest settings (operator or admin).
 func (s *Server) putDigest(w http.ResponseWriter, r *http.Request) {
 	var req settings.DigestConfig
 	if !decode(w, r, &req) {
