@@ -4,6 +4,19 @@ All notable changes to LogBell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [3.3.1] - 2026-12-24
+
+### Fixed
+
+- Vendor template mnemonics corrected against official documents
+  after a second verification pass: Huawei LCCP/ROUTETHRESHOLDEXCEED/
+  DAI_DROP_PACKET/HRP core state, Juniper VCCPD_PROTOCOL_ADJDOWN/
+  JSRPD_RG_STATE_CHANGE/BGP_PREFIX_THRESH_EXCEEDED, Arista
+  CAPACITY utilization/PROCESS_TERMINATED/BGP notification, Ruijie
+  RLDP link-detect-error/NFPP_ARP_GUARD, HPE VSF vsfd, Cisco vPC and
+  EtherChannel branches. The unverifiable Arista CoPP template was
+  removed.
+
 ## [3.3.0] - 2026-12-24
 
 ### Added

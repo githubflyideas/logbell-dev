@@ -42,7 +42,7 @@ var vendorCases = []vendorCase{
 	},
 	{
 		name:   `Huawei: LACP aggregation member down`,
-		sample: `<189>Dec 10 10:00:00 ce6850 %%01LACP/4/LACP_STATE_DOWN(l): CID=0x804804, PortName=40GE1/0/3; The LACP state is down.`,
+		sample: `<189>Dec 10 10:00:00 ce6850 %%01LACP/4/LCCP_STATE_DOWN(l): CID=0x804804, PortName=40GE1/0/3; The LACP state is down.`,
 	},
 	{
 		name:   `H3C: IRF stack link down`,
@@ -61,8 +61,8 @@ var vendorCases = []vendorCase{
 		sample: `<189>Dec 10 10:00:00 rg-sw1 %VSU-5-RRP_TOPO_RECVG: Topology re-converged.`,
 	},
 	{
-		name:   `Arista: MAC table hardware resources exhausted`,
-		sample: `<187>Dec 10 10:00:00 eos1 %ETH---MACADDRBANKFULL: Unable to program learned dynamic host table entry for MAC address 001c.7300.0001 in VLAN 10 due to hardware resource exhaustion.`,
+		name:   `Arista: MAC table utilization high`,
+		sample: `<187>Dec 10 10:00:00 eos1 %CAPACITY-1-UTILIZATION_HIGH: MAC address table utilization is currently at 99%`,
 	},
 	{
 		name:   `Juniper: MPLS LSP down`,
@@ -70,7 +70,7 @@ var vendorCases = []vendorCase{
 	},
 	{
 		name:   `Juniper: component offline (FRU offline)`,
-		sample: `<188>Dec 10 10:00:00 mx1 chassisd[1000]: CHASSISD_FRU_OFFLINE_NOTICE: Taking SIB 0 offline: Reconnect`,
+		sample: `<188>Dec 10 10:00:00 mx1 chassisd[1000]: CHASSISD_FRU_EVENT: SIB 0 offline`,
 	},
 	{
 		name:   `Juniper: LDP neighbor or session down`,
@@ -174,11 +174,11 @@ var vendorCases = []vendorCase{
 	},
 	{
 		name:   `Huawei: BGP received routes exceeded limit`,
-		sample: `<188>Dec 10 10:00:00 ce6850 %%01BGP/4/PREFIX_EXCEED(l)[33]:The number of routes received from peer 198.51.100.1 exceeded the threshold (8000/10000).`,
+		sample: `<188>Dec 10 10:00:00 ce6850 %%01BGP/2/ROUTETHRESHOLDEXCEED(l)[33]:The number of routes received from peer 198.51.100.1 exceeded the threshold (8000/10000).`,
 	},
 	{
-		name:   `Huawei: rogue DHCP server or invalid ARP dropped`,
-		sample: `<188>Dec 10 10:00:00 s5735 %%01DHCP/4/SNOOPING_UNTRUSTED(l)[52]:DHCP reply packet dropped on untrusted port GigabitEthernet0/0/18 (SourceMac=0011-2233-4455, Vlan=10).`,
+		name:   `Huawei: invalid ARP dropped (DAI)`,
+		sample: `<188>Dec 10 10:00:00 s5735 %%01CPUDEFEND/4/DAI_DROP_PACKET(l)[52]:Invalid ARP packet dropped on untrusted port GigabitEthernet0/0/18 (SourceMac=0011-2233-4455, Vlan=10).`,
 	},
 	{
 		name:   `Huawei: CPCAR control-plane drop rate exceeded`,
@@ -186,15 +186,15 @@ var vendorCases = []vendorCase{
 	},
 	{
 		name:   `Huawei USG: HRP failover switchover or heartbeat down`,
-		sample: `<187>Dec 10 10:00:00 usg6500 %%01HRP/3/HRP_STATE_CHANGE(l)[86]:HRP failover state changed from Standby to Active.`,
+		sample: `<187>Dec 10 10:00:00 usg6500 %%01HRP/3/CORE_STATE(l)[86]:HRP core state changed, new_state=active.`,
 	},
 	{
 		name:   `Ruijie: RLDP loopback detected`,
-		sample: `<188>Dec 10 10:00:00 rg-sw1 %RLDP-4-LOOP_DETECTED: Loopback detected on GigabitEthernet 0/12, port error-disabled.`,
+		sample: `<188>Dec 10 10:00:00 rg-sw1 %RLDP-4-LINK_DETECT_ERROR: loop detection error detect on interface GigabitEthernet 0/12, port error-disabled.`,
 	},
 	{
-		name:   `Ruijie: NFPP ARP or ICMP DoS attack detected`,
-		sample: `<188>Dec 10 10:00:00 rg-sw1 %NFPP-4-ARP_DOS_DETECTED: ARP DoS attack detected from 0011.2233.4455 on GigabitEthernet 0/8 VLAN 10.`,
+		name:   `Ruijie: NFPP ARP DoS attack detected`,
+		sample: `<188>Dec 10 10:00:00 rg-sw1 %NFPP_ARP_GUARD-4-DOS_DETECTED: ARP DoS attack detected from 0011.2233.4455 on GigabitEthernet 0/8 VLAN 10.`,
 	},
 	{
 		name:   `Arista: MLAG dual-primary split detected`,
@@ -202,43 +202,39 @@ var vendorCases = []vendorCase{
 	},
 	{
 		name:   `Arista: MLAG port-channel inactive`,
-		sample: `<188>Dec 10 10:00:00 eos1 Mlag: %MLAG-4-INTF_INACTIVE: MLAG 10 interface Port-Channel10 changed state to inactive`,
+		sample: `<188>Dec 10 10:00:00 eos1 Mlag: %MLAG-4-INTF_INACTIVE_LOCAL: MLAG 10 interface Port-Channel10 changed state to inactive`,
 	},
 	{
 		name:   `Arista: BGP maximum-routes warning or exceeded`,
-		sample: `<187>Dec 10 10:00:00 eos1 Bgp: %BGP-3-MAXROUTES_EXCEEDED: Peer 198.51.100.1 (VRF default) exceeded maximum-routes limit (10000)`,
+		sample: `<187>Dec 10 10:00:00 eos1 Bgp: %BGP-3-NOTIFICATION: Peer 198.51.100.1 (VRF default) Cease/maximum number of prefixes reached`,
 	},
 	{
 		name:   `Arista: EOS agent process crashed (ProcMgr)`,
-		sample: `<186>Dec 10 10:00:00 eos1 ProcMgr-worker: %PROCMGR-2-PROCESS_CRASHED: Agent 'Bgp' (PID 3412) crashed and will be restarted`,
-	},
-	{
-		name:   `Arista: CoPP control-plane drops exceeded`,
-		sample: `<188>Dec 10 10:00:00 eos1 Copp: %COPP-4-DROPS_EXCEEDED: Control-plane policer drops exceeded threshold in class copp-system-arp`,
+		sample: `<186>Dec 10 10:00:00 eos1 ProcMgr-worker: %PROCMGR-6-PROCESS_TERMINATED: Agent 'Bgp' (PID 3412) crashed and will be restarted`,
 	},
 	{
 		name:   `Juniper: BGP prefix-limit warning or teardown`,
-		sample: `<187>Dec 10 10:00:00 mx1 rpd[2299]: BGP_PREFIX_LIMIT_EXCEEDED: 198.51.100.1 (External AS 65002): Configured maximum prefix-limit(10000) exceeded for inet-unicast nlri: 10001 prefixes (teardown)`,
+		sample: `<187>Dec 10 10:00:00 mx1 rpd[2299]: BGP_PREFIX_THRESH_EXCEEDED: 198.51.100.1 (External AS 65002): Configured maximum prefix-limit(10000) exceeded for inet-unicast nlri: 10001 prefixes (teardown)`,
 	},
 	{
 		name:   `Juniper: Virtual Chassis or MC-LAG peer down`,
-		sample: `<186>Dec 10 10:00:00 ex4300 vccpd[1800]: VCCPD_MEMBER_DOWN: Virtual Chassis stack member 2 went down / offline`,
+		sample: `<186>Dec 10 10:00:00 ex4300 vccpd[1800]: VCCPD_PROTOCOL_ADJDOWN: Virtual Chassis adjacency down`,
 	},
 	{
 		name:   `Juniper: KRT routing queue retries (PFE sync stall)`,
-		sample: `<187>Dec 10 10:00:00 mx1 rpd[2299]: RPD_KRT_Q_RETRIES: Kernel routing table queue retries exceeded for 10.10.0.0/16`,
+		sample: `<187>Dec 10 10:00:00 mx1 rpd[2299]: RPD_KRT_Q_RETRIES: ifl iff ADD: Device busy`,
 	},
 	{
 		name:   `Juniper: LACP member detached from bundle`,
 		sample: `<188>Dec 10 10:00:00 qfx1 lacpd[1400]: LACP_INTF_MUX_STATE_CHANGED: xe-0/0/2: LACP mux state changed from COLLECTING_DISTRIBUTING to DETACHED on bundle ae0`,
 	},
 	{
-		name:   `Juniper SRX: HA redundancy group failover or control link down`,
-		sample: `<186>Dec 10 10:00:00 srx1 jsrp[2300]: JSRP_RG_STATE_CHANGE: Redundancy group 1 failover state changed from secondary to primary on node1`,
+		name:   `Juniper SRX: HA redundancy group state change`,
+		sample: `<186>Dec 10 10:00:00 srx1 jsrp[2300]: JSRPD_RG_STATE_CHANGE: Redundancy group 1 failover state changed from secondary to primary on node1`,
 	},
 	{
 		name:   `MikroTik: rogue DHCP server detected`,
-		sample: `<188>Dec 10 10:00:00 MikroTik dhcp,warning dhcp alert on bridge1: discovered unknown dhcp server, mac 00:11:22:33:44:55, ip 10.1.1.254`,
+		sample: `<188>Dec 10 10:00:00 MikroTik dhcp,critical,error dhcp alert on bridge1: discovered unknown dhcp server, mac 00:11:22:33:44:55, ip 10.1.1.254`,
 	},
 	{
 		name:   `HPE Aruba: VSX ISL or keepalive peer down`,
@@ -298,7 +294,7 @@ var vendorCases = []vendorCase{
 	},
 	{
 		name:   `HPE Aruba: VSF stack fault or Wireless AP/Rogue AP alert`,
-		sample: `<186>Dec 10 10:00:00 aruba1 hpe-vsfd[1350]: VSF stack split detected, member 2 offline`,
+		sample: `<186>Dec 10 10:00:00 aruba1 vsfd[1350]: VSF link 1 is down`,
 	},
 	{
 		name:   `Cisco ASA: HA failover switchover or mate link lost (104001/104002/105005)`,
