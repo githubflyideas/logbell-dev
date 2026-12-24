@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/githubflyideas/logbell/internal/audit"
 	"github.com/githubflyideas/logbell/internal/auth"
 	"github.com/githubflyideas/logbell/internal/health"
+	"github.com/githubflyideas/logbell/internal/kb"
 	"github.com/githubflyideas/logbell/internal/notify"
 	"github.com/githubflyideas/logbell/internal/portmon"
 	"github.com/githubflyideas/logbell/internal/rules"
@@ -199,6 +201,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/catalog", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"groups": syslog.EventGroups, "events": syslog.Catalog, "ops": rules.Ops})
 	})
+	mux.HandleFunc("GET /api/v1/kb", s.queryKB)
+	mux.HandleFunc("GET /api/v1/kb/explain", s.explainKB)
 	s.registerOps(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		rep := s.Health()
@@ -405,7 +409,13 @@ func (s *Server) testRules(w http.ResponseWriter, r *http.Request) {
 	for _, x := range matches {
 		hits = append(hits, x.Rule)
 	}
-	writeJSON(w, map[string]any{"parsed": m, "hits": hits, "matches": matches, "warnings": rules.Warnings(req.Rules)})
+	var kbHit *kb.Hit
+	if lib, err := kb.Default(); err == nil {
+		if hit, ok := lib.Match(m.Vendor, m.Module, m.Mnemonic, m.Raw); ok {
+			kbHit = &hit
+		}
+	}
+	writeJSON(w, map[string]any{"parsed": m, "hits": hits, "matches": matches, "warnings": rules.Warnings(req.Rules), "kb": kbHit})
 }
 
 // ruleSummary puts the editor rule logic into plain words, from the same generator as the template cards, so it cannot drift from the real logic.
@@ -427,12 +437,48 @@ func (s *Server) suggestRule(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	if strings.TrimSpace(req.Line) == "" {
+	line := req.Line
+	if strings.TrimSpace(line) == "" {
 		httpErr(w, "line must not be empty: provide the raw log")
 		return
 	}
-	m := syslog.Parse(req.Line, "127.0.0.1", time.Now())
+	m := syslog.Parse(line, "127.0.0.1", time.Now())
 	writeJSON(w, rules.Suggest(m))
+}
+
+// queryKB searches the built-in vendor knowledge base and returns per-vendor entry counts.
+func (s *Server) queryKB(w http.ResponseWriter, r *http.Request) {
+	lib, err := kb.Default()
+	if err != nil {
+		jsonErr(w, http.StatusInternalServerError, "internal", "cannot load knowledge base")
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	vendor := r.URL.Query().Get("vendor")
+	q := r.URL.Query().Get("q")
+	writeJSON(w, map[string]any{
+		"vendors": lib.Vendors(),
+		"stats":   lib.Stats(),
+		"total":   len(lib.Messages),
+		"entries": lib.Search(vendor, q, limit),
+	})
+}
+
+// explainKB parses one raw syslog line and looks up its official vendor KB note, benign flag, and doc URL.
+func (s *Server) explainKB(w http.ResponseWriter, r *http.Request) {
+	line := r.URL.Query().Get("line")
+	if strings.TrimSpace(line) == "" {
+		httpErr(w, "line must not be empty: provide the raw log")
+		return
+	}
+	m := syslog.Parse(line, "127.0.0.1", time.Now())
+	var kbHit *kb.Hit
+	if lib, err := kb.Default(); err == nil {
+		if hit, ok := lib.Match(m.Vendor, m.Module, m.Mnemonic, m.Raw); ok {
+			kbHit = &hit
+		}
+	}
+	writeJSON(w, map[string]any{"parsed": m, "kb": kbHit})
 }
 
 // maskParams swaps credential parameters for placeholders before handing them to the page; the page sending one back unchanged means "no change".

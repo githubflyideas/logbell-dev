@@ -33,6 +33,8 @@ var apiRoutes = []apiRoute{
 	{"GET", "/api/v1/logs", "Query historical logs: from,to,q,host,max_severity,event,before,limit", "viewer"},
 	{"GET", "/api/v1/stream", "Live log SSE stream", "viewer"},
 	{"GET", "/api/v1/catalog", "Event catalogue and rule operators", "viewer"},
+	{"GET", "/api/v1/kb", "Vendor knowledge base search: vendor,q,limit", "viewer"},
+	{"GET", "/api/v1/kb/explain", "Explain one raw log line against the vendor knowledge base: line", "viewer"},
 	{"GET", "/api/v1/health", "Health check details", "viewer"},
 	{"GET", "/api/v1/inputs", "Ingestion method status", "viewer"},
 	{"GET", "/api/v1/syslog-tls", "Syslog over TLS settings", "viewer"},

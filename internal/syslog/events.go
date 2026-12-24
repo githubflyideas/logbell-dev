@@ -101,7 +101,7 @@ var (
 
 var (
 	reBFDDown   = rx(`\bbfd\b.*(down|admindown|fail)`)
-	reBFDToDown = rx(`\bbfd\b.*\bup ?-+> ?down\b`)
+	reBFDToDown = rx(`\bbfd\b.*\bup(?: ?-+> ?| to )down\b`)
 	reUpWord    = rx(`\bup\b`)
 )
 
@@ -160,7 +160,7 @@ var Catalog = []Event{
 	{ID: "port_errdisable", Group: "Network devices", Name: "Port error-disabled (err-disable)",
 		Hint:     "Port disabled by err-disable, port security, BPDU guard or similar",
 		Keywords: "err-disable / errdisable / bpdu guard / psecure violation / port-security violation / loopback detect",
-		match:    text(rx(`err-?disabl|errdisable|bpdu ?guard|psecure.?violation|port.?security.*violation|loopback.?detect.*(shut|block)`))},
+		match:    text(rx(`err-?disabl|errdisable|error-?down|errordown|bpdu ?guard|psecure.?violation|port.?security.*violation|loopback.?detect.*(shut|block)`))},
 	{ID: "port_flap", Group: "Network devices", Name: "Port flapping",
 		Hint:     "Port goes up and down repeatedly (link flapping)",
 		Keywords: "link flap / flapping detected on interface",
@@ -176,7 +176,7 @@ var Catalog = []Event{
 	{ID: "optic_alarm", Group: "Network devices", Name: "Optical module fault",
 		Hint:     "Optical power too high or low, module removed, DDM alarm",
 		Keywords: "(transceiver|sfp|qsfp|optical|rx power|tx power|ddm|dom) + (low|high|alarm|warn|incompatible|absent)",
-		match:    text(rx(`(transceiver|sfp|qsfp|optical|optic|\brx ?power|\btx ?power|ddm|dom\b).*(low|high|alarm|warn|remov|abnormal|fault|invalid|unsupported|not.?compatible|incompatible|not.?supported|absent|i/o fail)`))},
+		match:    text(rx(`(transceiver|sfp|qsfp|optical|optic|\brx ?power|\btx ?power|ddm|dom\b).*(low|high|alarm|warn|remov|abnormal|fault|invalid|unsupported|not.?compatible|incompatible|not.?supported|absent|i/o fail)|unsupported (transceiver|sfp|qsfp|optic)`))},
 	{ID: "stp_change", Group: "Network devices", Name: "Spanning tree topology change",
 		Hint:     "STP / MSTP / RSTP topology or root bridge change",
 		Keywords: "spanning-tree / stp / mstp / rstp / tcn / topology change / root bridge change",
@@ -188,7 +188,7 @@ var Catalog = []Event{
 	{ID: "stack_split", Group: "Network devices", Name: "Stack or MLAG member offline or split",
 		Hint:     "Stack, IRF, VSS or MLAG member fault or dual-active split",
 		Keywords: "(stack|irf|vss|mlag|m-lag|css) + (split|down|offline|leave|fail)",
-		match: textNot(rx(`(stack|vss|mlag|m-lag|css).*(split|down|offline|leave|fail|error)|irf.*(split|offline|leave)|multi-active|mad.?detect|irf port.*(link error|cannot be stacked)`),
+		match: textNot(rx(`(stack|vss|mlag|m-lag|mc-?lag|css).*(split|down|offline|leave|fail|error)|irf.*(split|offline|leave)|multi-active|dual-primary|mad.?detect|irf port.*(link error|cannot be stacked)`),
 			rx(`insufficient|resources? not enough`))}, // "failed to add the MAC address ... insufficient hardware resources" is a resource shortage
 	{ID: "ha_switch", Group: "Network devices", Name: "Active/standby switchover (VRRP / HSRP / HA)",
 		Hint:     "VRRP, HSRP, firewall or load balancer HA state change",
@@ -197,7 +197,7 @@ var Catalog = []Event{
 	{ID: "arp_conflict", Group: "Network devices", Name: "IP address conflict",
 		Hint:     "duplicate address / IP conflict",
 		Keywords: "duplicate ip / duplicate address / ip conflict / address conflict / dupaddr",
-		match:    text(rx(`duplicate (ip|address)|ip.?(address)?.?conflict|address conflict|dupaddr`))},
+		match:    text(rx(`duplicate (ip|address)|ip.?(address)?.?conflict|address conflict|dupaddr|dup_src_ip`))},
 	{ID: "table_full", Group: "Network devices", Name: "Forwarding table full (ARP / MAC / route / TCAM)",
 		Hint:     "ARP, MAC, FIB, routing table or TCAM hardware entries exhausted",
 		Keywords: "(arp|mac|fib|route|routing|tcam|hardware) + (table|resource|entries) + (full|exhaust|exceed|limit)",
@@ -205,7 +205,7 @@ var Catalog = []Event{
 	{ID: "poe_fault", Group: "Network devices", Name: "PoE power fault",
 		Hint:     "PoE overload or power supply failure",
 		Keywords: "poe + (fault|fail|overload|denied|exceed|insufficient|error) / ilpower + (fault|deny|port_err|imax)",
-		match:    text(rx(`\bpoe\b.*(fault|fail|overload|denied|exceed|insufficient|error)|ilpower.*(fault|deny|port_err|imax|error)`))},
+		match:    text(rx(`\bpoe\b.*(fault|fail|overload|denied|exceed|insufficient|error)|ilpower.*(fault|den(?:y|ied)|port_err|imax|error)`))},
 
 	// ---------- Routing protocols ----------
 	{ID: "bgp_down", Group: "Routing protocols", Name: "BGP neighbor down",
@@ -250,7 +250,7 @@ var Catalog = []Event{
 		Keywords: "(ipsec|ike|isakmp|gre|tunnel|vpn) + (down|lost|disconnect) / IPsec or IKE SA deleted, expired or terminated / negotiation failed",
 		// Only a tunnel or its security association going away counts. A bare "fail" or "delete" next to "vpn" is mostly
 		// configuration (H3C SSLVPN "Failed to create shortcut", "Deleted URL item"), and "VPN name"/"VPN instance" is a routing table label.
-		match: textNot(rx(`(ipsec|\bike\b|isakmp|\bgre\b|tunnel|\bvpn\b).*(\bdown\b|\blost\b|disconnect)|(ipsec|\bike\b|isakmp).*\bsa\b.*(delet|expir|terminat)|(ipsec|\bike\b|isakmp).*negotiat.*fail`),
+		match: textNot(rx(`(ipsec|\bike\b|isakmp|\bgre\b|tunnel|\bvpn\b).*(\bdown\b|\blost\b|disconnect)|(ipsec|\bike\b|isakmp).*\bsa\b.*(delet|expir|terminat)|(ipsec|\bike\b|isakmp|ikev2).*negotiat.*(fail|abort)`),
 			rx(`\bup\b|establish|capwap|vpn.?(name|instance)|failed to (create|configure|set|delete|enable|disable|add|apply|assign|modify)`))},
 
 	// ---------- Security gateways / VPN / load balancing ----------
@@ -295,7 +295,7 @@ var Catalog = []Event{
 	{ID: "mem_high", Group: "Device hardware and environment", Name: "High memory usage",
 		Hint:     "Low free memory, usage above threshold or allocation failure",
 		Keywords: "(memory|mem) + (high|exceed|threshold|low|insufficient|exhaust|fail alloc) / malloc fail",
-		match:    text(rx(`(\bmemory\b|\bmem\b).*(high|exceed|threshold|low|insufficient|exhaust|fail.*alloc)|malloc ?fail`))},
+		match:    text(rx(`(\bmemory\b|\bmem\b).*(high|exceed|threshold|low|insufficient|exhaust|fail.*alloc)|low_mem|insufficient.*memory|malloc ?fail`))},
 	{ID: "temp_high", Group: "Device hardware and environment", Name: "High temperature",
 		Hint:     "Board or chassis temperature above the alarm threshold",
 		Keywords: "(temperature|temp|thermal) + (abnormal|high|exceed|critical|over|warn|alarm|shutdown)",

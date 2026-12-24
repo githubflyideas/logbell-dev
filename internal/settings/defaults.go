@@ -8,12 +8,12 @@ import (
 
 func d(x time.Duration) rules.Duration { return rules.Duration(x) }
 
-// DefaultRules are the built-in log rules on first startup. Only the 7 most important are enabled; the rest serve as templates:
+// DefaultRules are the built-in log rules on first startup: 7 generic rules plus the verified high-frequency vendor faults, all with no cooldown.
 // they are the greyed-out ones on the rules page; ticking enables them. Installs with existing config are unaffected.
 // Thresholds follow common settings from the LibreNMS, awesome-prometheus-alerts, and Graylog communities.
 func DefaultRules() []rules.Rule {
 	ev := func(e ...string) []string { return e }
-	return []rules.Rule{
+	base := []rules.Rule{
 		// Network devices
 		{Enabled: true, Severity: "critical", Name: "Device restart", Events: ev("reboot")},
 		{Enabled: true, Severity: "warning", Name: "Port down", Events: ev("port_down"), GroupFields: []string{"interface"}},
@@ -38,4 +38,5 @@ func DefaultRules() []rules.Rule {
 		{Enabled: false, Severity: "warning", Name: "Login brute force (5 or more failures from one source in 5 minutes)", Events: ev("login_fail"), GroupFields: []string{"src_ip"}, Count: 5, Window: d(5 * time.Minute), Cooldown: d(30 * time.Minute)},
 		{Enabled: false, Severity: "critical", Name: "Login failure flood (20 or more failures from one source in 5 minutes)", Events: ev("login_fail"), GroupFields: []string{"src_ip"}, Count: 20, Window: d(5 * time.Minute), Cooldown: d(30 * time.Minute)},
 	}
+	return append(base, DefaultVendorRules()...)
 }

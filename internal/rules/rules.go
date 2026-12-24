@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/githubflyideas/logbell/internal/kb"
 	"github.com/githubflyideas/logbell/internal/syslog"
 )
 
@@ -103,6 +104,7 @@ type Alert struct {
 	AckedBy      string          `json:"acked_by,omitempty"`  // Who acknowledged it (ack): repeat firings during acknowledgement do not notify
 	AckNote      string          `json:"ack_comment,omitempty"`
 	AckPermanent bool            `json:"ack_permanent,omitempty"` // permanently suppressed until manually cleared; this kind no longer notifies
+	KB           *kb.Hit         `json:"kb,omitempty"`            // matched vendor knowledge base note and official doc link
 	Merged       string          `json:"merged,omitempty"`        // Related incident title, marked for grouping; the alert still notifies separately
 	Details      []string        `json:"details,omitempty"`       // Detail lines (e.g. the ports behind a board-failure judgement)
 	Msg          *syslog.Message `json:"-"`
@@ -616,6 +618,11 @@ func (e *Engine) ProcessWithMatches(m syslog.Message) ([]Alert, []syslog.RuleMat
 		a := Alert{Time: now, Rule: r.Name, Key: k, Count: len(s.hits), Window: r.Window.String(),
 			Level: m.Level, Message: m.Raw, Samples: append([]string(nil), s.samples...), Source: "syslog",
 			Host: m.Host, Addr: m.Source, Events: m.Events, Severity: r.Severity, Shadow: r.Mode == "shadow", Msg: &msg}
+		if lib, err := kb.Default(); err == nil {
+			if hit, ok := lib.Match(m.Vendor, m.Module, m.Mnemonic, m.Raw); ok {
+				a.KB = &hit
+			}
+		}
 		if r.RatioPct > 0 {
 			a.Text = fmt.Sprintf("%s: %[3]d of %[4]d entries within %[2]s, %.1[5]f%% (threshold %[6]g%%)\nSample: %[7]s", k, a.Window, len(s.hits), len(s.base), ratio, r.RatioPct, m.Raw)
 		}

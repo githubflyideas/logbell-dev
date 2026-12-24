@@ -6,6 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/githubflyideas/logbell/internal/kb"
 	"github.com/githubflyideas/logbell/internal/syslog"
 )
 
@@ -39,7 +40,8 @@ type Suggestion struct {
 	Events   []string       `json:"events"`
 	Fields   []SuggestField `json:"fields"`
 	Keywords []Keyword      `json:"keywords"`
-	Name     string         `json:"name"` // Suggested rule name
+	Name     string         `json:"name"`         // Suggested rule name
+	KB       *kb.Hit        `json:"kb,omitempty"` // Matched vendor KB explanation (includes benign flag and official doc link)
 }
 
 // Suggest splits one log line.
@@ -80,6 +82,11 @@ func Suggest(m syslog.Message) Suggestion {
 		}
 	}
 	s.Name = suggestName(s)
+	if lib, err := kb.Default(); err == nil {
+		if hit, ok := lib.Match(m.Vendor, m.Module, m.Mnemonic, m.Raw); ok {
+			s.KB = &hit
+		}
+	}
 	return s
 }
 

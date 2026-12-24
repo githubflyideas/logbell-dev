@@ -25,10 +25,20 @@ func TestKBIntegrity(t *testing.T) {
 		if m.Module == "" || m.Mnemonic == "" || len(m.Templates) == 0 || m.Severity < 0 || m.Severity > 7 {
 			t.Fatalf("missing fields: %+v", m)
 		}
-		// The example must start with MODULE/severity/mnemonic and match the entry: hard evidence the extraction is right
-		want := m.Module + "/" + string(rune('0'+m.Severity)) + "/" + m.Mnemonic
-		if !strings.Contains(m.Example, want) {
-			t.Fatalf("example does not match entry: %s\n  %s", want, m.Example)
+		// The example must carry the entry in the vendor's own format:
+		// H3C/Huawei MODULE/severity/MNEMONIC, Cisco/Arista/Ruijie %MODULE-severity-MNEMONIC,
+		// Juniper MODULE[pid]: MNEMONIC.
+		sev := string(rune('0' + m.Severity))
+		forms := []string{
+			m.Module + "/" + sev + "/" + m.Mnemonic,
+			"%" + m.Module + "-" + sev + "-" + m.Mnemonic,
+			m.Module + "[",
+		}
+		matched := strings.Contains(m.Example, forms[0]) || strings.Contains(m.Example, forms[1]) ||
+			(strings.Contains(m.Example, forms[2]) && strings.Contains(m.Example, m.Mnemonic)) ||
+			strings.Contains(m.Example, m.Module+": "+m.Mnemonic)
+		if !matched {
+			t.Fatalf("example does not match entry: %s/%s/%s\n  %s", m.Module, sev, m.Mnemonic, m.Example)
 		}
 		if len(m.Docs) == 0 {
 			t.Fatalf("%s has no source", m.Mnemonic)

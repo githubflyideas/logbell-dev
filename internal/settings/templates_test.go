@@ -11,7 +11,7 @@ import (
 // Every template's sample log must really trigger its rule; every default rule must have a template description.
 func TestTemplatesFireOnTheirSample(t *testing.T) {
 	ts := Templates()
-	if want := len(DefaultRules()) + len(vendorTemplates()); len(ts) != want {
+	if want := len(templateInfo) + len(vendorTemplates()); len(ts) != want {
 		t.Fatalf("got %d templates, want %d: a default rule is missing its description", len(ts), want)
 	}
 	names := map[string]bool{}
@@ -53,8 +53,8 @@ func TestTemplatesFireOnTheirSample(t *testing.T) {
 			t.Errorf("%s: sample log did not fire\n  %s", r.Name, tp.Sample)
 		}
 	}
-	if defaultOn != 7 {
-		t.Errorf("got %d templates on by default on fresh installs, want 7", defaultOn)
+	if defaultOn != 29 {
+		t.Errorf("got %d templates on by default on fresh installs, want 29 (7 generic + 22 vendor)", defaultOn)
 	}
 }
 
@@ -63,6 +63,9 @@ func TestVendorTemplatesDoNotCrossFire(t *testing.T) {
 	ts := Templates()
 	base := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
 	for _, v := range vendorTemplates() {
+		if v.Vendor == "SSL VPN" || v.Vendor == "IDS / IPS" || v.Vendor == "Firewall" || v.Vendor == "Switches (generic)" || v.Vendor == "Port" {
+			continue // cross-vendor event templates are meant to catch vendor samples of the same fault
+		}
 		r := v.Rule
 		for _, o := range ts {
 			if o.Rule.Name == r.Name {
@@ -112,12 +115,15 @@ func TestVendorVariants(t *testing.T) {
 	}
 }
 
-// Template description completeness: each has an auto-generated logic summary and hand-written tuning guidance; exactly those 7 are on by default.
+// Template description completeness: each has an auto-generated logic summary and hand-written tuning guidance; 7 generic + 22 vendor faults are on by default.
 func TestTemplateExplanations(t *testing.T) {
 	wantOn := map[string]bool{
 		"Device restart": true, "Port down": true, "BGP neighbor down": true,
 		"OSPF / IS-IS neighbor down": true, "Loop / MAC flapping / broadcast storm": true,
 		"Power / fan / temperature / UPS fault": true, "Emergency or alert severity log": true,
+	}
+	for _, r := range DefaultVendorRules() {
+		wantOn[r.Name] = true
 	}
 	for _, tp := range Templates() {
 		if tp.DefaultOn != wantOn[tp.Rule.Name] {

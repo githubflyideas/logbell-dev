@@ -4,6 +4,35 @@ All notable changes to LogBell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [3.3.0] - 2026-12-24
+
+### Added
+
+- Vendor knowledge base for Cisco, Huawei, Juniper, Arista, FortiGate,
+  Palo Alto, F5, BMC, HPE Aruba, MikroTik, and Ruijie: about 680
+  curated messages with sources, benign negative samples, and event
+  mapping, on top of the H3C and Linux data.
+- 22 verified high-frequency vendor faults are enabled on fresh
+  installs with no cooldown (vPC/MLAG/M-LAG split, UDLD, storm
+  control, BGP prefix limits, stack member loss, HA failover,
+  IPsec tunnel down, virtual server unavailable, uncorrectable
+  ECC, drive fault, VSX peer down, and similar). Existing installs
+  are unaffected. Every other vendor rule stays a manual template;
+  noisy rules such as blocked-threat alerts are never default-on.
+- The knowledge base works at runtime: fired alerts and rule
+  suggestions carry the matched vendor note and official doc link,
+  and `GET /api/v1/kb` plus `GET /api/v1/kb/explain` search and
+  explain log lines. FortiGate, Palo Alto, F5, MikroTik, HPE, and
+  Dell BMC log formats are now recognized natively.
+- Each default rule has positive and negative regression samples;
+  vendor coverage cases cover every vendor template.
+
+### Removed
+
+- Unverifiable synthetic vendor data (A10, Hillstone, ZTE, Sangfor,
+  DPtech, Renzixing) and fabricated or mismatched messages found
+  during official-document verification.
+
 ## [3.2.0] - 2026-12-24
 
 ### Removed

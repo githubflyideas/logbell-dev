@@ -41,6 +41,8 @@ var routes = []call{
 	{"GET", "/api/v1/logs", "", auth.Viewer},
 	{"GET", "/api/v1/alerts/history", "", auth.Viewer},
 	{"GET", "/api/v1/catalog", "", auth.Viewer},
+	{"GET", "/api/v1/kb", "", auth.Viewer},
+	{"GET", "/api/v1/kb/explain?line=x", "", auth.Viewer},
 	{"GET", "/api/v1/health", "", auth.Viewer},
 	{"GET", "/api/v1/me", "", auth.Viewer},
 	{"GET", "/api/v1/inputs", "", auth.Viewer},

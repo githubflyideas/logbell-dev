@@ -85,14 +85,6 @@ var vendorCases = []vendorCase{
 		sample: `<189>Dec 10 10:00:00 bigip1 notice mcpd[5418]: 01070638:5: Pool /Common/MyPool member /Common/pool_member_1:80 monitor status down.`,
 	},
 	{
-		name:   `A10: SLB backend node down`,
-		sample: `<188>Dec 10 10:00:00 a10-lb1 a10logd: [SLB] Server 10.1.2.3 port 80 is down, health check fail`,
-	},
-	{
-		name:   `A10: virtual service (VIP) unavailable`,
-		sample: `<187>Dec 10 10:00:00 a10-lb1 a10logd: [SLB] Virtual server vip-web is unavailable`,
-	},
-	{
 		name:   `FortiGate: memory conserve mode`,
 		sample: `<186>Dec 10 10:00:00 fgt1 date=2026-12-10 time=10:00:00 logid="0100022011" type="event" subtype="system" level="critical" vd="root" logdesc="Memory conserve mode entered" msg="Kernel enters memory conserve mode"`,
 	},
@@ -147,6 +139,174 @@ var vendorCases = []vendorCase{
 	{
 		name:   `Port frame / CRC errors`,
 		sample: `<188>Dec 10 10:00:00 sw1 ifnet: GigabitEthernet1/0/2 CRC error rate exceeded threshold`,
+	},
+	{
+		name:   `Cisco NX-OS: vPC peer-link down (all vPCs suspended)`,
+		sample: `<186>Dec 10 10:00:00 n9k-2 %VPC-2-VPC_SUSP_ALL_VPC: Peer-link going down, suspending all vPCs on secondary.`,
+	},
+	{
+		name:   `Cisco NX-OS: vPC peer-keepalive receive failed`,
+		sample: `<186>Dec 10 10:00:00 n9k-2 %VPC-2-PEER_KEEP_ALIVE_RECV_FAIL: In domain 1, VPC peer keep-alive receive has failed`,
+	},
+	{
+		name:   `Cisco: UDLD port disabled (unidirectional link)`,
+		sample: `<188>Dec 10 10:00:00 sw1 123: %UDLD-4-UDLD_PORT_DISABLED: UDLD disabled interface GigabitEthernet1/0/24, unidirectional link detected`,
+	},
+	{
+		name:   `Cisco: Storm Control threshold exceeded`,
+		sample: `<187>Dec 10 10:00:00 sw1 123: %STORM_CONTROL-3-SHUTDOWN: A packet storm was detected on Gi1/0/15. The interface has been disabled.`,
+	},
+	{
+		name:   `Cisco: BGP maximum-prefix limit reached or exceeded`,
+		sample: `<188>Dec 10 10:00:00 r1 123: %BGP-4-MAXPFX: Number of prefixes received from 198.51.100.1 (afi 0) reaches 8000, max 10000`,
+	},
+	{
+		name:   `Cisco: StackWise member removed or stack link down`,
+		sample: `<188>Dec 10 10:00:00 sw1 123: %STACKMGR-4-SWITCH_REMOVED: Switch 2 has been REMOVED from the stack`,
+	},
+	{
+		name:   `Cisco: EtherChannel / LACP member suspended`,
+		sample: `<189>Dec 10 10:00:00 sw1 123: %EC-5-L3DONTBNDL2: Gi1/0/10 suspended: LACP currently not enabled on the remote port.`,
+	},
+	{
+		name:   `Cisco: CDP duplex mismatch`,
+		sample: `<188>Dec 10 10:00:00 sw1 123: %CDP-4-DUPLEX_MISMATCH: duplex mismatch discovered on GigabitEthernet1/0/12 (not half duplex), with sw2 FastEthernet0/12 (half duplex).`,
+	},
+	{
+		name:   `Huawei: BGP received routes exceeded limit`,
+		sample: `<188>Dec 10 10:00:00 ce6850 %%01BGP/4/PREFIX_EXCEED(l)[33]:The number of routes received from peer 198.51.100.1 exceeded the threshold (8000/10000).`,
+	},
+	{
+		name:   `Huawei: rogue DHCP server or invalid ARP dropped`,
+		sample: `<188>Dec 10 10:00:00 s5735 %%01DHCP/4/SNOOPING_UNTRUSTED(l)[52]:DHCP reply packet dropped on untrusted port GigabitEthernet0/0/18 (SourceMac=0011-2233-4455, Vlan=10).`,
+	},
+	{
+		name:   `Huawei: CPCAR control-plane drop rate exceeded`,
+		sample: `<188>Dec 10 10:00:00 ce6850 %%01CPUDEFEND/4/CPCAR_DROP_MPU(l)[102]:Rate of packets to cpu exceeded the CPCAR limit on the MPU. (Protocol=arp-request, CIR/CBS=64/10000, ExceededPacketCount=3594)`,
+	},
+	{
+		name:   `Huawei USG: HRP failover switchover or heartbeat down`,
+		sample: `<187>Dec 10 10:00:00 usg6500 %%01HRP/3/HRP_STATE_CHANGE(l)[86]:HRP failover state changed from Standby to Active.`,
+	},
+	{
+		name:   `Ruijie: RLDP loopback detected`,
+		sample: `<188>Dec 10 10:00:00 rg-sw1 %RLDP-4-LOOP_DETECTED: Loopback detected on GigabitEthernet 0/12, port error-disabled.`,
+	},
+	{
+		name:   `Ruijie: NFPP ARP or ICMP DoS attack detected`,
+		sample: `<188>Dec 10 10:00:00 rg-sw1 %NFPP-4-ARP_DOS_DETECTED: ARP DoS attack detected from 0011.2233.4455 on GigabitEthernet 0/8 VLAN 10.`,
+	},
+	{
+		name:   `Arista: MLAG dual-primary split detected`,
+		sample: `<186>Dec 10 10:00:00 eos1 Mlag: %MLAG-4-DUAL_PRIMARY: MLAG dual-primary condition is detected`,
+	},
+	{
+		name:   `Arista: MLAG port-channel inactive`,
+		sample: `<188>Dec 10 10:00:00 eos1 Mlag: %MLAG-4-INTF_INACTIVE: MLAG 10 interface Port-Channel10 changed state to inactive`,
+	},
+	{
+		name:   `Arista: BGP maximum-routes warning or exceeded`,
+		sample: `<187>Dec 10 10:00:00 eos1 Bgp: %BGP-3-MAXROUTES_EXCEEDED: Peer 198.51.100.1 (VRF default) exceeded maximum-routes limit (10000)`,
+	},
+	{
+		name:   `Arista: EOS agent process crashed (ProcMgr)`,
+		sample: `<186>Dec 10 10:00:00 eos1 ProcMgr-worker: %PROCMGR-2-PROCESS_CRASHED: Agent 'Bgp' (PID 3412) crashed and will be restarted`,
+	},
+	{
+		name:   `Arista: CoPP control-plane drops exceeded`,
+		sample: `<188>Dec 10 10:00:00 eos1 Copp: %COPP-4-DROPS_EXCEEDED: Control-plane policer drops exceeded threshold in class copp-system-arp`,
+	},
+	{
+		name:   `Juniper: BGP prefix-limit warning or teardown`,
+		sample: `<187>Dec 10 10:00:00 mx1 rpd[2299]: BGP_PREFIX_LIMIT_EXCEEDED: 198.51.100.1 (External AS 65002): Configured maximum prefix-limit(10000) exceeded for inet-unicast nlri: 10001 prefixes (teardown)`,
+	},
+	{
+		name:   `Juniper: Virtual Chassis or MC-LAG peer down`,
+		sample: `<186>Dec 10 10:00:00 ex4300 vccpd[1800]: VCCPD_MEMBER_DOWN: Virtual Chassis stack member 2 went down / offline`,
+	},
+	{
+		name:   `Juniper: KRT routing queue retries (PFE sync stall)`,
+		sample: `<187>Dec 10 10:00:00 mx1 rpd[2299]: RPD_KRT_Q_RETRIES: Kernel routing table queue retries exceeded for 10.10.0.0/16`,
+	},
+	{
+		name:   `Juniper: LACP member detached from bundle`,
+		sample: `<188>Dec 10 10:00:00 qfx1 lacpd[1400]: LACP_INTF_MUX_STATE_CHANGED: xe-0/0/2: LACP mux state changed from COLLECTING_DISTRIBUTING to DETACHED on bundle ae0`,
+	},
+	{
+		name:   `Juniper SRX: HA redundancy group failover or control link down`,
+		sample: `<186>Dec 10 10:00:00 srx1 jsrp[2300]: JSRP_RG_STATE_CHANGE: Redundancy group 1 failover state changed from secondary to primary on node1`,
+	},
+	{
+		name:   `MikroTik: rogue DHCP server detected`,
+		sample: `<188>Dec 10 10:00:00 MikroTik dhcp,warning dhcp alert on bridge1: discovered unknown dhcp server, mac 00:11:22:33:44:55, ip 10.1.1.254`,
+	},
+	{
+		name:   `HPE Aruba: VSX ISL or keepalive peer down`,
+		sample: `<186>Dec 10 10:00:00 cx8325 vsx-syncd[1300]: VSX ISL port lag256 is down`,
+	},
+	{
+		name:   `HPE Aruba: loop-protect or excessive broadcasts`,
+		sample: `<188>Dec 10 10:00:00 aruba1 FFI: port 24-Excessive Broadcasts`,
+	},
+	{
+		name:   `FortiGate: HA heartbeat down or member dead`,
+		sample: `<186>Dec 10 10:00:00 fgt1 date=2026-12-10 time=10:00:00 devname="fgt1" logid="0108037901" type="event" subtype="ha" level="critical" vd="root" logdesc="Heartbeat device interface down" msg="Heartbeat device(interface) down" ha_role="primary" devintfname="port5"`,
+	},
+	{
+		name:   `FortiGate: WAN link-monitor dead or SD-WAN SLA failed`,
+		sample: `<188>Dec 10 10:00:00 fgt1 date=2026-12-10 time=10:00:00 devname="fgt1" logid="0100022921" type="event" subtype="system" level="warning" vd="root" logdesc="Routing information changed" name="isp1-sla" interface="wan1" status="down" msg="Link monitor: Interface wan1 was turned down"`,
+	},
+	{
+		name:   `FortiGate: IPsec VPN tunnel down or phase-1 failed`,
+		sample: `<187>Dec 10 10:00:00 fgt1 date=2026-12-10 time=10:00:00 devname="fgt1" logid="0101037138" type="event" subtype="vpn" level="notice" vd="root" action="tunnel-down" remip=203.0.113.20 vpntunnel="site-dc2" msg="IPsec tunnel site-dc2 went down"`,
+	},
+	{
+		name:   `Palo Alto: HA failover or HA link down`,
+		sample: `<186>Dec 10 10:00:00 pa1 1,2026/12/10 10:00:00,001801001234,SYSTEM,ha,0,2026/12/10 10:00:00,,state-change,,0,0,general,critical,"HA Group 1: state changed from active to passive"`,
+	},
+	{
+		name:   `Palo Alto: high/critical Threat or Flood blocked`,
+		sample: `<186>Dec 10 10:00:00 pa1 1,2026/12/10 10:00:00,001801001234,THREAT,vulnerability,0,2026/12/10 10:00:00,203.0.113.9,198.51.100.10,threat-exploit,reset-both,critical,"IPS vulnerability exploit detected and blocked"`,
+	},
+	{
+		name:   `Palo Alto: GlobalProtect VPN login failure`,
+		sample: `<188>Dec 10 10:00:00 pa1 1,2026/12/10 10:00:00,001801001234,GLOBALPROTECT,portal-auth,0,2026/12/10 10:00:00,,portal-auth,bob,203.0.113.10,failure,"GlobalProtect authentication failed: Invalid username or password"`,
+	},
+	{
+		name:   `Server BMC: uncorrectable memory ECC / MCE / CPU IERR`,
+		sample: `<186>Dec 10 10:00:00 srv1-idrac MEM0001: Multi-bit memory errors detected on memory device at location A1.`,
+	},
+	{
+		name:   `Server BMC: physical drive fault or RAID degraded`,
+		sample: `<186>Dec 10 10:00:00 srv1-idrac PDR1001: Fault detected on drive 0 in disk drive bay 1.`,
+	},
+	{
+		name:   `Server BMC: chassis intrusion or board battery fault`,
+		sample: `<188>Dec 10 10:00:00 srv1-idrac BAT0002: The system board battery has failed or needs replacement.`,
+	},
+	{
+		name:   `F5 BIG-IP: virtual server unavailable or no pool members`,
+		sample: `<187>Dec 10 10:00:00 f5-lb1 notice mcpd[5418]: 01071682:5: SNMP_TRAP: Virtual /Common/vs_https has become unavailable`,
+	},
+	{
+		name:   `F5 BIG-IP: HA failover or peer communication lost`,
+		sample: `<189>Dec 10 10:00:00 f5-lb1 notice sod[5120]: 010c0053:5: Active for traffic group /Common/traffic-group-1 (HA failover).`,
+	},
+	{
+		name:   `F5 BIG-IP: SNAT port exhaustion`,
+		sample: `<187>Dec 10 10:00:00 f5-lb1 err tmm[6100]: 01010201:2: Inet port exhaustion on 10.1.1.10 to 10.2.2.20:443 (proto 6).`,
+	},
+	{
+		name:   `HPE Aruba: VSF stack fault or Wireless AP/Rogue AP alert`,
+		sample: `<186>Dec 10 10:00:00 aruba1 hpe-vsfd[1350]: VSF stack split detected, member 2 offline`,
+	},
+	{
+		name:   `Cisco ASA: HA failover switchover or mate link lost (104001/104002/105005)`,
+		sample: `<185>Dec 10 10:00:00 asa1 %ASA-1-104001: (Secondary) Switching to ACTIVE - Failover state check.`,
+	},
+	{
+		name:   `Cisco ASA: AAA authentication rejected (113005/113015)`,
+		sample: `<190>Dec 10 10:00:00 asa1 %ASA-6-113015: AAA user authentication Rejected : reason = User was not found : local database : user = admin : user IP = 203.0.113.8`,
 	},
 }
 

@@ -48,8 +48,8 @@ func TestDefaultRulesAreWellFormed(t *testing.T) {
 		}
 	}
 	// the product promise: a fresh install is quiet. Only the few that matter are on.
-	if on := names(rs, true); len(on) != 7 {
-		t.Errorf("%d rules enabled by default, want 7: %v", len(on), on)
+	if on := names(rs, true); len(on) != 29 {
+		t.Errorf("%d rules enabled by default, want 29: %v", len(on), on)
 	}
 	if len(names(rs, false)) < 8 {
 		t.Error("the disabled templates are part of the product: users switch them on")
@@ -276,6 +276,31 @@ func TestDefaultEnabledRulesHaveNoCooldown(t *testing.T) {
 	for _, r := range DefaultRules() {
 		if r.Enabled && r.Cooldown != 0 {
 			t.Errorf("default-enabled rule %q has cooldown %v, want 0 (no silence)", r.Name, time.Duration(r.Cooldown))
+		}
+	}
+}
+
+// Every default-on vendor fault fires on its verified sample, stays quiet on a
+// routine line, and carries no cooldown.
+func TestDefaultVendorRulesFireAndStayQuiet(t *testing.T) {
+	samples := map[string]string{}
+	for _, tp := range Templates() {
+		samples[tp.Rule.Name] = tp.Sample
+	}
+	rs := DefaultVendorRules()
+	if len(rs) != 22 {
+		t.Fatalf("got %d default vendor rules, want 22", len(rs))
+	}
+	for _, r := range rs {
+		if !r.Enabled || r.Cooldown != 0 {
+			t.Errorf("%s: enabled=%v cooldown=%v, want enabled with no cooldown", r.Name, r.Enabled, r.Cooldown)
+		}
+		if fireCount(t, r, samples[r.Name], "10.0.0.1") == 0 {
+			t.Errorf("%s: sample did not fire: %s", r.Name, samples[r.Name])
+		}
+		benign := "<190>Dec 10 10:00:00 sw1: routine status ok, all links normal"
+		if fireCount(t, r, benign, "10.0.0.1") != 0 {
+			t.Errorf("%s: routine line falsely fired", r.Name)
 		}
 	}
 }

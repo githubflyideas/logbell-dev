@@ -75,7 +75,7 @@ func TestRuleSummaryEndpoint(t *testing.T) {
 			on++
 		}
 	}
-	if on != 7 {
-		t.Errorf("%d default_on templates, want 7", on)
+	if on != 29 {
+		t.Errorf("%d default_on templates, want 29", on)
 	}
 }

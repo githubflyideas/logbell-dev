@@ -69,6 +69,16 @@ var (
 	reJuniperEvt = regexp.MustCompile(`^([A-Z][A-Z0-9]*_[A-Z0-9_]+):?\s+(.*)$`)
 	// Hillstone: Event@SYS: / Configuration@ADMIN:
 	reHillstone = regexp.MustCompile(`\b(Event|Security|Configuration|Network|Traffic|Alarm|Threat|Debug)@([A-Z][A-Z0-9_]*):\s*(.*)$`)
+	// F5 BIG-IP: err mcpd[5418]: 01071682:3: Virtual server ...
+	reF5       = regexp.MustCompile(`^(?:(?:emerg|alert|crit|err|warning|notice|info|debug)\s+)?([A-Za-z][A-Za-z0-9_.-]{1,31})(?:\[\d+\])?:\s+([0-9a-fA-F]{8}):([0-7]):\s*(.*)$`)
+	reF5Daemon = regexp.MustCompile(`^(emerg|alert|crit|err|warning|notice|info|debug)\s+(tmm|chmand|mcpd|sod|bigd|gtmd|alertd|icrd|bcm56xxd|sshd|ntpd)\[\d+\]:\s*(.*)$`)
+	// MikroTik RouterOS: system,error,critical login failure ...
+	reMikroTik = regexp.MustCompile(`^(system|interface|bgp|ospf|route|dhcp|firewall|ipsec|ppp|wireless|caps|certificate|critical|health|l2tp|ovpn|sstp|wireguard|vrrp|script|ups|ssld|ntp),(?:[a-z]+,){0,3}(?:info|warning|error|critical|debug|account|packet)\s+`)
+	// Dell iDRAC EEMI codes (TMP0120, PSU0003, PDR1001, MEM0001, BAT0002, etc.)
+	reDellEEMI = regexp.MustCompile(`^(?:TMP|PSU|FAN|MEM|CPU|PDR|VDR|BAT|RAC|SEC|STOR|NIC|SYS|VLT|PWR|SWC|AMP|HWC|CTL|ENC|ASR|PCI|BIOS|USR)\d{2,4}$`)
+	reIPMISEL  = regexp.MustCompile(`\|\s*(?:Asserted|Deasserted)\b`)
+	reHPEiLO   = regexp.MustCompile(`(?:Uncorrectable (?:Machine Check Exception|UPI Error|Memory Error)|System (?:Power Supply|Fan) \d+|System Overheating:|Physical Drive (?:Failed|Predictive Failure))`)
+	paloTypes  = map[string]bool{"SYSTEM": true, "THREAT": true, "TRAFFIC": true, "CONFIG": true, "GLOBALPROTECT": true, "HIPMATCH": true, "USERID": true, "CORRELATION": true}
 	// timestamp residue: "123: *Dec  4 10:00:00.123:" at the start of a Cisco body
 	reLeadTS = regexp.MustCompile(`^(?:\d+: )?\*?[A-Z][a-z]{2} +\d{1,2} (?:\d{4} )?\d\d:\d\d:\d\d(?:\.\d+)?(?: [A-Z]{3,4})?: `)
 
@@ -104,6 +114,16 @@ func Parse(line, source string, now time.Time) Message {
 	}
 	m.Message = strings.TrimSpace(rest)
 	m.extractFields()
+	if m.Vendor == "fortinet" {
+		if id := m.Fields["logid"]; id != "" && m.Mnemonic == "" {
+			m.Mnemonic = id
+		}
+		if sub := m.Fields["subtype"]; sub != "" {
+			m.Module = sub
+		} else if typ := m.Fields["type"]; typ != "" && m.Module == "" {
+			m.Module = typ
+		}
+	}
 	// the severity field carried by structured logs (Fortinet, JSON) is more accurate than the header PRI
 	if m.Vendor == "fortinet" || m.Vendor == "json" || m.Vendor == "caddy" {
 		for _, k := range []string{"level", "severity"} {
@@ -212,11 +232,69 @@ func (m *Message) vendor(rest string) string {
 		m.Vendor, m.Known = "fortinet", true
 		return rest
 	}
+	if strings.HasPrefix(rest, "1,") {
+		if parts := strings.SplitN(rest, ",", 11); len(parts) >= 9 && paloTypes[parts[3]] {
+			m.Vendor, m.Known = "paloalto", true
+			if parts[4] != "" {
+				m.Module = strings.ToLower(parts[4])
+				m.addField("subtype", parts[4])
+			} else {
+				m.Module = strings.ToLower(parts[3])
+			}
+			if parts[3] == "SYSTEM" && parts[8] != "" {
+				m.Mnemonic = parts[8]
+			}
+			return rest
+		}
+	}
+	if v := submatchIf(strings.Contains(rest, ":"), reF5, rest); v != nil {
+		m.Vendor, m.Module, m.Mnemonic, m.Known = "f5", v[1], strings.ToLower(v[2]), true
+		m.Severity, _ = strconv.Atoi(v[3])
+		return v[4]
+	}
+	if v := submatchIf(strings.Contains(rest, "]:"), reF5Daemon, rest); v != nil {
+		m.Vendor, m.Module, m.Known = "f5", v[2], true
+		if lv, ok := levelWords[v[1]]; ok {
+			m.Severity = lv
+		}
+		return v[3]
+	}
+	if v := submatchIf(strings.Contains(rest, ","), reMikroTik, rest); v != nil {
+		m.Vendor, m.Module, m.Known = "mikrotik", v[1], true
+		return rest
+	}
 	if m.Module != "" {
 		if v := reJuniperEvt.FindStringSubmatch(rest); v != nil {
 			m.Vendor, m.Mnemonic, m.Known = "juniper", v[1], true
 			return v[2]
 		}
+		modLow := strings.ToLower(m.Module)
+		switch {
+		case strings.HasPrefix(modLow, "hpe-") || strings.HasPrefix(modLow, "vsx-") ||
+			modLow == "intfd" || modLow == "arpmgrd" || modLow == "dhcp-snooping" ||
+			modLow == "lacpd" || modLow == "loop-protectd" || modLow == "mstpd" || modLow == "vrrpd" ||
+			(modLow == "lldpd" && strings.Contains(rest, "1/1/")) ||
+			(m.Module == "FFI" && strings.Contains(rest, "port ")) ||
+			(modLow == "ports" && strings.Contains(rest, " is now ")) ||
+			(modLow == "stm" && strings.Contains(rest, "Aruba AP")) ||
+			(modLow == "wms" && strings.Contains(rest, "Rogue AP")) ||
+			(modLow == "authmgr" && strings.Contains(rest, "ClearPass")):
+			m.Vendor, m.Known = "hp", true
+			return rest
+		case reDellEEMI.MatchString(m.Module):
+			m.Vendor, m.Mnemonic, m.Known = "bmc", m.Module, true
+			m.Module = "idrac"
+			return rest
+		case modLow == "ipmievd" || modLow == "ipmi" || modLow == "ibmc" || strings.HasPrefix(modLow, "ilo"):
+			m.Vendor, m.Known = "bmc", true
+			return rest
+		}
+	}
+	if strings.Contains(rest, "iLO ") || strings.Contains(rest, "iBMC") || strings.Contains(rest, "IPMI SEL") ||
+		submatchIf(strings.Contains(rest, "|"), reIPMISEL, rest) != nil ||
+		reHPEiLO.MatchString(rest) {
+		m.Vendor, m.Known = "bmc", true
+		return rest
 	}
 	return rest
 }
