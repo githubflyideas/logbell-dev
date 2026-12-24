@@ -21,62 +21,43 @@ const secretMask = "******"
 
 // PortRule defines monitoring thresholds for one interface on a switch.
 type PortRule struct {
-	Index   int     `json:"index"`
-	Name    string  `json:"name"`
-	Alias   string  `json:"alias,omitempty"`
-	Tag     string  `json:"tag,omitempty"` // user tag shown in alerts
-	Enabled bool    `json:"enabled"`
-	MinMbps float64 `json:"min_mbps"`      // floor: only fire when current or baseline rate >= this
-	UpPct   float64 `json:"up_pct"`        // spike percent, 0 = off
-	DownPct float64 `json:"down_pct"`      // drop percent, 0 = off
-	AbsUp   float64 `json:"abs_up_mbps"`   // spike absolute Mbps, 0 = off
-	AbsDown float64 `json:"abs_down_mbps"` // drop absolute Mbps, 0 = off
-	// MatchMode is "" (inherit the device default), "any" (ratio OR
-	// absolute), or "all" (every enabled ratio and absolute threshold).
-	MatchMode  string `json:"match_mode,omitempty"`
-	SpeedMbps  int64  `json:"speed_mbps,omitempty"`
-	OperStatus int    `json:"oper_status,omitempty"`
+	Index      int     `json:"index"`
+	Name       string  `json:"name"`
+	Alias      string  `json:"alias,omitempty"`
+	Tag        string  `json:"tag,omitempty"` // user tag shown in alerts
+	Enabled    bool    `json:"enabled"`
+	MinMbps    float64 `json:"min_mbps"`      // floor: only fire when current or baseline rate >= this
+	UpPct      float64 `json:"up_pct"`        // spike percent, 0 = off
+	DownPct    float64 `json:"down_pct"`      // drop percent, 0 = off
+	AbsUp      float64 `json:"abs_up_mbps"`   // spike absolute Mbps, 0 = off
+	AbsDown    float64 `json:"abs_down_mbps"` // drop absolute Mbps, 0 = off
+	SpeedMbps  int64   `json:"speed_mbps,omitempty"`
+	OperStatus int     `json:"oper_status,omitempty"`
 }
 
 // DeviceConfig is one SNMP switch (v2c by default, or v3 USM) configured
 // for port traffic spike/drop monitoring.
 type DeviceConfig struct {
-	ID             string  `json:"id"`
-	Name           string  `json:"name"`
-	Addr           string  `json:"addr"`           // switch IP or host; the UDP port is Port
-	Port           int     `json:"port,omitempty"` // SNMP UDP port, 0 = 161
-	Community      string  `json:"community"`
-	SNMPVersion    string  `json:"snmp_version,omitempty"` // "v2c" (default) or "v3"
-	V3User         string  `json:"v3_user,omitempty"`
-	V3AuthProto    string  `json:"v3_auth_proto,omitempty"`
-	V3AuthPass     string  `json:"v3_auth_pass,omitempty"`
-	V3PrivProto    string  `json:"v3_priv_proto,omitempty"`
-	V3PrivPass     string  `json:"v3_priv_pass,omitempty"`
-	Enabled        bool    `json:"enabled"`
-	IntervalSec    int     `json:"interval_sec"`
-	Confirm        int     `json:"confirm"`
-	DefaultMin     float64 `json:"default_min_mbps"`
-	DefaultUp      float64 `json:"default_up_pct"`
-	DefaultDown    float64 `json:"default_down_pct"`
-	DefaultAbsUp   float64 `json:"default_abs_up_mbps"`
-	DefaultAbsDown float64 `json:"default_abs_down_mbps"`
-	// DefaultMatchMode is "any" (ratio OR absolute, also the empty
-	// value) or "all" (every enabled ratio and absolute threshold).
-	DefaultMatchMode string `json:"default_match_mode,omitempty"`
-	// DescFilter limits alerting by port description (ifAlias): ""
-	// (all ports, the default), "described" (only ports with a
-	// description), or "keyword" (description contains one of
-	// DescKeywords). Ports outside the filter never alert, neither
-	// traffic nor link down; they are still polled and shown.
-	DescFilter string `json:"desc_filter,omitempty"`
-	// DescKeywords is the comma-separated keyword list for the
-	// "keyword" description filter, matched case-insensitively.
-	DescKeywords string `json:"desc_keywords,omitempty"`
-	// DropOnly suppresses traffic surge alerts; only traffic drop
-	// and link down alert. The uplink preset sets it together with
-	// a keyword filter, but nothing is on by default.
-	DropOnly bool       `json:"drop_only,omitempty"`
-	Ports    []PortRule `json:"ports"`
+	ID             string     `json:"id"`
+	Name           string     `json:"name"`
+	Addr           string     `json:"addr"`           // switch IP or host; the UDP port is Port
+	Port           int        `json:"port,omitempty"` // SNMP UDP port, 0 = 161
+	Community      string     `json:"community"`
+	SNMPVersion    string     `json:"snmp_version,omitempty"` // "v2c" (default) or "v3"
+	V3User         string     `json:"v3_user,omitempty"`
+	V3AuthProto    string     `json:"v3_auth_proto,omitempty"`
+	V3AuthPass     string     `json:"v3_auth_pass,omitempty"`
+	V3PrivProto    string     `json:"v3_priv_proto,omitempty"`
+	V3PrivPass     string     `json:"v3_priv_pass,omitempty"`
+	Enabled        bool       `json:"enabled"`
+	IntervalSec    int        `json:"interval_sec"`
+	Confirm        int        `json:"confirm"`
+	DefaultMin     float64    `json:"default_min_mbps"`
+	DefaultUp      float64    `json:"default_up_pct"`
+	DefaultDown    float64    `json:"default_down_pct"`
+	DefaultAbsUp   float64    `json:"default_abs_up_mbps"`
+	DefaultAbsDown float64    `json:"default_abs_down_mbps"`
+	Ports          []PortRule `json:"ports"`
 }
 
 // Credentials returns the SNMP credentials for this device.
@@ -384,96 +365,7 @@ func normalizeDevice(d *DeviceConfig) {
 		if d.Ports[i].AbsDown < 0 {
 			d.Ports[i].AbsDown = 0
 		}
-		d.Ports[i].MatchMode = normalizeMatchMode(d.Ports[i].MatchMode)
 	}
-	d.DefaultMatchMode = normalizeMatchMode(d.DefaultMatchMode)
-	d.DescFilter = normalizeDescFilter(d.DescFilter)
-	d.DescKeywords = normalizeDescKeywords(d.DescKeywords)
-}
-
-// normalizeDescFilter canonicalizes a description filter. "all" folds
-// into "" so the default stays absent from saved config. Unknown
-// values are lower-cased and left for validateDevices to reject.
-func normalizeDescFilter(f string) string {
-	f = strings.ToLower(strings.TrimSpace(f))
-	if f == "all" {
-		return ""
-	}
-	return f
-}
-
-func validDescFilter(f string) bool {
-	switch strings.ToLower(strings.TrimSpace(f)) {
-	case "", "all", "described", "keyword":
-		return true
-	}
-	return false
-}
-
-// descKeywordList splits the stored keyword list on commas (half- and
-// full-width) and semicolons, trimming blanks.
-func descKeywordList(s string) []string {
-	var out []string
-	for _, kw := range strings.FieldsFunc(s, func(r rune) bool {
-		return r == ',' || r == '，' || r == ';' || r == '；'
-	}) {
-		if kw = strings.TrimSpace(kw); kw != "" {
-			out = append(out, kw)
-		}
-	}
-	return out
-}
-
-func normalizeDescKeywords(s string) string {
-	return strings.Join(descKeywordList(s), ", ")
-}
-
-// descFilterMatches reports whether a port with this description may
-// alert under the device filter. The live ifAlias wins; the saved
-// rule alias is the fallback when a poll returns none.
-func descFilterMatches(d DeviceConfig, rule PortRule, info PortInfo) bool {
-	alias := strings.TrimSpace(info.Alias)
-	if alias == "" {
-		alias = strings.TrimSpace(rule.Alias)
-	}
-	switch normalizeDescFilter(d.DescFilter) {
-	case "described":
-		return alias != ""
-	case "keyword":
-		low := strings.ToLower(alias)
-		for _, kw := range descKeywordList(d.DescKeywords) {
-			if strings.Contains(low, strings.ToLower(kw)) {
-				return true
-			}
-		}
-		return false
-	}
-	return true
-}
-
-// normalizeMatchMode canonicalizes a match mode. An explicit "any" is
-// kept, not folded into "": on a port "" inherits the device default,
-// so folding would make it impossible to override a device-wide "all".
-// Unknown values are lower-cased and left for validateDevices to reject.
-func normalizeMatchMode(m string) string {
-	return strings.ToLower(strings.TrimSpace(m))
-}
-
-func validMatchMode(m string) bool {
-	switch strings.ToLower(strings.TrimSpace(m)) {
-	case "", "any", "all":
-		return true
-	}
-	return false
-}
-
-// matchAll reports whether the enabled ratio and absolute thresholds
-// must all hit. A port mode wins over the device default.
-func matchAll(d DeviceConfig, rule PortRule) bool {
-	if rule.MatchMode != "" {
-		return rule.MatchMode == "all"
-	}
-	return d.DefaultMatchMode == "all"
 }
 
 const (
@@ -515,24 +407,6 @@ func validateDevices(devs []DeviceConfig) error {
 				return errors.New("invalid default threshold (must be a finite non-negative number)")
 			}
 		}
-		if !validMatchMode(d.DefaultMatchMode) {
-			return fmt.Errorf("invalid default_match_mode %q (must be any or all)", d.DefaultMatchMode)
-		}
-		if !validDescFilter(d.DescFilter) {
-			return fmt.Errorf("invalid desc_filter %q (must be all, described or keyword)", d.DescFilter)
-		}
-		kws := descKeywordList(d.DescKeywords)
-		if normalizeDescFilter(d.DescFilter) == "keyword" && len(kws) == 0 {
-			return errors.New("desc_keywords is required when desc_filter is keyword")
-		}
-		if len(kws) > 32 {
-			return errors.New("too many desc_keywords (at most 32)")
-		}
-		for _, kw := range kws {
-			if len(kw) > 64 {
-				return errors.New("a desc_keywords entry is too long (at most 64 characters)")
-			}
-		}
 		if len(d.Ports) > maxPortsPerDev {
 			return fmt.Errorf("too many ports on one device (at most %d)", maxPortsPerDev)
 		}
@@ -552,9 +426,6 @@ func validateDevices(devs []DeviceConfig) error {
 				if !finiteNonNeg(v) {
 					return errors.New("invalid port threshold (must be a finite non-negative number)")
 				}
-			}
-			if !validMatchMode(pr.MatchMode) {
-				return fmt.Errorf("invalid match_mode %q on port %d (must be any or all)", pr.MatchMode, pr.Index)
 			}
 		}
 	}
@@ -1042,16 +913,7 @@ func (m *Monitor) ingestLocked(d DeviceConfig, dr *deviceRuntime, ports []PortIn
 		pr.status.UpdatedAt = &updated
 		pr.status.NoIn = info.NoIn
 		pr.status.NoOut = info.NoOut
-		// Description filter: a port outside it never alerts. Clear
-		// any outstanding alert state silently (no recovery notice
-		// for an alert the operator just filtered away) and keep
-		// sampling below so baselines stay fresh.
-		alertOK := descFilterMatches(d, rule, info)
-		if !alertOK {
-			pr.in.alerting, pr.out.alerting = "", ""
-			pr.in.upRun, pr.in.downRun, pr.out.upRun, pr.out.downRun = 0, 0, 0, 0
-			pr.downRun, pr.downAlerting = 0, false
-		} else if a := evalLink(d, rule, info, pr, now); a != nil {
+		if a := evalLink(d, rule, info, pr, now); a != nil {
 			alerts = append(alerts, *a)
 		}
 		if info.NoIn {
@@ -1073,12 +935,8 @@ func (m *Monitor) ingestLocked(d DeviceConfig, dr *deviceRuntime, ports []PortIn
 				pr.lastInTime = now
 				pr.lastIn = info.InOctets
 				if inOK {
-					if alertOK {
-						if a := evalDirection(d, rule, info, "inbound", &pr.in, inRate, now); a != nil {
-							alerts = append(alerts, *a)
-						}
-					} else {
-						recordSample(&pr.in, inRate)
+					if a := evalDirection(d, rule, info, "inbound", &pr.in, inRate, now); a != nil {
+						alerts = append(alerts, *a)
 					}
 					pr.status.InMbps = inRate
 					pr.status.HasIn = true
@@ -1099,12 +957,8 @@ func (m *Monitor) ingestLocked(d DeviceConfig, dr *deviceRuntime, ports []PortIn
 				pr.lastOutTime = now
 				pr.lastOut = info.OutOctets
 				if outOK {
-					if alertOK {
-						if a := evalDirection(d, rule, info, "outbound", &pr.out, outRate, now); a != nil {
-							alerts = append(alerts, *a)
-						}
-					} else {
-						recordSample(&pr.out, outRate)
+					if a := evalDirection(d, rule, info, "outbound", &pr.out, outRate, now); a != nil {
+						alerts = append(alerts, *a)
 					}
 					pr.status.OutMbps = outRate
 					pr.status.HasOut = true
@@ -1144,42 +998,21 @@ func evalDirection(d DeviceConfig, rule PortRule, info PortInfo, dir string, st 
 		} else if cur >= minMbps && minMbps > 0 {
 			pct = 100
 		}
-		upPctHit := upPct > 0 && pct >= upPct
-		absUpHit := absUp > 0 && delta >= absUp
-		if upPctHit {
+		if upPct > 0 && pct >= upPct {
+			isSpike = true
 			hitUp = append(hitUp, fmt.Sprintf("ratio +%.0f%%", upPct))
 		}
-		if absUpHit {
+		if absUp > 0 && delta >= absUp {
+			isSpike = true
 			hitUp = append(hitUp, fmt.Sprintf("absolute +%.1f Mbps", absUp))
 		}
-		if matchAll(d, rule) {
-			// Every enabled threshold must hit; with only one enabled
-			// this degenerates to that threshold alone.
-			isSpike = (upPct > 0 || absUp > 0) && (upPct <= 0 || upPctHit) && (absUp <= 0 || absUpHit)
-		} else {
-			isSpike = upPctHit || absUpHit
-		}
-		if d.DropOnly {
-			isSpike = false // drop-and-down-only rule: surges never alert
-		}
-		if !isSpike {
-			hitUp = nil
-		}
-		downPctHit := downPct > 0 && pct <= -downPct
-		absDownHit := absDown > 0 && delta <= -absDown
-		if downPctHit {
+		if downPct > 0 && pct <= -downPct {
+			isDrop = true
 			hitDown = append(hitDown, fmt.Sprintf("ratio -%.0f%%", downPct))
 		}
-		if absDownHit {
+		if absDown > 0 && delta <= -absDown {
+			isDrop = true
 			hitDown = append(hitDown, fmt.Sprintf("absolute -%.1f Mbps", absDown))
-		}
-		if matchAll(d, rule) {
-			isDrop = (downPct > 0 || absDown > 0) && (downPct <= 0 || downPctHit) && (absDown <= 0 || absDownHit)
-		} else {
-			isDrop = downPctHit || absDownHit
-		}
-		if !isDrop {
-			hitDown = nil
 		}
 	}
 
@@ -1275,17 +1108,6 @@ func evalDirection(d DeviceConfig, rule PortRule, info PortInfo, dir string, st 
 		}
 	}
 	return nil
-}
-
-// recordSample keeps a filtered-out port's baseline fresh without
-// alerting, so it is ready if the filter later lets it through.
-func recordSample(st *dirState, cur float64) {
-	st.lastRate = cur
-	st.samples = append(st.samples, cur)
-	if len(st.samples) > baselineWindow {
-		st.samples = st.samples[len(st.samples)-baselineWindow:]
-	}
-	st.lastBase = math.Round(median(st.samples)*100) / 100
 }
 
 // evalLink alerts on link down after Confirm consecutive down polls

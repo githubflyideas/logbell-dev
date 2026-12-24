@@ -4,6 +4,22 @@ All notable changes to LogBell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [3.2.0] - 2026-12-24
+
+### Removed
+
+- Port threshold match mode (any/all), the per-device description
+  filter, drop-and-down-only, and the uplink preset. Ports are picked
+  by hand, so alerting no longer depends on port descriptions.
+
+### Added
+
+- Port picker search by port name or description, a description
+  column, and a show-undescribed toggle; described ports show by
+  default. Search only helps picking; nothing is stored as a rule.
+- Monitored ports alert on link down (after the confirm count) and
+  on recovery.
+
 ## [3.1.0] - 2026-12-24
 
 ### Added
