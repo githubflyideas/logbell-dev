@@ -50,16 +50,6 @@
 </main>
 
 <main class="page" id="p-rules">
- <div class="card span4">
-  <div class="toolbar" style="flex-wrap:wrap;gap:10px;align-items:center">
-   <label style="display:inline-flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="dg_on" style="width:auto"> <b>Alert storm digest</b></label>
-   <label style="display:inline-flex;align-items:center;gap:4px;margin:0">Initial wait (s) <input type="number" id="dg_wait" min="0" max="300" value="15" style="width:68px"></label>
-   <label style="display:inline-flex;align-items:center;gap:4px;margin:0">Ongoing interval (s) <input type="number" id="dg_int" min="5" max="3600" value="60" style="width:74px"></label>
-   <button class="btn-p" data-click="saveDigest">Save</button>
-   <span id="dg_st" class="hint"></span>
-  </div>
-  <p class="hint" style="margin:6px 0 0">When enabled, bursts on the same device and rule wait briefly and merge into a single full-list summary (auto-paginated for large outages, never truncated). Turn off to push every hit immediately.</p>
- </div>
  <div class="card span4"><div class="toolbar"><h2 style="margin:0">Alert rules</h2><span class="grow"></span><button data-click="toggleTpl" id="tplBtn" aria-expanded="false" aria-controls="tplBox">Common rules</button><button class="btn-p" data-click="openWiz">+ New rule</button></div>
   <div id="tplBox" hidden></div>
   <table id="ruleTbl"></table></div>
@@ -206,6 +196,16 @@
 </main>
 
 <main class="page" id="p-notify">
+ <div class="card span4">
+  <div class="toolbar" style="flex-wrap:wrap;gap:10px;align-items:center">
+   <label style="display:inline-flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="dg_on" style="width:auto"> <b>Alert storm digest</b></label>
+   <label style="display:inline-flex;align-items:center;gap:4px;margin:0">Initial wait (s) <input type="number" id="dg_wait" min="0" max="300" value="15" style="width:68px"></label>
+   <label style="display:inline-flex;align-items:center;gap:4px;margin:0">Ongoing interval (s) <input type="number" id="dg_int" min="5" max="3600" value="60" style="width:74px"></label>
+   <button class="btn-p" data-click="saveDigest">Save</button>
+   <span id="dg_st" class="hint"></span>
+  </div>
+  <p class="hint" style="margin:6px 0 0">When enabled, bursts on the same device and rule wait briefly and merge into a single full-list summary (auto-paginated for large outages, never truncated). Turn off to push every hit immediately.</p>
+ </div>
  <div class="card span4"><div class="toolbar"><button class="btn-p" data-click="editTarget" data-arg="-1">Add channel</button></div>
   <table id="ntTbl"></table></div>
 </main>

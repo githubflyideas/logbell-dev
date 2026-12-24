@@ -162,17 +162,16 @@ func TestIncidentsRBACMatrixAndOpenAPI(t *testing.T) {
 		t.Fatalf("GET /api/v1/openapi.json: want 200, got %d", rec.Code)
 	}
 	body := rec.Body.String()
-	// 8. Alert-layer digest toggle API (/api/v1/rules/digest): viewer GET 200, viewer PUT 403, operator PUT 200 + persistence + hot-apply.
-	if rec := doReq("GET", "/api/v1/rules/digest", viewerTok, "", ""); rec.Code != http.StatusOK {
-		t.Fatalf("viewer GET /api/v1/rules/digest: want 200, got %d", rec.Code)
+	// 8. Digest settings toggle API: admin-only RBAC + persistence + hot-apply.
+	if rec := doReq("GET", "/api/v1/notify/digest", viewerTok, "", ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer GET /api/v1/notify/digest: want 403, got %d", rec.Code)
 	}
-	if rec := doReq("PUT", "/api/v1/rules/digest", viewerTok, viewerSess.CSRF, `{"enabled":false,"wait_sec":0,"interval_sec":60}`); rec.Code != http.StatusForbidden {
-		t.Fatalf("viewer PUT /api/v1/rules/digest: want 403, got %d", rec.Code)
+	if rec := doReq("PUT", "/api/v1/notify/digest", opsTok, opsSess.CSRF, `{"enabled":false,"wait_sec":0,"interval_sec":60}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("operator PUT /api/v1/notify/digest: want 403, got %d", rec.Code)
 	}
-	if rec := doReq("PUT", "/api/v1/rules/digest", opsTok, opsSess.CSRF, `{"enabled":false,"wait_sec":0,"interval_sec":90}`); rec.Code != http.StatusOK {
-		t.Fatalf("operator PUT /api/v1/rules/digest: want 200, got %d body=%s", rec.Code, rec.Body.String())
+	if rec := doReq("PUT", "/api/v1/notify/digest", adminTok, adminSess.CSRF, `{"enabled":false,"wait_sec":0,"interval_sec":90}`); rec.Code != http.StatusOK {
+		t.Fatalf("admin PUT /api/v1/notify/digest: want 200, got %d body=%s", rec.Code, rec.Body.String())
 	}
-	_, _ = adminTok, adminSess
 	if hotApplied == nil || hotApplied.Enabled || hotApplied.IntervalSec != 90 {
 		t.Fatalf("expected hot-applied disabled digest config, got %+v", hotApplied)
 	}
@@ -180,7 +179,7 @@ func TestIncidentsRBACMatrixAndOpenAPI(t *testing.T) {
 		t.Fatalf("expected persisted digest config, got %+v", saved)
 	}
 
-	for _, wantPath := range []string{"/api/v1/incidents", "/api/v1/incidents/{id}/ack", "/api/v1/incidents/{id}/resolve", "/api/v1/rules/digest"} {
+	for _, wantPath := range []string{"/api/v1/incidents", "/api/v1/incidents/{id}/ack", "/api/v1/incidents/{id}/resolve", "/api/v1/notify/digest"} {
 		if !strings.Contains(body, wantPath) {
 			t.Fatalf("OpenAPI spec missing path %q", wantPath)
 		}

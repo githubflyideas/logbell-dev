@@ -345,7 +345,7 @@ function renderRules(){
  rows.map(({x,i})=>`<tr class="${x.enabled?'':'row-off'}"><td><span class="rule-idx">#${i+1}</span></td><td><input type="checkbox" ${x.enabled?'checked':''} data-change="toggleRule" data-arg="${i}" data-checked></td>
  <td>${esc(LB.tr(x.name))}</td><td><span class="tag mode-${ruleModeOf(x)}">${MODE_SHORT[ruleModeOf(x)]}</span></td><td>${x.mode==='drop'?'-':`<span class="lv sv-${esc(x.severity||'warning')}">${SVN[x.severity||'warning']}</span>`}</td><td>${condHtml(x)}</td><td>${x.mode==='drop'?'Drop on match':trig(x)}</td><td>${x.mode==='drop'?'-':(!x.cooldown||x.cooldown==='0s'?'<span class="hint">No silence</span>':esc(x.cooldown))}</td><td>${healthCell(RULE_HEALTH[x.name])}</td>
  <td><button data-click="editRule" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delRule" data-arg="${i}">Delete</button></td></tr>`).join('')}
-async function loadRules(){loadDigest();await catalog();RULES=await get('/api/v1/rules');RULE_HEALTH={};try{for(const h of await get('/api/v1/rules/health'))RULE_HEALTH[h.rule]=h}catch(e){}renderRules()}
+async function loadRules(){await catalog();RULES=await get('/api/v1/rules');RULE_HEALTH={};try{for(const h of await get('/api/v1/rules/health'))RULE_HEALTH[h.rule]=h}catch(e){}renderRules()}
 let TPL=null;
 async function toggleTpl(){const b=$('tplBox'),open=b.hidden;b.hidden=!open;$('tplBtn').setAttribute('aria-expanded',open);if(!open)return;
  if(!TPL)try{TPL=await get('/api/v1/rules/templates')}catch(e){toast(e.message,'bad');return}
@@ -500,7 +500,7 @@ async function tryLine(){await catalog();try{const d=await send('POST','/api/v1/
 
 // ---------- Notification channels ----------
 let TARGETS=[],editingT=-1,NTYPES=null,NTYPES_P=null;const TN={dingtalk:'DingTalk',feishu:'Feishu',wecom:'WeCom',webhook:'Webhook',mail:'Email (local)',smtp:'Email (SMTP)'};
-async function loadTargets(){loadNtypes();TARGETS=await get('/api/v1/notify');
+async function loadTargets(){loadNtypes();loadDigest();TARGETS=await get('/api/v1/notify');
  $('ntTbl').innerHTML=TARGETS.length?'<tr><th style="width:50px">Enabled</th><th>Name</th><th>Type</th><th>Address</th><th style="width:110px"></th></tr>'+
  TARGETS.map((x,i)=>`<tr class="${x.enabled?'':'row-off'}"><td><input type="checkbox" ${x.enabled?'checked':''} data-change="toggleT" data-arg="${i}" data-checked></td><td>${esc(x.name)}${x.mode==='shadow'?' <span class="tag">Shadow</span>':''}</td><td>${TN[x.type]||esc(x.type)}</td>
  <td class="raw">${esc(ntAddr(x))}</td><td><button data-click="editTarget" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delT" data-arg="${i}">Delete</button></td></tr>`).join('')
@@ -1496,11 +1496,11 @@ window.alert=m=>toast(String(m),'bad');
 (()=>{const ok=/sent|saved|applied|restored|cleared|effective|created|complete/i;document.querySelectorAll('#p-system .hint[id$="Msg"]').forEach(el=>{
  new MutationObserver(()=>{const t=el.textContent.trim(),src=window.LB?LB.source(el):t;if(t)toast(t,ok.test(src)?'':'bad')}).observe(el,{childList:true,characterData:true,subtree:true})})})();
 
-async function loadDigest(){try{const d=await get('/api/v1/rules/digest');
+async function loadDigest(){try{const d=await get('/api/v1/notify/digest');
  if($('dg_on'))$('dg_on').checked=!!d.enabled;
  if($('dg_wait'))$('dg_wait').value=d.wait_sec??15;
  if($('dg_int'))$('dg_int').value=d.interval_sec??60;
  if($('dg_st')&&d.stats)$('dg_st').textContent=d.stats.received?LBF('Collapsed {1} of {2} alerts',d.stats.collapsed,d.stats.received):''}catch(e){}}
 async function saveDigest(){try{
  const body={enabled:!!$('dg_on').checked,wait_sec:+$('dg_wait').value||0,interval_sec:+$('dg_int').value||60};
- await send('PUT','/api/v1/rules/digest',body);toast('Digest settings saved');loadDigest()}catch(e){toast(e.message,'bad')}}
+ await send('PUT','/api/v1/notify/digest',body);toast('Digest settings saved');loadDigest()}catch(e){toast(e.message,'bad')}}
