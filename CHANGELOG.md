@@ -4,6 +4,29 @@ All notable changes to LogBell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [3.4.1] - 2026-12-24
+
+### Added
+
+- Monitored ports can be paused and resumed, per row or in batch, on
+  the Monitored ports page. A paused port keeps its settings but is not
+  polled and does not alert; its status shows Paused instead of stale
+  rates. When every monitored port of a device is paused, no SNMP is
+  sent to it and no device-unreachable alert fires. Resuming starts
+  from a fresh counter baseline, so the first sample only seeds the
+  baseline and traffic during the pause cannot false-alert.
+
+### Fixed
+
+- Acknowledged alerts no longer reappear as unacknowledged: a recovery
+  ends an ack's silence window without deleting the ack, a
+  re-acknowledgement cannot move an ack's coverage backward and
+  resurrect newer cards of the same group, ack identity ignores stray
+  whitespace in rule/key, and the console drops stale refresh replies
+  that could bring acknowledged cards back. Two groups acknowledged
+  one after the other both stay acknowledged, and a single old alert
+  stays acknowledged across refreshes, repeat firings and recovery.
+
 ## [3.4.0] - 2026-12-24
 
 ### Fixed

@@ -192,8 +192,14 @@ function renderHero(s,ig,idle){const recent=ALERTS.filter(x=>isLive(x)&&Date.now
   else{title='LogBell itself needs attention';sub=bad.map(c=>HN[c.name]||esc(c.name)).join(', ')+' · <a href="#system">View details</a>'}}
  const h=$('hero');h.className='card span4 hero '+k;$('orb').innerHTML=icon;$('heroT').textContent=title;$('heroS').innerHTML=sub;
  $('nalerts').textContent=recent.length;$('kAl').classList.toggle('bad',open.length>0)}
+let REFRESH_SEQ=0;
 async function refresh(){
- const[st,a]=await Promise.all([get('/api/v1/stats'),get('/api/v1/alerts'),loadHealth()]),s=st.store,ig=st.ingest;ALERTS=a;$('total').textContent=s.total;
+ // Overlapping refreshes (5s timer plus the one after an ack) must not let
+ // a slow pre-ack reply land last and resurrect acknowledged cards.
+ const seq=++REFRESH_SEQ;
+ const[st,a]=await Promise.all([get('/api/v1/stats'),get('/api/v1/alerts'),loadHealth()]),s=st.store,ig=st.ingest;
+ if(seq!==REFRESH_SEQ)return;
+ ALERTS=a;$('total').textContent=s.total;
  $('drop').innerHTML=ig.dropped?`<span class="bad">${LBF('Dropped in total {1} (received {2})',ig.dropped,ig.received)}</span>`:LBF('{1} received since start, none dropped',ig.received);
  if(ig.filtered)$('drop').insertAdjacentHTML('beforeend','<br>'+LBF('{1} dropped by rules',ig.filtered));
  if(ig.unrecognized)$('drop').insertAdjacentHTML('beforeend',`<br><a href="#archive">${LB.tr('Unrecognized')} ${ig.unrecognized} </a>`);
@@ -769,7 +775,7 @@ function pmRememberDeleted(d){
  if(!ports.length)return;
  pmDeleted.set(pmAddrKey(d.addr,d.port),{name:d.name,port:d.port||161,enabled:d.enabled,interval_sec:d.interval_sec,confirm:d.confirm,ports});
 }
-const pmFields=['enabled','tag','min_mbps','up_pct','down_pct','abs_up_mbps','abs_down_mbps','name','alias','speed_mbps','oper_status'];
+const pmFields=['enabled','paused','tag','min_mbps','up_pct','down_pct','abs_up_mbps','abs_down_mbps','name','alias','speed_mbps','oper_status'];
 function pmRemember(d,saved){
  pmBase.set(d,{device:saved,ports:new Map((saved.ports||[]).map(p=>[p.index,p]))});
 }
@@ -988,9 +994,9 @@ function renderPortMon(){
    return `<tr id="pmRow${di}-${pi}"><td><input type="checkbox" aria-label="${esc(pr.name||'#'+pr.index)}" data-pm="${di}:${pi}:enabled" ${pr.enabled?'checked':''}><span class="pm-state hint ${state==='Saved'?'ok':''}">${pmLabel(d,pr,state)}</span></td>
    <td>${esc(pr.name||('#'+pr.index))}</td>
    <td>${esc(pr.alias||'-')}</td>
-   <td>${(lv.oper_status||pr.oper_status)===1?'up':(lv.oper_status||pr.oper_status)?'down':'-'}</td>
-   <td>${rateCell(lv,'in',pr.enabled,d.enabled,d.last_error)}</td>
-   <td>${rateCell(lv,'out',pr.enabled,d.enabled,d.last_error)}</td>
+   <td>${pr.paused?'<span class="hint">Paused</span>':(lv.oper_status||pr.oper_status)===1?'up':(lv.oper_status||pr.oper_status)?'down':'-'}</td>
+   <td>${rateCell(lv,'in',pr.enabled,d.enabled,d.last_error,pr.paused)}</td>
+   <td>${rateCell(lv,'out',pr.enabled,d.enabled,d.last_error,pr.paused)}</td>
    <td><span class="pm-tip" data-tip="${esc(LB.tr('Note: your own label for this port. It is shown with the port in alerts and lists; it does not change monitoring.'))}"><input size="7" style="width:84px" data-pm="${di}:${pi}:tag" value="${esc(pr.tag||'')}" placeholder="Note" aria-label="${esc(LB.tr('Note: your own label for this port. It is shown with the port in alerts and lists; it does not change monitoring.'))}"></span></td>
    <td><span class="pm-tip" data-tip="${esc(LB.tr('Floor Mbps: spike and drop alerts only fire when the current rate or the baseline rate reaches this floor. Below the floor, changes do not alert. 0 means no floor.'))}"><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:min_mbps" value="${pmNum(pr.min_mbps)}" aria-label="${esc(LB.tr('Floor Mbps: spike and drop alerts only fire when the current rate or the baseline rate reaches this floor. Below the floor, changes do not alert. 0 means no floor.'))}"></span></td>
    <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:up_pct" value="${pmNum(pr.up_pct)}"></td>
@@ -1184,7 +1190,8 @@ async function pmDiscover(d){
 // rateCell renders one direction's live rate, or plainly why there is no
 // number yet. A bare dash hid poll failures: no bandwidth data means the
 // spike/drop monitoring for that port is not actually running.
-function rateCell(lv,dir,portEnabled,devEnabled,lastError){
+function rateCell(lv,dir,portEnabled,devEnabled,lastError,paused){
+ if(paused)return '<span class="hint">Paused</span>'; // not polled: never show a stale rate as current
  const has=dir==='in'?lv.has_in:lv.has_out;
  if(has)return (dir==='in'?lv.in_mbps:lv.out_mbps)+' / '+((dir==='in'?lv.base_in_mbps:lv.base_out_mbps)??'-');
  let why;
@@ -1207,7 +1214,7 @@ async function loadMonitored(){
  if(btn){btn.disabled=true;btn.textContent='Refreshing…'}
  try{const devs=await get('/api/v1/portmon');
   if(seq!==MON_SEQ)return;
-  MON=[];MON_ERRS=devs.filter(d=>d.enabled&&d.last_error).map(d=>(d.name||d.addr)+' ('+d.addr+'): '+d.last_error);
+  MON=[];MON_ERRS=devs.filter(d=>d.enabled&&d.last_error&&(d.ports||[]).some(p=>p.enabled&&!p.paused)).map(d=>(d.name||d.addr)+' ('+d.addr+'): '+d.last_error);
   if(!MON_TIMER)MON_TIMER=setInterval(()=>{if(location.hash==='#monitored'&&!document.hidden)loadMonitored()},5000);
   for(const d of devs){const live=Object.fromEntries((d.live||[]).map(x=>[x.index,x]));
    for(const pr of d.ports||[])if(pr.enabled)MON.push({_i:MON.length,device:d.name||d.addr,devId:d.id,addr:d.addr,devEnabled:!!d.enabled,lastError:d.last_error||'',...pr,live:live[pr.index]||{}})}
@@ -1219,7 +1226,7 @@ function monSort(k){if(MON_SORT.k===k)MON_SORT.dir=-MON_SORT.dir;else MON_SORT={
 function monVal(x,k){switch(k){
  case 'device':return (x.device||'').toLowerCase();
  case 'port':return (x.name||'').toLowerCase();
- case 'status':return (x.live.oper_status||x.oper_status||0);
+ case 'status':return x.paused?0:(x.live.oper_status||x.oper_status||0);
  case 'in':return x.live.in_mbps||0;
  case 'out':return x.live.out_mbps||0;
  case 'tag':return (x.tag||'').toLowerCase();
@@ -1232,9 +1239,10 @@ function renderMonitored(){
  if($('mon_dev').innerHTML!==devHtml)$('mon_dev').innerHTML=devHtml;
  let rows=MON.filter(x=>{
   if(dev&&x.device!==dev)return false;
-  const known=!!x.live.updated_at,up=known&&x.live.oper_status===1;
+  const known=!!x.live.updated_at,up=!x.paused&&known&&x.live.oper_status===1;
+  if(st==='paused'&&!x.paused)return false;
   if(st==='up'&&!up)return false;
-  if(st==='down'&&!(known&&!up))return false;
+  if(st==='down'&&!(known&&!up&&!x.paused))return false;
   if(q&&!(x.device+' '+x.addr+' '+x.name+' '+(x.alias||'')+' '+(x.tag||'')).toLowerCase().includes(q))return false;
   return true});
  rows.sort((a,b)=>{const va=monVal(a,MON_SORT.k),vb=monVal(b,MON_SORT.k);
@@ -1246,19 +1254,19 @@ function renderMonitored(){
  const th=(k,lbl)=>'<th class="sortable'+(MON_SORT.k===k?' on':'')+'" data-click="monSort" data-arg="'+k+'" title="Click to sort">'+LB.tr(lbl)+(MON_SORT.k===k?(MON_SORT.dir>0?' ▲':' ▼'):'')+'</th>';
  const adm=typeof ME!=='undefined'&&ME&&ME.role==='admin';
  const selN=MON.filter(x=>MON_SEL.has(monKey(x))).length;
- for(const id of['monBatchEdit','monBatchDel']){const b=$(id);if(b){b.style.display=adm?'':'none';b.disabled=!selN}}
+ for(const id of['monBatchEdit','monBatchPause','monBatchResume','monBatchDel']){const b=$(id);if(b){b.style.display=adm?'':'none';b.disabled=!selN}}
  const sn=$('monSelN');if(sn)sn.textContent=adm&&selN?LBF('{1} selected',selN):'';
  const allSel=adm&&rows.length>0&&rows.every(x=>MON_SEL.has(monKey(x)));
  $('monTbl').innerHTML='<tr>'+(adm?'<th style="width:34px"><input type="checkbox" data-change="monToggleAllSel" aria-label="Select all visible" title="Select all visible"'+(allSel?' checked':'')+'></th>':'')+th('device','Devices')+th('port','Port')+th('status','Status')+th('in','In Mbps / baseline')+th('out','Out Mbps / baseline')+th('tag','Note')+'<th>Threshold</th>'+(adm?'<th>Action</th>':'')+'</tr>'+
  (rows.map(x=>{const known=!!x.live.updated_at,up=known&&x.live.oper_status===1;
   return '<tr>'+(adm?'<td><input type="checkbox" data-change="monToggleSel" data-arg="'+esc(monKey(x))+'" aria-label="Select port (batch actions)"'+(MON_SEL.has(monKey(x))?' checked':'')+'></td>':'')+'<td><b>'+esc(x.device)+'</b><br><span class="hint">'+esc(x.addr)+(x.devEnabled?'':' · '+LB.tr('Device disabled'))+'</span></td>'+
   '<td>'+esc(x.name||('#'+x.index))+(x.alias?'<br><span class="hint">'+esc(x.alias)+'</span>':'')+'</td>'+
-  '<td>'+(!known?'<span class="hint">Unknown (not polled yet)</span>':up?'<span class="ok">up</span>':'<span class="bad">down</span>')+'</td>'+
-  '<td>'+rateCell(x.live,'in',true,x.devEnabled,x.lastError)+'</td>'+
-  '<td>'+rateCell(x.live,'out',true,x.devEnabled,x.lastError)+'</td>'+
+  '<td>'+(x.paused?'<span class="hint">Paused</span>':!known?'<span class="hint">Unknown (not polled yet)</span>':up?'<span class="ok">up</span>':'<span class="bad">down</span>')+'</td>'+
+  '<td>'+rateCell(x.live,'in',true,x.devEnabled,x.lastError,x.paused)+'</td>'+
+  '<td>'+rateCell(x.live,'out',true,x.devEnabled,x.lastError,x.paused)+'</td>'+
   '<td>'+esc(x.tag||'-')+'</td>'+
   '<td class="hint">'+LBF('Floor {1} · surge {2}%/{3}M · drop {4}%/{5}M',x.min_mbps||0,x.up_pct||0,x.abs_up_mbps||0,x.down_pct||0,x.abs_down_mbps||0)+'</td>'+
-  (adm?'<td style="white-space:nowrap"><button data-click="monEdit" data-arg="'+x._i+'">Edit</button> <button class="btn-d" data-click="monDelPort" data-arg="'+x._i+'">Delete</button></td>':'')+'</tr>'}).join('')||
+  (adm?'<td style="white-space:nowrap"><button data-click="monTogglePause" data-arg="'+x._i+'">'+(x.paused?'Resume':'Pause')+'</button> <button data-click="monEdit" data-arg="'+x._i+'">Edit</button> <button class="btn-d" data-click="monDelPort" data-arg="'+x._i+'">Delete</button></td>':'')+'</tr>'}).join('')||
   '<tr><td colspan="9" class="hint" style="padding:18px;text-align:center">'+(MON.length?'No ports match the filter':'No monitored ports yet; tick and save them in “SNMP discovery”')+'</td></tr>')}
 
 async function monEdit(i){
@@ -1290,19 +1298,34 @@ async function monDelPort(i){
 function monToggleSel(k,el){el.checked?MON_SEL.add(k):MON_SEL.delete(k);renderMonitored()}
 function monToggleAllSel(a,el){
  const q=($('mon_q').value||'').trim().toLowerCase(),dev=$('mon_dev').value,st=$('mon_status').value;
- for(const x of MON){const known=!!x.live.updated_at,up=known&&x.live.oper_status===1;
-  if(dev&&x.device!==dev)continue;if(st==='up'&&!up)continue;if(st==='down'&&!(known&&!up))continue;
+ for(const x of MON){const known=!!x.live.updated_at,up=!x.paused&&known&&x.live.oper_status===1;
+  if(dev&&x.device!==dev)continue;if(st==='paused'&&!x.paused)continue;if(st==='up'&&!up)continue;if(st==='down'&&!(known&&!up&&!x.paused))continue;
   if(q&&!(x.device+' '+x.addr+' '+x.name+' '+(x.alias||'')+' '+(x.tag||'')).toLowerCase().includes(q))continue;
   el.checked?MON_SEL.add(monKey(x)):MON_SEL.delete(monKey(x))}
  renderMonitored()}
 // One save for every selected port across devices: fetch the full config,
 // apply fn to each matching saved port (return false to drop it), PUT once.
-async function monBatchApply(fn){
+async function monBatchApply(fn,keys=MON_SEL){
  const devs=await get('/api/v1/portmon');
  const plan=devs.map(d=>{const{has_community,has_v3_auth,has_v3_priv,last_poll,last_error,live,...cfg}=d;
-  cfg.ports=(d.ports||[]).filter(p=>MON_SEL.has((d.id||d.addr)+'|'+p.index)?fn(p)!==false:true);
+  cfg.ports=(d.ports||[]).filter(p=>keys.has((d.id||d.addr)+'|'+p.index)?fn(p)!==false:true);
   return cfg});
  await api('PUT','/api/v1/portmon',plan)}
+// Pause keeps the port's saved settings; the server stops polling and
+// alerting for it until it is resumed. No confirmation: it is one click
+// to undo, and nothing is deleted.
+async function monTogglePause(i){
+ const x=MON[i];if(!x)return;
+ try{await monBatchApply(p=>{p.paused=!x.paused},new Set([monKey(x)]));
+  toast(x.paused?LB.tr('Port resumed'):LB.tr('Port paused'));loadMonitored()}
+ catch(e){toast(e.message,'bad')}}
+async function monBatchSetPaused(paused){
+ const n=MON_SEL.size;if(!n)return;
+ try{await monBatchApply(p=>{p.paused=paused});
+  toast(paused?LBF('Paused {1} ports',n):LBF('Resumed {1} ports',n));loadMonitored()}
+ catch(e){toast(e.message,'bad')}}
+function monBatchPause(){return monBatchSetPaused(true)}
+function monBatchResume(){return monBatchSetPaused(false)}
 async function monBatchDel(){
  const n=MON_SEL.size;if(!n)return;
  if(!await confirmD(LBF('Delete the {1} selected monitored ports? They will no longer be monitored; other ports are unaffected.',n)))return;

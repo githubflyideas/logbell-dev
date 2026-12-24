@@ -70,7 +70,7 @@ var apiRoutes = []apiRoute{
 	{"PUT", "/api/v1/web-tls", "Change Web HTTPS settings (same-port hot switch, immediate; upload may carry cert_pem/key_pem)", "admin"},
 	{"GET", "/api/v1/web-tls/cert", "Download the current web certificate PEM (to import as trusted)", "admin"},
 	{"GET", "/api/v1/portmon", "SNMP probe devices (community and v3 passwords masked) and live rates", "admin"},
-	{"PUT", "/api/v1/portmon", "Replace SNMP probe configuration (masked secrets keep the saved ones)", "admin"},
+	{"PUT", "/api/v1/portmon", "Replace SNMP probe configuration (masked secrets keep the saved ones); a port with paused:true keeps its settings but is not polled and does not alert until resumed", "admin"},
 	{"POST", "/api/v1/portmon/discover", "Discover switch interfaces via SNMPv2c/v3 (addr, port default 161, community, or v3 user/auth/priv when a username is given, optional id)", "admin"},
 	{"GET", "/api/v1/backup", "Download a settings backup (including accounts)", "admin"},
 	{"POST", "/api/v1/restore", "Restore from a backup", "admin"},

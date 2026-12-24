@@ -45,14 +45,18 @@ func TestAckSilenceSuppressesRenotifyUntilRecovery(t *testing.T) {
 	if !s.PrepareAlert(&c) {
 		t.Fatal("other incident must notify")
 	}
-	// recovery: not notified (the acker knows), and the ack clears automatically
+	// recovery: not notified (the acker knows); it ends the silence but
+	// keeps the ack, so the acknowledged card never reappears unacked
 	r := alertAt("Port down", "sw1", "sw1", now.Add(20*time.Minute))
 	r.Recovered = true
 	if s.PrepareAlert(&r) {
 		t.Fatal("recovery of acked incident must not notify")
 	}
-	if len(s.Acks(now.Add(21*time.Minute))) != 0 {
-		t.Fatal("ack must clear on recovery")
+	if acks := s.Acks(now.Add(21 * time.Minute)); len(acks) != 1 || acks[0].Until != nil {
+		t.Fatalf("recovery must end the silence and keep the ack: %+v", acks)
+	}
+	if got := s.Alerts(); len(got) == 0 || got[len(got)-1].AckedBy != "ops" {
+		t.Fatalf("acknowledged card must stay acknowledged after recovery: %+v", got)
 	}
 	// a new event after recovery notifies as usual
 	d := alertAt("Port down", "sw1", "sw1", now.Add(30*time.Minute))
@@ -646,5 +650,162 @@ func TestAckGroupMultiCardsAllCleared(t *testing.T) {
 	next := alertAt("Port traffic surge", "sw1/Eth1", "sw1", t0.Add(4*time.Hour))
 	if !s.PrepareAlert(&next) || next.AckedBy != "" {
 		t.Fatalf("firing after plain group ack must notify: %+v", next)
+	}
+}
+
+// Two alert groups acknowledged one after the other both stay
+// acknowledged: ack rows are keyed by (rule, key), so acking the second
+// group must not knock out the first (and vice versa).
+func TestAckTwoGroupsBothStayAcked(t *testing.T) {
+	s := open(t, 0)
+	now := time.Now().Truncate(time.Millisecond)
+	a1 := alertAt("Port down", "sw1/Gi1", "sw1", now.Add(-9*time.Hour))
+	a2 := alertAt("Port down", "sw2/Gi1", "sw2", now.Add(-time.Hour))
+	s.AddAlert(a1)
+	s.AddAlert(a2)
+	ack := func(key string, since, at time.Time) {
+		t.Helper()
+		if _, err := s.AckAlertAt("Port down", key, "ops", "", time.Time{}, at, false, since); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ackedByKey := func() map[string]string {
+		out := map[string]string{}
+		for _, a := range s.Alerts() {
+			out[a.Key] = a.AckedBy
+		}
+		return out
+	}
+	ack("sw1/Gi1", a1.Time, now)
+	if got := ackedByKey(); got["sw1/Gi1"] != "ops" || got["sw2/Gi1"] != "" {
+		t.Fatalf("after acking group 1: %v", got)
+	}
+	ack("sw2/Gi1", a2.Time, now.Add(time.Minute))
+	if got := ackedByKey(); got["sw1/Gi1"] != "ops" || got["sw2/Gi1"] != "ops" {
+		t.Fatalf("acking group 2 knocked out group 1: %v", got)
+	}
+	if acks := s.Acks(now); len(acks) != 2 {
+		t.Fatalf("want 2 ack rows, got %+v", acks)
+	}
+	// Re-acking either group leaves the other acknowledged too.
+	ack("sw1/Gi1", a1.Time, now.Add(2*time.Minute))
+	ack("sw2/Gi1", a2.Time, now.Add(3*time.Minute))
+	if got := ackedByKey(); got["sw1/Gi1"] != "ops" || got["sw2/Gi1"] != "ops" {
+		t.Fatalf("alternating re-acks lost an ack: %v", got)
+	}
+}
+
+// One ack row per group: a re-ack carrying an earlier since (stale page,
+// second tab, API client acking the older card) must not move coverage
+// backward and resurrect the newer card as unacknowledged -- that made
+// two cards of one group alternate: ack one, the other reappears.
+func TestAckReackNeverMovesSinceBackward(t *testing.T) {
+	s := open(t, 0)
+	now := time.Now().Truncate(time.Millisecond)
+	t1, t2 := now.Add(-9*time.Hour), now.Add(-time.Hour)
+	s.AddAlert(alertAt("Port down", "sw1", "sw1", t1))
+	s.AddAlert(alertAt("Port down", "sw1", "sw1", t2))
+	ack := func(since, at time.Time) {
+		t.Helper()
+		if _, err := s.AckAlertAt("Port down", "sw1", "ops", "", time.Time{}, at, false, since); err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range s.Alerts() {
+			if a.AckedBy != "ops" {
+				t.Fatalf("ack since=%v left card %v unacknowledged", since, a.Time)
+			}
+		}
+	}
+	ack(t2, now)                    // ack the newer card: both covered
+	ack(t1, now.Add(time.Minute))   // re-ack the older card: newer must stay covered
+	ack(t2, now.Add(2*time.Minute)) // and back again: still both
+	ack(t1, now.Add(3*time.Minute)) // alternating never resurrects either
+	if acks := s.Acks(now); len(acks) != 1 || !acks[0].Since.Equal(t2) {
+		t.Fatalf("since must stay at the latest covered card: %+v", acks)
+	}
+	// A firing after the covered cards still notifies (no default silence).
+	next := alertAt("Port down", "sw1", "sw1", now.Add(time.Hour))
+	if !s.PrepareAlert(&next) || next.AckedBy != "" {
+		t.Fatalf("later firing must still notify: %+v", next)
+	}
+}
+
+// A single old alert, acknowledged once, stays acknowledged across
+// refreshes, a repeat firing and a recovery -- plain and with an
+// explicit silence alike. Recovery ends the silence (the next incident
+// notifies) but must not delete the ack and resurrect the old card.
+func TestAckSingleOldAlertStaysAcked(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		silence time.Duration
+	}{
+		{"plain", 0},
+		{"silence1h", time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := open(t, 0)
+			now := time.Now().Truncate(time.Millisecond)
+			old := alertAt("Port down", "sw1", "sw1", now.Add(-7*time.Hour))
+			s.AddAlert(old)
+			var until time.Time
+			if tc.silence > 0 {
+				until = now.Add(tc.silence)
+			}
+			if _, err := s.AckAlertAt("Port down", "sw1", "ops", "", until, now, false, old.Time); err != nil {
+				t.Fatal(err)
+			}
+			oldAcked := func(stage string) {
+				t.Helper()
+				for _, a := range s.Alerts() {
+					if a.Time.Equal(old.Time) && a.AckedBy != "ops" {
+						t.Fatalf("%s: single old acked card reappeared unacknowledged", stage)
+					}
+				}
+			}
+			oldAcked("after ack and refresh")
+			next := alertAt("Port down", "sw1", "sw1", now.Add(time.Minute))
+			s.PrepareAlert(&next)
+			s.AddAlert(next)
+			oldAcked("after repeat firing")
+			rec := alertAt("Port down", "sw1", "sw1", now.Add(2*time.Minute))
+			rec.Recovered = true
+			s.PrepareAlert(&rec)
+			s.AddAlert(rec)
+			oldAcked("after recovery")
+			// The next incident notifies as usual in both cases.
+			again := alertAt("Port down", "sw1", "sw1", now.Add(3*time.Minute))
+			if !s.PrepareAlert(&again) || again.AckedBy != "" {
+				t.Fatalf("new incident after recovery must notify unmarked: %+v", again)
+			}
+			oldAcked("after new incident")
+		})
+	}
+}
+
+// Ack identity is whitespace-insensitive and since comparison is at
+// millisecond precision: stray spaces in a source log's rule/key and a
+// sub-millisecond alert time must not lose the acknowledgement.
+func TestAckIdentityTrimAndMillisecondSince(t *testing.T) {
+	s := open(t, 0)
+	now := time.Now().Truncate(time.Millisecond).Add(999999 * time.Nanosecond)
+	a := alertAt("Port down ", "sw2 ", "sw2", now.Add(-7*time.Hour))
+	s.AddAlert(a)
+	if _, err := s.AckAlertAt(a.Rule, a.Key, "ops", "", time.Time{}, now, false, a.Time); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Alerts(); len(got) != 1 || got[0].AckedBy != "ops" {
+		t.Fatalf("whitespace/sub-ms ack lost: %+v", got)
+	}
+	// A silence ack also holds a repeat firing carrying the same stray
+	// whitespace, and unack by the untrimmed identity removes it.
+	if _, err := s.AckAlertAt(a.Rule, a.Key, "ops", "", now.Add(time.Hour), now, false, a.Time); err != nil {
+		t.Fatal(err)
+	}
+	b := alertAt("Port down ", "sw2 ", "sw2", now.Add(time.Minute))
+	if s.PrepareAlert(&b) || b.AckedBy != "ops" {
+		t.Fatalf("silence must hold whitespace-carrying repeat: %+v", b)
+	}
+	if !s.Unack(a.Rule, a.Key) {
+		t.Fatal("unack by untrimmed identity must find the ack")
 	}
 }

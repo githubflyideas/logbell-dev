@@ -82,11 +82,13 @@
   <button data-click="loadMonitored">Refresh</button></div>
   <div class="toolbar"><input id="mon_q" type="search" placeholder="Filter device / port / note" aria-label="Filter device / port / note" data-input="renderMonitored">
    <select id="mon_dev" aria-label="Devices" data-change="renderMonitored"><option value="">All devices</option></select>
-   <select id="mon_status" aria-label="Status" data-change="renderMonitored"><option value="">All</option><option value="up">Up only</option><option value="down">Down only</option></select>
+   <select id="mon_status" aria-label="Status" data-change="renderMonitored"><option value="">All</option><option value="up">Up only</option><option value="down">Down only</option><option value="paused">Paused only</option></select>
    <span class="grow"></span><span class="hint" id="monSelN"></span>
    <button id="monBatchEdit" data-click="monBatchEdit" disabled>Batch edit</button>
+   <button id="monBatchPause" data-click="monBatchPause" disabled>Batch pause</button>
+   <button id="monBatchResume" data-click="monBatchResume" disabled>Batch resume</button>
    <button id="monBatchDel" class="btn-d" data-click="monBatchDel" disabled>Batch delete</button></div>
-  <p class="hint">Saved ports with monitoring on only. Edit opens that device's port editor; Delete removes only that port's monitoring. When there is no traffic number, the cell says why (poll failed / waiting for samples).</p><div id="monErr"></div>
+  <p class="hint">Saved ports with monitoring on only. Pause stops polling and alerts for that port and keeps its settings; Resume starts again. Edit opens that device's port editor; Delete removes only that port's monitoring. When there is no traffic number, the cell says why (poll failed / waiting for samples).</p><div id="monErr"></div>
   <div class="pm-scroll"><table id="monTbl"></table></div></div>
 </main>
 

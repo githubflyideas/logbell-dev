@@ -26,11 +26,12 @@ type PortRule struct {
 	Alias      string  `json:"alias,omitempty"`
 	Tag        string  `json:"tag,omitempty"` // user tag shown in alerts
 	Enabled    bool    `json:"enabled"`
-	MinMbps    float64 `json:"min_mbps"`      // floor: only fire when current or baseline rate >= this
-	UpPct      float64 `json:"up_pct"`        // spike percent, 0 = off
-	DownPct    float64 `json:"down_pct"`      // drop percent, 0 = off
-	AbsUp      float64 `json:"abs_up_mbps"`   // spike absolute Mbps, 0 = off
-	AbsDown    float64 `json:"abs_down_mbps"` // drop absolute Mbps, 0 = off
+	Paused     bool    `json:"paused,omitempty"` // operator pause: not polled, no alerts, settings kept
+	MinMbps    float64 `json:"min_mbps"`         // floor: only fire when current or baseline rate >= this
+	UpPct      float64 `json:"up_pct"`           // spike percent, 0 = off
+	DownPct    float64 `json:"down_pct"`         // drop percent, 0 = off
+	AbsUp      float64 `json:"abs_up_mbps"`      // spike absolute Mbps, 0 = off
+	AbsDown    float64 `json:"abs_down_mbps"`    // drop absolute Mbps, 0 = off
 	SpeedMbps  int64   `json:"speed_mbps,omitempty"`
 	OperStatus int     `json:"oper_status,omitempty"`
 }
@@ -66,6 +67,19 @@ func (d DeviceConfig) Credentials() Credentials {
 		AuthProto: d.V3AuthProto, AuthPass: d.V3AuthPass, PrivProto: d.V3PrivProto, PrivPass: d.V3PrivPass}
 	c.normalize()
 	return c
+}
+
+// activePorts returns the ports that are polled and alerted on: enabled
+// and not paused. A paused port keeps its configuration but is never
+// polled, so it cannot alert either.
+func (d DeviceConfig) activePorts() []PortRule {
+	var out []PortRule
+	for _, pr := range d.Ports {
+		if pr.Enabled && !pr.Paused {
+			out = append(out, pr)
+		}
+	}
+	return out
 }
 
 // Endpoint is the dialable host:port for this device.
@@ -523,7 +537,11 @@ func (m *Monitor) Save(in []DeviceConfig) error {
 	for _, d := range out {
 		km := make(map[int]bool, len(d.Ports))
 		for _, pr := range d.Ports {
-			if pr.Enabled {
+			// Paused ports drop their runtime state too: resuming starts
+			// from a fresh counter baseline, so the first sample after a
+			// resume only seeds the baseline and cannot false-alert on
+			// traffic that flowed while paused.
+			if pr.Enabled && !pr.Paused {
 				km[pr.Index] = true
 			}
 		}
@@ -563,6 +581,14 @@ func (m *Monitor) Save(in []DeviceConfig) error {
 			if !keep[idx] {
 				delete(dr.ports, idx)
 			}
+		}
+		if len(cur.activePorts()) == 0 {
+			// Nothing is polled any more (all ports paused or off): a
+			// stale poll error must not keep showing, and no unreachable
+			// alert state may linger into a later resume.
+			dr.lastError = ""
+			dr.failRun = 0
+			dr.downAlerting = false
 		}
 	}
 	m.mu.Unlock()
@@ -716,8 +742,8 @@ func (m *Monitor) tick(ctx context.Context, now time.Time) {
 	m.mu.Lock()
 	var due []DeviceConfig
 	for _, d := range m.devices {
-		if !d.Enabled {
-			continue
+		if !d.Enabled || len(d.activePorts()) == 0 {
+			continue // disabled, or every monitored port paused: no SNMP at all
 		}
 		dr := m.rt[d.ID]
 		if dr == nil || dr.due || now.Sub(dr.lastPoll) >= time.Duration(d.IntervalSec)*time.Second {
@@ -745,14 +771,9 @@ func (m *Monitor) tick(ctx context.Context, now time.Time) {
 }
 
 func (m *Monitor) pollOne(ctx context.Context, d DeviceConfig, now time.Time) {
-	var enabled []PortRule
-	for _, pr := range d.Ports {
-		if pr.Enabled {
-			enabled = append(enabled, pr)
-		}
-	}
+	enabled := d.activePorts()
 	if len(enabled) == 0 {
-		return
+		return // all ports paused or off: send no SNMP, report nothing
 	}
 	m.mu.Lock()
 	dr0 := m.rt[d.ID]
@@ -789,6 +810,18 @@ func (m *Monitor) pollOne(ctx context.Context, d DeviceConfig, now time.Time) {
 		}
 	}
 	if !stillExists {
+		m.mu.Unlock()
+		return
+	}
+	if len(d.activePorts()) == 0 {
+		// Every port was paused while this poll was in flight: its result
+		// must not alert (not even device-unreachable) or revive the
+		// error state Save just cleared.
+		if dr := m.rt[d.ID]; dr != nil {
+			dr.lastError = ""
+			dr.failRun = 0
+			dr.downAlerting = false
+		}
 		m.mu.Unlock()
 		return
 	}
@@ -892,8 +925,8 @@ func (m *Monitor) ingestLocked(d DeviceConfig, dr *deviceRuntime, ports []PortIn
 	}
 	var alerts []rules.Alert
 	for _, rule := range d.Ports {
-		if !rule.Enabled {
-			continue
+		if !rule.Enabled || rule.Paused {
+			continue // paused mid-poll: no runtime state, no alerts
 		}
 		info, ok := byIdx[rule.Index]
 		if !ok {

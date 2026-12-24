@@ -8,7 +8,7 @@
 
 Switch and server logs come in, the important lines alert you at once, and every line is archived raw, per device and per day. All setup in the web console (17 languages); no config files, no separate database.
 
-> Status: v3.4.0, not yet accepted on real switches or a production network. [Changelog](CHANGELOG.md)
+> Status: v3.4.1, not yet accepted on real switches or a production network. [Changelog](CHANGELOG.md)
 
 ## Run
 
@@ -28,7 +28,7 @@ No rsyslog? LogBell receives Syslog itself (UDP/TCP 514, TLS 6514). Already have
 - **Recognise** — Cisco, Huawei, H3C, ZTE, Juniper, Fortinet and more; 47 built-in events (port down, BGP/OSPF loss, reboot, power/fan, login failure). Tick, don't write regex.
 - **Alert** — event, field, regex, severity and device rules; "M times in N minutes"; backtest a rule on past logs before saving; shadow mode first if you like. Every hit notifies on its own.
 - **Notify** — 62 channels: DingTalk, Feishu, WeCom, Telegram, Slack, Discord, Teams, email, Webhook, PagerDuty and more.
-- **SNMP probe** — optional. Add a switch by IP, tick ports, get alerted on traffic spikes and drops. SNMPv2c and v3.
+- **SNMP probe** — optional. Add a switch by IP, tick ports, get alerted on traffic spikes and drops; pause a port any time without losing its settings. SNMPv2c and v3.
 - **Store and search** — raw archive in `data/hosts/<device IP>/<date>.log`, kept long-term; 90 days searchable in the console.
 - **Watches itself** — if it drops logs or disk writes fail, it alerts you through the same channels. Data loss is never hidden.
 

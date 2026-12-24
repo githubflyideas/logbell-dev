@@ -15,7 +15,8 @@ import (
 // An ack identifies the event by "rule + group key" (the same grouping as engine cooldown and correlation merging).
 // By default an ack covers every current card of the same rule+key at or before its since
 // time, with no silence: later firings still notify. The acker may
-// explicitly choose a silence duration (until); only then are repeat firings held, until that time or recovery.
+// explicitly choose a silence duration (until); only then are repeat firings held, until that time or recovery
+// (recovery ends the silence but keeps the ack, so acknowledged cards never reappear as unacknowledged).
 // A permanent ack is a further explicit opt-in ("this kind no longer notifies"): every later firing is held
 // and recovery does not clear it; only a manual unack does.
 // A mute is scoped by rule and/or device (both empty = everything) and expires automatically when its time comes.
@@ -108,14 +109,22 @@ func (s *Store) AckAlertAt(rule, key, by, comment string, until, now time.Time, 
 	if !sinceOverride.IsZero() && sinceOverride.Before(since) {
 		since = sinceOverride
 	}
-	if permanent {
-		// Keep an earlier since from a previous ack of the same event, so the
-		// recorded coverage start does not move forward on a permanent re-ack.
-		var prevSince int64
-		if err := s.db.QueryRow(`SELECT since FROM alert_acks WHERE rule=? AND key=?`, rule, key).Scan(&prevSince); err == nil && prevSince > 0 {
-			if ps := unms(prevSince); ps.Before(since) {
-				since = ps
-			}
+	// One ack row per (rule, key): a re-ack overwrites it, so since must
+	// never move in a direction that un-covers cards an earlier ack
+	// covered. For a plain/timed ack coverage is "at or before since", so
+	// since only moves forward; overwriting it backward (a stale page or
+	// an API client acking an older card) resurrects the newer cards as
+	// unacknowledged, and acking those resurrects the older ones in turn.
+	// For a permanent ack coverage is everything, and the recorded start
+	// keeps the earliest since instead.
+	var prevSince int64
+	if err := s.db.QueryRow(`SELECT since FROM alert_acks WHERE rule=? AND key=?`, rule, key).Scan(&prevSince); err == nil && prevSince > 0 {
+		ps := unms(prevSince)
+		if permanent && ps.Before(since) {
+			since = ps
+		}
+		if !permanent && ps.After(since) {
+			since = ps
 		}
 	}
 	var untilMs int64
@@ -142,7 +151,7 @@ func (s *Store) AckAlertAt(rule, key, by, comment string, until, now time.Time, 
 
 // Unack cancels an acknowledgement; returns whether one existed.
 func (s *Store) Unack(rule, key string) bool {
-	res, err := s.db.Exec(`DELETE FROM alert_acks WHERE rule=? AND key=?`, rule, key)
+	res, err := s.db.Exec(`DELETE FROM alert_acks WHERE rule=? AND key=?`, strings.TrimSpace(rule), strings.TrimSpace(key))
 	if err != nil {
 		s.note("cancel acknowledgement", err)
 		return false
@@ -150,6 +159,15 @@ func (s *Store) Unack(rule, key string) bool {
 	n, err := res.RowsAffected()
 	s.note("cancel acknowledgement", err)
 	return n > 0
+}
+
+// clearAckSilence ends an ack's silence window on recovery without
+// deleting the ack: the acknowledged cards stay acknowledged, and the
+// next incident firing notifies as usual.
+func (s *Store) clearAckSilence(rule, key string) {
+	_, err := s.db.Exec(`UPDATE alert_acks SET until=0 WHERE rule=? AND key=? AND permanent=0`,
+		strings.TrimSpace(rule), strings.TrimSpace(key))
+	s.note("clear acknowledgement silence on recovery", err)
 }
 
 // Acks lists acknowledgements. An expired silence still marks the alert that was acknowledged,
@@ -187,6 +205,7 @@ func (s *Store) ackFor(rule, key string, at time.Time) (Ack, bool) {
 	var a Ack
 	var since, created, until int64
 	var perm int
+	rule, key = strings.TrimSpace(rule), strings.TrimSpace(key)
 	err := s.db.QueryRow(`SELECT acked_by,comment,since,created_at,until,permanent FROM alert_acks WHERE rule=? AND key=?`, rule, key).
 		Scan(&a.AckedBy, &a.Comment, &since, &created, &until, &perm)
 	if err != nil {
@@ -300,7 +319,8 @@ func (s *Store) mutedAt(a *rules.Alert) bool {
 // Only an ack with a silence still in effect, or a permanent ack, holds a notification (and marks
 // repeat firings acknowledged); a plain ack covers current same-group cards only, so the next
 // firing notifies as usual. A recovery alert inside a silence is itself not sent (the acker already knows)
-// and clears the ack; a permanent ack is not cleared by recovery, only by a manual unack.
+// and ends the silence, so the next incident notifies again; the ack row itself is kept, or the
+// acknowledged cards would reappear as unacknowledged. A permanent ack is untouched by recovery.
 func (s *Store) PrepareAlert(a *rules.Alert) bool {
 	if a.Shadow || a.NoNotify {
 		return false
@@ -313,7 +333,7 @@ func (s *Store) PrepareAlert(a *rules.Alert) bool {
 		silenced = true
 		a.AckedBy, a.AckNote, a.AckPermanent = ack.AckedBy, ack.Comment, ack.Permanent
 		if a.Recovered && !ack.Permanent {
-			s.Unack(a.Rule, a.Key)
+			s.clearAckSilence(a.Rule, a.Key)
 		}
 	}
 	return !a.Muted && !silenced
@@ -351,7 +371,7 @@ func (s *Store) overlayAcks(alerts []rules.Alert, now time.Time) {
 		if alerts[i].Shadow || alerts[i].NoNotify {
 			continue
 		}
-		if ack, ok := byID[alerts[i].Rule+"\x00"+alerts[i].Key]; ok && ackCovers(ack, alerts[i].Time) {
+		if ack, ok := byID[strings.TrimSpace(alerts[i].Rule)+"\x00"+strings.TrimSpace(alerts[i].Key)]; ok && ackCovers(ack, alerts[i].Time) {
 			alerts[i].AckedBy, alerts[i].AckNote, alerts[i].AckPermanent = ack.AckedBy, ack.Comment, ack.Permanent
 		}
 	}

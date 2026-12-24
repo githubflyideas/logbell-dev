@@ -236,3 +236,42 @@ func TestBatchAckEndpoint(t *testing.T) {
 		t.Errorf("empty batch must be 400: %d", code)
 	}
 }
+
+// Two groups acknowledged alternately through the API the console uses
+// both stay acknowledged in the alert list; the console refresh carries
+// a sequence guard so a slow pre-ack reply cannot resurrect them.
+func TestAckTwoGroupsAlternatingAPI(t *testing.T) {
+	e := newEnv(t)
+	op := e.userClient(auth.Operator)
+	now := time.Now().Truncate(time.Millisecond)
+	t1, t2 := now.Add(-9*time.Hour), now.Add(-time.Hour)
+	e.st.AddAlert(rules.Alert{Time: t1, Rule: "Port down", Key: "sw1/Gi1", Host: "sw1", Severity: "warning", Message: "down"})
+	e.st.AddAlert(rules.Alert{Time: t2, Rule: "Port down", Key: "sw2/Gi1", Host: "sw2", Severity: "warning", Message: "down"})
+	ack := func(key string, since time.Time) {
+		t.Helper()
+		body := fmt.Sprintf(`{"rule":"Port down","key":%q,"since":%q,"silence_minutes":0}`, key, since.Format(time.RFC3339Nano))
+		if code, m := op.do("POST", "/api/v1/alerts/ack", body); code != 200 {
+			t.Fatalf("ack %s: %d %v", key, code, m)
+		}
+	}
+	acked := func() map[string]string {
+		out := map[string]string{}
+		for _, a := range e.st.Alerts() {
+			out[a.Key] = a.AckedBy
+		}
+		return out
+	}
+	ack("sw1/Gi1", t1)
+	ack("sw2/Gi1", t2)
+	if got := acked(); got["sw1/Gi1"] == "" || got["sw2/Gi1"] == "" {
+		t.Fatalf("acking the second group knocked out the first: %v", got)
+	}
+	ack("sw1/Gi1", t1)
+	ack("sw2/Gi1", t2)
+	if got := acked(); got["sw1/Gi1"] == "" || got["sw2/Gi1"] == "" {
+		t.Fatalf("alternating acks lost an ack: %v", got)
+	}
+	if js := asset(t, "app.js"); !strings.Contains(js, "REFRESH_SEQ") || !strings.Contains(js, "if(seq!==REFRESH_SEQ)return") {
+		t.Fatal("console refresh must drop stale replies instead of resurrecting acked cards")
+	}
+}

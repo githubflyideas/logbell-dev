@@ -144,3 +144,32 @@ func TestDefaultLanguageEnglishFrontend(t *testing.T) {
 		}
 	}
 }
+
+// Pausing a monitored port from the page is a PUT with paused:true on
+// that port; it must come back on GET with its settings intact, and
+// resuming is the same PUT with the flag gone.
+func TestPortMonPausedRoundTrip(t *testing.T) {
+	s := &Server{PortMon: portmon.New(filepath.Join(t.TempDir(), "portmon.json"))}
+	put := func(body string) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		s.putPortMon(rec, httptest.NewRequest("PUT", "/api/v1/portmon", strings.NewReader(body)))
+		if rec.Code != 200 {
+			t.Fatalf("put: %d %s", rec.Code, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	body := put(`[{"id":"sw1","name":"core","addr":"10.0.0.1","community":"public","enabled":true,"interval_sec":60,"confirm":2,"ports":[{"index":1,"name":"GE1","tag":"uplink","enabled":true,"paused":true,"min_mbps":50},{"index":2,"name":"GE2","enabled":true}]}]`)
+	if !strings.Contains(body, `"paused":true`) || !strings.Contains(body, `"tag":"uplink"`) {
+		t.Fatalf("paused port did not round-trip: %s", body)
+	}
+	rec := httptest.NewRecorder()
+	s.getPortMon(rec, httptest.NewRequest("GET", "/api/v1/portmon", nil))
+	if !strings.Contains(rec.Body.String(), `"paused":true`) {
+		t.Fatalf("GET lost the paused flag: %s", rec.Body.String())
+	}
+	body = put(`[{"id":"sw1","name":"core","addr":"10.0.0.1","community":"******","enabled":true,"interval_sec":60,"confirm":2,"ports":[{"index":1,"name":"GE1","tag":"uplink","enabled":true,"min_mbps":50},{"index":2,"name":"GE2","enabled":true}]}]`)
+	if strings.Contains(body, `"paused"`) {
+		t.Fatalf("resumed port still carries the flag: %s", body)
+	}
+}

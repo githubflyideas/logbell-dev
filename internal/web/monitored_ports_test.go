@@ -47,3 +47,26 @@ func TestSelectAllDoesNotLeakAcrossPages(t *testing.T) {
 		t.Fatal("app.css must hard-hide non-current pages")
 	}
 }
+
+// Paused monitored ports: the flag round-trips through the API the page
+// saves with, and the page offers per-row and batch pause/resume with a
+// Paused status instead of stale rates.
+func TestMonitoredPortPauseSurface(t *testing.T) {
+	html := asset(t, "index.html")
+	for _, want := range []string{`id="monBatchPause"`, `id="monBatchResume"`, "Batch pause", "Batch resume", `value="paused"`} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("index.html missing %s", want)
+		}
+	}
+	js := asset(t, "app.js")
+	for _, want := range []string{
+		"monTogglePause", "monBatchPause", "monBatchResume", "monBatchSetPaused",
+		"x.paused?'Resume':'Pause'", "x.paused?'<span class=\"hint\">Paused</span>'",
+		"rateCell(x.live,'in',true,x.devEnabled,x.lastError,x.paused)",
+		"'monBatchPause','monBatchResume'",
+	} {
+		if !strings.Contains(js, want) {
+			t.Fatalf("app.js missing %s", want)
+		}
+	}
+}
