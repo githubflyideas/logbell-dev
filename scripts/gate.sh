@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LogBell release gate: if any item fails, do not release.
+# Logbell release gate: if any item fails, do not release.
 # Usage: scripts/gate.sh        (needs the Go 1.27.5 toolchain; staticcheck, errcheck and govulncheck are downloaded automatically at pinned versions)
 set -uo pipefail
 cd "$(dirname "$0")/.."

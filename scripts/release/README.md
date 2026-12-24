@@ -1,6 +1,6 @@
 # Release acceptance
 
-Black-box checks of one LogBell binary, through its command line, network ports and data directory:
+Black-box checks of one Logbell binary, through its command line, network ports and data directory:
 
 ```
 node scripts/release/verify.cjs /path/to/logbell [load lines, default 50000]

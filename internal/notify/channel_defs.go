@@ -23,7 +23,7 @@ func init() {
 
 func registerChat() {
 	register(ChannelType{ID: "discord", Name: "Discord", Group: "chat", Limit: limit{runes: 2000},
-		Fields: []Field{secURL("webhook_url", "Webhook URL", "https://discord.com/api/webhooks/…"), def(f("username", "Display name"), "LogBell")},
+		Fields: []Field{secURL("webhook_url", "Webhook URL", "https://discord.com/api/webhooks/…"), def(f("username", "Display name"), "Logbell")},
 		Build: func(p map[string]string, m Msg) (Req, error) {
 			return jsonReq("POST", p["webhook_url"], map[string]any{"username": p["username"], "content": m.Text})
 		}})
@@ -48,7 +48,7 @@ func registerChat() {
 			return jsonReq("PUT", u, map[string]string{"msgtype": "m.text", "body": m.Text}, "Authorization", "Bearer "+p["token"])
 		}})
 	register(ChannelType{ID: "mattermost", Name: "Mattermost", Group: "chat", Limit: limit{runes: 16000},
-		Fields: []Field{secURL("webhook_url", "Webhook URL", "https://mm.example.com/hooks/…"), def(f("username", "Display name"), "LogBell"), f("channel", "Channel (optional)")},
+		Fields: []Field{secURL("webhook_url", "Webhook URL", "https://mm.example.com/hooks/…"), def(f("username", "Display name"), "Logbell"), f("channel", "Channel (optional)")},
 		Build: func(p map[string]string, m Msg) (Req, error) {
 			body := map[string]string{"username": p["username"], "text": m.Text}
 			if p["channel"] != "" {
@@ -76,7 +76,7 @@ func registerChat() {
 			return jsonReq("POST", p["webhook_url"], map[string]any{"attachments": []map[string]string{{"title": m.Title, "text": m.Text, "color": color}}})
 		}})
 	register(ChannelType{ID: "rocketchat", Name: "Rocket.Chat", Group: "chat",
-		Fields: []Field{secURL("webhook_url", "Webhook URL", "https://chat.example.com/hooks/…"), def(f("username", "Display name"), "LogBell"), f("channel", "Channel (optional, for example #ops)")},
+		Fields: []Field{secURL("webhook_url", "Webhook URL", "https://chat.example.com/hooks/…"), def(f("username", "Display name"), "Logbell"), f("channel", "Channel (optional, for example #ops)")},
 		Build: func(p map[string]string, m Msg) (Req, error) {
 			body := map[string]string{"text": m.Text, "username": p["username"]}
 			if p["channel"] != "" {
@@ -90,7 +90,7 @@ func registerChat() {
 			return jsonReq("POST", trimURL(p["url"])+"/v2/send", map[string]any{"message": m.Text, "number": p["number"], "recipients": listOf(p["recipients"])})
 		}})
 	register(ChannelType{ID: "slack", Name: "Slack", Group: "chat", Limit: limit{runes: 38000},
-		Fields: []Field{secURL("webhook_url", "Webhook URL", "https://hooks.slack.com/services/…"), def(f("username", "Display name"), "LogBell")},
+		Fields: []Field{secURL("webhook_url", "Webhook URL", "https://hooks.slack.com/services/…"), def(f("username", "Display name"), "Logbell")},
 		Build: func(p map[string]string, m Msg) (Req, error) {
 			return jsonReq("POST", p["webhook_url"], map[string]string{"text": m.Text, "username": p["username"]})
 		}})
@@ -124,7 +124,7 @@ func registerChat() {
 
 func registerPush() {
 	register(ChannelType{ID: "bark", Name: "Bark (iOS)", Group: "push",
-		Fields: []Field{def(asURL(f("server", "Server URL")), "https://api.day.app"), req(sec(f("device_key", "Device key"))), def(f("group", "Group"), "LogBell")},
+		Fields: []Field{def(asURL(f("server", "Server URL")), "https://api.day.app"), req(sec(f("device_key", "Device key"))), def(f("group", "Group"), "Logbell")},
 		Build: func(p map[string]string, m Msg) (Req, error) {
 			level := "active"
 			if m.Severity == "critical" {
@@ -222,7 +222,7 @@ func registerSMS() {
 			return formReq("https://api.46elks.com/a1/sms", url.Values{"from": {p["from"]}, "to": {p["to"]}, "message": {m.Short}}, "Authorization", basicAuth(p["username"], p["auth_token"])), nil
 		}})
 	register(ChannelType{ID: "clicksend", Name: "ClickSend SMS", Group: "sms",
-		Fields: []Field{req(f("username", "User name")), req(sec(f("api_key", "API Key"))), req(f("to", "Recipient number (with country code)")), def(f("from", "Sender name"), "LogBell")},
+		Fields: []Field{req(f("username", "User name")), req(sec(f("api_key", "API Key"))), req(f("to", "Recipient number (with country code)")), def(f("from", "Sender name"), "Logbell")},
 		Build: func(p map[string]string, m Msg) (Req, error) {
 			r, err := jsonReq("POST", "https://rest.clicksend.com/v3/sms/send", map[string]any{"messages": []map[string]string{{"body": asciiOnly(m.Short), "to": p["to"], "from": p["from"], "source": "logbell"}}},
 				"Authorization", basicAuth(p["username"], p["api_key"]))
@@ -230,7 +230,7 @@ func registerSMS() {
 			return r, err
 		}})
 	register(ChannelType{ID: "sevenio", Name: "seven.io SMS", Group: "sms",
-		Fields: []Field{req(sec(f("api_key", "API Key"))), req(f("to", "Recipient number (with country code)")), def(f("from", "Sender name"), "LogBell")},
+		Fields: []Field{req(sec(f("api_key", "API Key"))), req(f("to", "Recipient number (with country code)")), def(f("from", "Sender name"), "Logbell")},
 		Build: func(p map[string]string, m Msg) (Req, error) {
 			return jsonReq("POST", "https://gateway.seven.io/api/sms", map[string]string{"to": p["to"], "from": p["from"], "text": m.Short}, "X-API-Key", p["api_key"])
 		}})
@@ -263,11 +263,11 @@ func registerEmail() {
 	register(ChannelType{ID: "brevo", Name: "Brevo (email API)", Group: "email",
 		Fields: []Field{req(sec(f("api_key", "API Key"))), req(f("from", "Sender address")), req(help(f("to", "Recipients"), "Separate multiple entries with commas"))},
 		Build: func(p map[string]string, m Msg) (Req, error) {
-			return jsonReq("POST", "https://api.brevo.com/v3/smtp/email", map[string]any{"sender": map[string]string{"email": p["from"], "name": "LogBell"}, "to": addrs(p["to"]),
+			return jsonReq("POST", "https://api.brevo.com/v3/smtp/email", map[string]any{"sender": map[string]string{"email": p["from"], "name": "Logbell"}, "to": addrs(p["to"]),
 				"subject": m.Title, "htmlContent": "<p>" + strings.ReplaceAll(htmlEscape(m.Text), "\n", "<br>") + "</p>"}, "api-key", p["api_key"], "Accept", "application/json")
 		}})
 	register(ChannelType{ID: "resend", Name: "Resend (email API)", Group: "email",
-		Fields: []Field{req(sec(f("api_key", "API Key"))), req(ph(f("from", "Sender"), "LogBell <alert@example.com>")), req(help(f("to", "Recipients"), "Separate multiple entries with commas"))},
+		Fields: []Field{req(sec(f("api_key", "API Key"))), req(ph(f("from", "Sender"), "Logbell <alert@example.com>")), req(help(f("to", "Recipients"), "Separate multiple entries with commas"))},
 		Build: func(p map[string]string, m Msg) (Req, error) {
 			return jsonReq("POST", "https://api.resend.com/emails", map[string]any{"from": p["from"], "to": listOf(p["to"]), "subject": m.Title, "text": m.Text}, "Authorization", "Bearer "+p["api_key"])
 		}})
@@ -292,7 +292,7 @@ func registerIncident() {
 				sev = "cleared"
 			}
 			return jsonReq("POST", p["endpoint"], map[string]any{"environment": p["environment"], "severity": sev, "resource": m.Alert.Key, "event": m.Alert.Rule,
-				"text": m.Text, "service": []string{"LogBell"}, "group": "logbell", "origin": "logbell", "type": "logAlert", "tags": []string{"logbell"}}, "Authorization", "Key "+p["api_key"])
+				"text": m.Text, "service": []string{"Logbell"}, "group": "logbell", "origin": "logbell", "type": "logAlert", "tags": []string{"logbell"}}, "Authorization", "Key "+p["api_key"])
 		}})
 	register(ChannelType{ID: "flashduty", Name: "FlashDuty", Group: "incident",
 		Fields: []Field{req(sec(f("integration_key", "Integration push key")))},
@@ -331,10 +331,10 @@ func registerIncident() {
 			}
 			auth := "GenieKey " + p["api_key"]
 			if m.Recovered {
-				return jsonReq("POST", base+"/"+url.PathEscape(m.DedupKey)+"/close?identifierType=alias", map[string]string{"source": "LogBell"}, "Authorization", auth)
+				return jsonReq("POST", base+"/"+url.PathEscape(m.DedupKey)+"/close?identifierType=alias", map[string]string{"source": "Logbell"}, "Authorization", auth)
 			}
 			prio := map[string]string{"critical": "P1", "warning": "P3", "info": "P5"}[m.Severity]
-			return jsonReq("POST", base, map[string]string{"message": truncRunes(m.Title, 130), "alias": m.DedupKey, "description": m.Text, "source": "LogBell", "priority": prio}, "Authorization", auth)
+			return jsonReq("POST", base, map[string]string{"message": truncRunes(m.Title, 130), "alias": m.DedupKey, "description": m.Text, "source": "Logbell", "priority": prio}, "Authorization", auth)
 		}})
 	register(ChannelType{ID: "pagerduty", Name: "PagerDuty", Group: "incident",
 		Fields: []Field{req(sec(f("routing_key", "Integration routing key (Events API v2)")))},
@@ -343,7 +343,7 @@ func registerIncident() {
 			if m.Recovered {
 				body["event_action"] = "resolve"
 			} else {
-				body["payload"] = map[string]any{"summary": truncRunes(m.Title+" "+m.Alert.Key, 1000), "source": "LogBell", "severity": m.Severity,
+				body["payload"] = map[string]any{"summary": truncRunes(m.Title+" "+m.Alert.Key, 1000), "source": "Logbell", "severity": m.Severity,
 					"custom_details": map[string]string{"detail": m.Text}}
 			}
 			return jsonReq("POST", "https://events.pagerduty.com/v2/enqueue", body)
@@ -364,7 +364,7 @@ func registerIncident() {
 			if m.Recovered {
 				st = "resolved"
 			}
-			return jsonReq("POST", p["webhook_url"], map[string]string{"title": m.Title, "message": m.Text, "X-S4-ExternalID": m.DedupKey, "X-S4-Status": st, "X-S4-SourceSystem": "LogBell"})
+			return jsonReq("POST", p["webhook_url"], map[string]string{"title": m.Title, "message": m.Text, "X-S4-ExternalID": m.DedupKey, "X-S4-Status": st, "X-S4-SourceSystem": "Logbell"})
 		}})
 	register(ChannelType{ID: "splunkoncall", Name: "Splunk On-Call (VictorOps)", Group: "incident",
 		Fields: []Field{secURL("rest_url", "REST integration URL (with API key and routing key)", "https://alert.victorops.com/integrations/generic/20131114/alert/KEY/ROUTING")},
@@ -373,7 +373,7 @@ func registerIncident() {
 			if m.Recovered {
 				mt = "RECOVERY"
 			}
-			return jsonReq("POST", p["rest_url"], map[string]string{"message_type": mt, "entity_id": m.DedupKey, "entity_display_name": m.Title, "state_message": m.Text, "monitoring_tool": "LogBell"})
+			return jsonReq("POST", p["rest_url"], map[string]string{"message_type": mt, "entity_id": m.DedupKey, "entity_display_name": m.Title, "state_message": m.Text, "monitoring_tool": "Logbell"})
 		}})
 	register(ChannelType{ID: "squadcast", Name: "SquadCast", Group: "incident",
 		Fields: []Field{secURL("webhook_url", "Webhook URL", "https://api.squadcast.com/v3/incidents/api/…")},
@@ -458,7 +458,7 @@ func registerMainstream() {
 				"Authorization", "Bearer "+p["token"])
 		}})
 	register(ChannelType{ID: "zulip", Name: "Zulip", Group: "chat", Limit: limit{runes: 9000},
-		Fields: []Field{req(asURL(ph(f("server", "Server URL"), "https://example.zulipchat.com"))), req(ph(f("username", "Bot email address"), "bot@example.zulipchat.com")), req(sec(f("api_key", "API key"))), req(f("stream", "Stream")), def(f("topic", "Topic"), "LogBell")},
+		Fields: []Field{req(asURL(ph(f("server", "Server URL"), "https://example.zulipchat.com"))), req(ph(f("username", "Bot email address"), "bot@example.zulipchat.com")), req(sec(f("api_key", "API key"))), req(f("stream", "Stream")), def(f("topic", "Topic"), "Logbell")},
 		Build: func(p map[string]string, m Msg) (Req, error) {
 			r := formReq(trimURL(p["server"])+"/api/v1/messages", url.Values{"type": {"stream"}, "to": {p["stream"]}, "topic": {p["topic"]}, "content": {m.Text}},
 				"Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(p["username"]+":"+p["api_key"])))

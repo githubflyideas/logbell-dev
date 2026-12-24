@@ -13,7 +13,7 @@ func TestWebTLSPersist(t *testing.T) {
 	if s.Get().WebTLS != nil {
 		t.Fatalf("a new directory should not have web_tls: %+v", s.Get().WebTLS)
 	}
-	if err := s.SetWebTLS(WebTLS{Mode: "acme", Domain: "LogBell.Example.com", Email: "a@example.com", Redirect: true}); err != nil {
+	if err := s.SetWebTLS(WebTLS{Mode: "acme", Domain: "Logbell.Example.com", Email: "a@example.com", Redirect: true}); err != nil {
 		t.Fatal(err)
 	}
 	s2, err := Open(dir)

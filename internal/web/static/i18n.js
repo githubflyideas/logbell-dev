@@ -1,4 +1,4 @@
-// LogBell interface languages and colour theme.
+// Logbell interface languages and colour theme.
 // English is the source language: the markup and scripts are written in English and every other language is
 // a dictionary keyed by the English text (lang/<code>.js). Text nodes and placeholder / title / aria-label are
 // translated as the page changes; sentences with variables are built with LB.f("... {1} ...", value).

@@ -1,7 +1,7 @@
 # Log knowledge base (kb)
 
 Real log formats from each vendor's official *System Log Reference*, extracted into structured data and built into the program.
-It is a long-term asset of LogBell: rule templates, the event library, and the "what does this log mean" text in log details all take their basis from here.
+It is a long-term asset of Logbell: rule templates, the event library, and the "what does this log mean" text in log details all take their basis from here.
 
 ## What is collected, and what is not
 

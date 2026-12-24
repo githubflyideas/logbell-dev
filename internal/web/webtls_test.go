@@ -243,7 +243,7 @@ func TestWebTLSACMEValidation(t *testing.T) {
 			t.Fatalf("acme %q/%q should be rejected mentioning %q: %v", tc.domain, tc.email, tc.want, err)
 		}
 	}
-	if err := m.ApplyAndSave(store, settings.WebTLS{Mode: "acme", Domain: "LogBell.Example.COM", Email: "admin@example.com", Redirect: true}, nil, nil); err != nil {
+	if err := m.ApplyAndSave(store, settings.WebTLS{Mode: "acme", Domain: "Logbell.Example.COM", Email: "admin@example.com", Redirect: true}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if m.Current().Domain != "logbell.example.com" || !m.HSTS() {

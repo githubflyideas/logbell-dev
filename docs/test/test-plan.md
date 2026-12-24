@@ -2,7 +2,7 @@
 
 ## 1. Scope
 
-Item under test: the LogBell single binary and its web console.
+Item under test: the Logbell single binary and its web console.
 Included: log receiving and parsing, event recognition, rule engine, fault merging, notification, raw archiving, accounts / permissions / audit, web API.
 Not included: browser compatibility matrix, third-party penetration testing (listed in later plans).
 

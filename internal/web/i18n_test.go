@@ -151,7 +151,7 @@ func TestEveryScriptSentenceIsTranslated(t *testing.T) {
 
 // Product names, protocol names and example values that read the same in every language.
 var sameEverywhere = map[string]bool{
-	"LogBell": true, "Syslog": true, "public": true, "MD5": true, "SHA1": true, "SHA224": true, "SHA256": true,
+	"Logbell": true, "Syslog": true, "public": true, "MD5": true, "SHA1": true, "SHA224": true, "SHA256": true,
 	"SHA384": true, "SHA512": true, "DES": true, "AES128": true, "AES192": true, "AES256": true, "Enter": true, "Esc": true,
 	"-----BEGIN CERTIFICATE-----": true, "-----BEGIN PRIVATE KEY-----": true, "logbell.example.com": true,
 	"admin@example.com": true, "logbell@example.com": true, "smtp.example.com:587": true,
@@ -207,7 +207,7 @@ func TestSlashJoinedNamesAreNotTranslatedPiecemeal(t *testing.T) {
 	const probe = `const fs=require('fs'),vm=require('vm'),noop=()=>{};
 const window={alert:noop,confirm:noop};
 const ctx={window,localStorage:{getItem:()=>'zh',setItem:noop},matchMedia:()=>({matches:false,addEventListener:noop}),
- document:{write:noop,documentElement:{dataset:{}},readyState:'loading',addEventListener:noop},MutationObserver:class{observe(){}takeRecords(){}}};
+ document:{write:noop,documentElement:{dataset:{}},readyState:'loading',addEventListener:noop,querySelectorAll:()=>[]},MutationObserver:class{observe(){}takeRecords(){}}};
 vm.createContext(ctx);vm.runInContext(fs.readFileSync('static/i18n.js','utf8'),ctx);
 window.LB_PACK('zh',{'Port down':'A','Active':'B','Firewall / NAT':'C'});
 console.log(JSON.stringify(['Port down / Port down','Firewall / NAT / Port down','Idle / Active / Down'].map(window.LB.tr)));`

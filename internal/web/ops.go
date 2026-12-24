@@ -39,5 +39,5 @@ func (s *Server) version(w http.ResponseWriter, r *http.Request) {
 		v = "dev"
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	_ = json.NewEncoder(w).Encode(map[string]string{"product": "LogBell", "version": v, "api": APIVersion}) // only fails when the client has gone away
+	_ = json.NewEncoder(w).Encode(map[string]string{"product": "Logbell", "version": v, "api": APIVersion}) // only fails when the client has gone away
 }

@@ -164,17 +164,19 @@ func (s *Server) unackAlert(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]bool{"ok": s.Store.Unack(rule, key)})
 }
 
-// createMute creates a maintenance window: {rule?, host?, all?, starts_at?, ends_at, reason?}.
+// createMute creates a maintenance window: {rule?, host?, all?, starts_at?, ends_at?, duration_minutes?, reason?}.
+// duration_minutes is computed from the server clock, so a browser clock behind the server cannot make the window end before it starts.
 // To mute all rules and all devices, all:true must be written explicitly; leaving both rule and host empty (including whitespace only) without all is rejected --
 // an empty variable in a script must not quietly become "mute everything". Overly long windows return warnings but are not blocked.
 func (s *Server) createMute(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Rule     string    `json:"rule"`
-		Host     string    `json:"host"`
-		All      bool      `json:"all"` // explicitly mute all rules and all devices
-		StartsAt time.Time `json:"starts_at"`
-		EndsAt   time.Time `json:"ends_at"`
-		Reason   string    `json:"reason"`
+		Rule            string    `json:"rule"`
+		Host            string    `json:"host"`
+		All             bool      `json:"all"` // explicitly mute all rules and all devices
+		StartsAt        time.Time `json:"starts_at"`
+		EndsAt          time.Time `json:"ends_at"`
+		DurationMinutes int       `json:"duration_minutes"`
+		Reason          string    `json:"reason"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -188,14 +190,22 @@ func (s *Server) createMute(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, "no rule or device to suppress was given. To suppress all rules on all devices, state all:true explicitly")
 		return
 	}
+	now := time.Now()
+	if req.DurationMinutes > 0 {
+		start := req.StartsAt
+		if start.IsZero() {
+			start = now
+		}
+		req.StartsAt, req.EndsAt = start, start.Add(time.Duration(req.DurationMinutes)*time.Minute)
+	}
 	if req.EndsAt.IsZero() {
-		httpErr(w, "a maintenance window requires ends_at (end time); the console offers shortcuts such as 1 hour, 4 hours and tonight")
+		httpErr(w, "a maintenance window requires ends_at (end time) or duration_minutes; the console offers shortcuts such as 1 hour, 4 hours and tonight")
 		return
 	}
 	m, warns, err := s.Store.CreateMute(store.Mute{
 		Rule: req.Rule, Host: req.Host, StartsAt: req.StartsAt, EndsAt: req.EndsAt,
 		Reason: req.Reason, CreatedBy: sessionOf(r).User,
-	}, time.Now())
+	}, now)
 	if err != nil {
 		httpErr(w, err.Error())
 		return

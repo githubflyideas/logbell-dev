@@ -1,4 +1,4 @@
-// Package health aggregates LogBell's own health checks for /healthz, probed by external monitoring such as Zabbix and Prometheus.
+// Package health aggregates Logbell's own health checks for /healthz, probed by external monitoring such as Zabbix and Prometheus.
 // The most dangerous monitoring failure is stopping unnoticed, so outsiders must be able to check it.
 package health
 

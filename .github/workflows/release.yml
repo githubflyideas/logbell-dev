@@ -139,5 +139,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" out/* --clobber
           else
-            gh release create "$TAG" out/* --title "LogBell $TAG" --generate-notes
+            gh release create "$TAG" out/* --title "Logbell $TAG" --generate-notes
           fi

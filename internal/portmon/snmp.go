@@ -1,6 +1,6 @@
 // Package portmon provides zero-dependency SNMPv2c/v3 interface discovery and
 // traffic spike/drop alerting for switches. It only polls devices the admin
-// configured; alerts go through the normal LogBell alert path (recorded,
+// configured; alerts go through the normal Logbell alert path (recorded,
 // ack/mute-aware), never a side channel.
 package portmon
 

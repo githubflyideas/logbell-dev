@@ -30,7 +30,7 @@ var apiRoutes = []apiRoute{
 	{"DELETE", "/api/v1/alerts/ack", "Cancel an ack: rule,key", "operator"},
 	{"POST", "/api/v1/mutes", "Create a maintenance window / mute: give at least one of rule, host; to mute everything write all:true (empty is never taken as everything). During the window alerts are recorded and marked but not notified", "operator"},
 	{"DELETE", "/api/v1/mutes", "End a maintenance window early: id", "operator"},
-	{"GET", "/api/v1/logs", "Query historical logs: from,to,q,host,max_severity,event,before,limit", "viewer"},
+	{"GET", "/api/v1/logs", "Query historical logs: from,to,q,host,max_severity,event,rule,before,limit", "viewer"},
 	{"GET", "/api/v1/stream", "Live log SSE stream", "viewer"},
 	{"GET", "/api/v1/catalog", "Event catalogue and rule operators", "viewer"},
 	{"GET", "/api/v1/kb", "Vendor knowledge base search: vendor,q,limit", "viewer"},
@@ -103,7 +103,7 @@ func (s *Server) openapi(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, map[string]any{
 		"openapi": "3.0.3",
-		"info": map[string]any{"title": "LogBell API", "version": APIVersion,
+		"info": map[string]any{"title": "Logbell API", "version": APIVersion,
 			"description": "Versioned API under /api/v1/*. Fields are snake_case. Errors are uniformly {\"error\":{\"code\":stable error code,\"message\":explanation}}."},
 		"paths": paths,
 		"components": map[string]any{"securitySchemes": map[string]any{

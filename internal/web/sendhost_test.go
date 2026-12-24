@@ -33,7 +33,7 @@ func TestLANHostsFilter(t *testing.T) {
 
 // The address shown for switches to send syslog to. A person who opened
 // the console on the server itself (https://localhost:8080, the address
-// LogBell prints) must not be told to configure `logging host localhost`
+// Logbell prints) must not be told to configure `logging host localhost`
 // on a switch: that can never arrive.
 func TestSendHost(t *testing.T) {
 	lan := []string{"192.168.1.20", "10.0.0.7"}

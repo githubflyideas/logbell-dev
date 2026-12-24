@@ -275,3 +275,20 @@ func TestAckTwoGroupsAlternatingAPI(t *testing.T) {
 		t.Fatal("console refresh must drop stale replies instead of resurrecting acked cards")
 	}
 }
+
+// duration_minutes is computed from the server clock: a browser whose
+// clock is behind the server still gets a window that ends after it starts.
+func TestMuteDurationMinutesUsesServerClock(t *testing.T) {
+	e := newEnv(t)
+	op := e.userClient(auth.Operator)
+	code, m := op.do("POST", "/api/v1/mutes", `{"rule":"r1","duration_minutes":60,"reason":"x"}`)
+	mute, _ := m["mute"].(map[string]any)
+	if code != 200 || mute["active"] != true {
+		t.Fatalf("duration mute: %d %v", code, m)
+	}
+	starts, _ := time.Parse(time.RFC3339, fmt.Sprint(mute["starts_at"]))
+	ends, _ := time.Parse(time.RFC3339, fmt.Sprint(mute["ends_at"]))
+	if ends.Sub(starts) != time.Hour {
+		t.Fatalf("window length = %v, want 1h (%v -> %v)", ends.Sub(starts), starts, ends)
+	}
+}

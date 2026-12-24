@@ -85,7 +85,7 @@ func TestRestoreRejectsBadFiles(t *testing.T) {
 		"wrong product": mutate(func(b *Backup) { b.Product = "Other" }),
 		"future format": mutate(func(b *Backup) { b.Format = 99 }),
 		"invalid rule":  mutate(func(b *Backup) { b.Settings.Rules[0].Match = "(" }),
-		"truncated":     `{"product":"LogBell","format":1,"settings":{`,
+		"truncated":     `{"product":"Logbell","format":1,"settings":{`,
 		"not an object": `[1,2,3]`,
 		"empty":         ``,
 	}

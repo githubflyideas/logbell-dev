@@ -37,7 +37,7 @@ func TestVersionEndpoint(t *testing.T) {
 	if code != 200 || !strings.HasPrefix(h.Get("Content-Type"), "application/json") {
 		t.Fatalf("%d %v", code, h)
 	}
-	for _, want := range []string{`"product":"LogBell"`, `"api":"v1"`, `"version":"dev"`} {
+	for _, want := range []string{`"product":"Logbell"`, `"api":"v1"`, `"version":"dev"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %s in %s", want, body)
 		}

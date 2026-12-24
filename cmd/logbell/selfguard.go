@@ -8,9 +8,9 @@ import (
 	"github.com/githubflyideas/logbell/internal/rules"
 )
 
-// selfCounters are LogBell's own loss counters, all cumulative since startup.
-// selfRule is the rule name of alerts LogBell raises about itself.
-const selfRule = "LogBell itself"
+// selfCounters are Logbell's own loss counters, all cumulative since startup.
+// selfRule is the rule name of alerts Logbell raises about itself.
+const selfRule = "Logbell itself"
 
 type selfCounters struct {
 	RecvDropped   int64 // logs dropped because the processing queue was full
@@ -20,7 +20,7 @@ type selfCounters struct {
 }
 
 // selfGuard turns growth in the loss counters into an alert, so the people who
-// get LogBell's alerts also learn when LogBell itself is losing logs. /healthz
+// get Logbell's alerts also learn when Logbell itself is losing logs. /healthz
 // already shows the counters, but only to a monitor that polls it; this pushes.
 // One alert when losses start, nothing more while they continue, and one
 // "recovered" alert after a full check with no new losses.
@@ -46,11 +46,11 @@ func (g *selfGuard) check(now time.Time, c selfCounters) *rules.Alert {
 	case grew && !g.losing:
 		g.losing, g.since = true, prev
 		a.Level, a.Severity = "crit", "critical"
-		a.Text = "LogBell is losing logs or failing to write: " + describeLoss(prev, c) + ". Check the System page of the console or /healthz for the cause."
+		a.Text = "Logbell is losing logs or failing to write: " + describeLoss(prev, c) + ". Check the System page of the console or /healthz for the cause."
 	case !grew && g.losing:
 		g.losing = false
 		a.Level, a.Severity, a.Recovered = "info", "info", true
-		a.Text = "LogBell has recovered: no new loss or write failure in the last minute. Totals during this incident: " + describeLoss(g.since, c) + "."
+		a.Text = "Logbell has recovered: no new loss or write failure in the last minute. Totals during this incident: " + describeLoss(g.since, c) + "."
 	default:
 		return nil
 	}

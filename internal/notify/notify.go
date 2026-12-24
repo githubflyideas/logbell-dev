@@ -75,8 +75,8 @@ func Validate(ts []Target) error {
 
 // SendTest sends one test message synchronously and returns any error for display on the page.
 func SendTest(t Target) error {
-	a := rules.Alert{Time: time.Now(), Rule: "Test message", Key: "LogBell", Level: "info", Count: 1, Window: "-",
-		Message: "This is a test message from LogBell. Receiving it confirms that the notification channel is configured correctly."}
+	a := rules.Alert{Time: time.Now(), Rule: "Test message", Key: "Logbell", Level: "info", Count: 1, Window: "-",
+		Message: "This is a test message from Logbell. Receiving it confirms that the notification channel is configured correctly."}
 	return scrubbed(send(t, Text(a), a), t)
 }
 
@@ -85,9 +85,9 @@ var client = &http.Client{Timeout: 10 * time.Second, CheckRedirect: noRedirect}
 func Text(a rules.Alert) string {
 	sev := map[string]string{"critical": "🔴 Critical", "warning": "🟠 Warning", "info": "🔵 Info"}[a.Severity]
 	var b strings.Builder
-	title := "[LogBell alert] "
+	title := "[Logbell alert] "
 	if a.Recovered {
-		title, sev = "[LogBell recovery] ", "🟢 Recovered"
+		title, sev = "[Logbell recovery] ", "🟢 Recovered"
 	}
 	b.WriteString(title + a.Rule)
 	if sev != "" {

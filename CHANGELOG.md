@@ -1,8 +1,33 @@
 # Changelog
 
-All notable changes to LogBell are recorded here, in English only.
+All notable changes to Logbell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
+
+## [3.6.0] - 2026-12-24
+
+### Changed
+
+- The product name is now written Logbell everywhere.
+- Change password and the version moved into System overview; the
+  password form is inline instead of a dialog, and the top bar no
+  longer carries the version.
+- The monitored ports page is now called Port traffic.
+- Alert rules are sorted with enabled rules first by default.
+- The file watcher section says plainly that it reads files rsyslog
+  already writes and does not start rsyslog.
+
+### Added
+
+- The live log filter can filter by alert rule, sharing the rule list
+  with the maintenance window form (`rule` parameter on
+  `GET /api/v1/logs`).
+
+### Fixed
+
+- Creating a maintenance window works when the server clock is ahead
+  of the browser: the console sends a duration and the server
+  computes the end time (`duration_minutes` on `POST /api/v1/mutes`).
 
 ## [3.5.2] - 2026-12-24
 

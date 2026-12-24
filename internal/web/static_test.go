@@ -379,8 +379,8 @@ func TestChannelCatalogueShipsWithPage(t *testing.T) {
 }
 
 // TestNavShape: there is no Setup top tab. Log rules, notification channels
-// and port traffic live under Monitor; change-password lives in the second
-// menu (System sub-nav), not in the header.
+// and port traffic live under Monitor; change-password lives inline in
+// System overview, not in the header or the sub-nav.
 func TestNavShape(t *testing.T) {
 	html := asset(t, "index.html")
 	top := html[strings.Index(html, `<nav id="top"`):]
@@ -397,8 +397,11 @@ func TestNavShape(t *testing.T) {
 		}
 	}
 	sys := sub[strings.Index(sub, `data-g="sys"`):]
-	if !strings.Contains(sys, "Change password") {
-		t.Error("change-password must be in the system (second) menu")
+	if strings.Contains(sys, "Change password") {
+		t.Error("change-password must not be in the system sub-nav")
+	}
+	if !strings.Contains(html, `id="pw2_old"`) || !strings.Contains(html, `id="ovVersion"`) {
+		t.Error("overview must carry the inline password form and the version")
 	}
 	header := html[:strings.Index(html, "</header>")]
 	if strings.Contains(header, "Change password") {

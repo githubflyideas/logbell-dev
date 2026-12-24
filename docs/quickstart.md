@@ -1,6 +1,6 @@
 # Quickstart
 
-Get switch logs into LogBell and alerts firing when something goes wrong, within ten minutes. Every step says how to confirm it worked.
+Get switch logs into Logbell and alerts firing when something goes wrong, within ten minutes. Every step says how to confirm it worked.
 
 ## 0. What you need
 
@@ -36,7 +36,7 @@ sudo ./logbell                                    # Run as root
 Created initial administrator admin, temporary password: … (shown once; it must be changed at first sign-in)
 Syslog TLS receiver started: …:6514 (certificate SHA-256 fingerprint …)
 Syslog receiver started: udp/tcp …:514 (4 parsing goroutines)
-LogBell … started: console https://…:8080, syslog receiver …:514 (UDP and TCP), data directory …
+Logbell … started: console https://…:8080, syslog receiver …:514 (UDP and TCP), data directory …
 ```
 
 **Write down the temporary password; it will not be shown again.** If you forget it, there is a way back — see "FAQ" at the end.
@@ -47,7 +47,7 @@ Open `https://server-IP:8080` in a browser. The certificate is an automatically 
 
 ## 3. Have the switches send logs here
 
-Point the switches' Syslog server at the machine running LogBell (`10.0.0.5` is used as the example below). **Commands vary by vendor, model, and system version; follow the device documentation.** Common forms:
+Point the switches' Syslog server at the machine running Logbell (`10.0.0.5` is used as the example below). **Commands vary by vendor, model, and system version; follow the device documentation.** Common forms:
 
 **Cisco IOS / IOS-XE**
 
@@ -119,7 +119,7 @@ The rules page flags rules that have never matched or trigger too often; check i
 
 ```ini
 [Unit]
-Description=LogBell
+Description=Logbell
 After=network.target
 
 [Service]
@@ -144,7 +144,7 @@ journalctl -u logbell | grep 'temporary password'          # The first-startup t
 
 **Firewall**: allow 514 (UDP+TCP) and 6514 (TCP) only from your device network segments. **Syslog UDP/TCP has no authentication and no encryption**; any host that can connect can write logs and trigger alerts. Where devices support it, prefer TLS on 6514 (copy the certificate fingerprint from the "System" page and verify it matches on the device before trusting it). Allow console port 8080 only from the administrator segment.
 
-**Monitor LogBell itself**: `/healthz` (200 when normal, 503 when unavailable) and `/readyz` need no login.
+**Monitor Logbell itself**: `/healthz` (200 when normal, 503 when unavailable) and `/readyz` need no login.
 
 ## 9. Backup, upgrade, move
 
@@ -156,9 +156,9 @@ journalctl -u logbell | grep 'temporary password'          # The first-startup t
 
 ## FAQ
 
-**Cannot bind 514, or "port in use"**: on Linux, see step 1. It may also be the system's own rsyslog occupying 514: LogBell will say so directly; follow "Replacing rsyslog for central collection" in the README to turn off rsyslog's remote receiving. To keep both, change ports with `-syslog :5514`. Windows usually has no privileged-port restriction, but the first listen pops up a firewall prompt; allow it.
+**Cannot bind 514, or "port in use"**: on Linux, see step 1. It may also be the system's own rsyslog occupying 514: Logbell will say so directly; follow "Replacing rsyslog for central collection" in the README to turn off rsyslog's remote receiving. To keep both, change ports with `-syslog :5514`. Windows usually has no privileged-port restriction, but the first listen pops up a firewall prompt; allow it.
 
-**Forgot the administrator password**: stop LogBell, delete `users.json` in the data directory (only accounts are deleted; configuration and logs remain), and start it again; it recreates the initial administrator (`admin`, or the `-user` name if set) as on first startup and prints a new temporary password.
+**Forgot the administrator password**: stop Logbell, delete `users.json` in the data directory (only accounts are deleted; configuration and logs remain), and start it again; it recreates the initial administrator (`admin`, or the `-user` name if set) as on first startup and prints a new temporary password.
 
 **Browser warns the certificate is untrusted**: normal for a self-signed certificate. To remove it, download the certificate under "System → Console HTTPS" in the console and import it into the system trust store, or upload your own certificate / use an automatic Let's Encrypt certificate.
 

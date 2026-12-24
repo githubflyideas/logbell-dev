@@ -139,7 +139,7 @@ func TestOpsgenieCloseUsesAlias(t *testing.T) {
 	if !strings.Contains(g.URL, "/v2/alerts/"+key+"/close?identifierType=alias") {
 		t.Errorf("close address: %s", g.URL)
 	}
-	if strings.Contains(g.Body, "priority") || !strings.Contains(g.Body, `"source":"LogBell"`) {
+	if strings.Contains(g.Body, "priority") || !strings.Contains(g.Body, `"source":"Logbell"`) {
 		t.Errorf("close request body: %s", g.Body)
 	}
 	p := map[string]string{"api_key": "k"}
@@ -152,7 +152,7 @@ func TestOpsgenieCloseUsesAlias(t *testing.T) {
 // Channels with options: unset uses the default, set uses the given value.
 func TestOptionalFieldsAndDefaults(t *testing.T) {
 	g, _ := sendAs(t, "discord", P("webhook_url", "https://discord.com/api/webhooks/1/a"), testAlert)
-	if jsonOf(t, g)["username"] != "LogBell" {
+	if jsonOf(t, g)["username"] != "Logbell" {
 		t.Errorf("Discord default display name: %s", g.Body)
 	}
 	g, _ = sendAs(t, "discord", P("webhook_url", "https://discord.com/api/webhooks/1/a", "username", "room"), testAlert)
@@ -549,7 +549,7 @@ func TestRegisterRejectsDuplicates(t *testing.T) {
 // message(): title, summary, dedup key.
 func TestMessageShapes(t *testing.T) {
 	m := message("body", testAlert)
-	if m.Title != "LogBell alert: Port down" || m.Severity != "critical" || m.Text != "body" {
+	if m.Title != "Logbell alert: Port down" || m.Severity != "critical" || m.Text != "body" {
 		t.Errorf("%+v", m)
 	}
 	if !strings.Contains(m.Short, "core-sw1") || !strings.Contains(m.Short, "Gi1/0/3 changed state to down") {
@@ -564,12 +564,12 @@ func TestMessageShapes(t *testing.T) {
 		t.Error("dedup keys for different devices should differ")
 	}
 	rec := message("x", recovered())
-	if rec.Title != "LogBell recovery: Port down" || rec.Severity != "info" || !rec.Recovered || rec.DedupKey != m.DedupKey {
+	if rec.Title != "Logbell recovery: Port down" || rec.Severity != "info" || !rec.Recovered || rec.DedupKey != m.DedupKey {
 		t.Errorf("recovery: %+v", rec)
 	}
 	odd := testAlert
-	odd.Severity, odd.Key, odd.Message, odd.Text = "", "LogBell", "", "first line\n  second line"
-	if s := message("x", odd); s.Severity != "warning" || s.Short != "LogBell alert: Port down first line second line" {
+	odd.Severity, odd.Key, odd.Message, odd.Text = "", "Logbell", "", "first line\n  second line"
+	if s := message("x", odd); s.Severity != "warning" || s.Short != "Logbell alert: Port down first line second line" {
 		t.Errorf("no severity, no device: %+v", s)
 	}
 	long := testAlert

@@ -274,12 +274,12 @@ func message(text string, a rules.Alert) Msg {
 	if sev != "critical" && sev != "info" {
 		sev = "warning"
 	}
-	title := "LogBell alert: " + a.Rule
+	title := "Logbell alert: " + a.Rule
 	if a.Recovered {
-		title, sev = "LogBell recovery: "+a.Rule, "info"
+		title, sev = "Logbell recovery: "+a.Rule, "info"
 	}
 	short := title
-	if a.Key != "" && a.Key != "LogBell" {
+	if a.Key != "" && a.Key != "Logbell" {
 		short += " (" + a.Key + ")"
 	}
 	if a.Message != "" {

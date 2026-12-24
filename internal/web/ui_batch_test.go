@@ -22,12 +22,12 @@ func TestUIBatchSurface(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		`class="brand-logo"`, `<img src="/logo.svg"`, `<link rel="icon" type="image/svg+xml" href="/logo.svg">`, `<span class="brand-name">LogBell</span>`, `id="hdrVersion"`,
+		`class="brand-logo"`, `<img src="/logo.svg"`, `<link rel="icon" type="image/svg+xml" href="/logo.svg">`, `<span class="brand-name">Logbell</span>`, `id="ovVersion"`,
 		`data-click="clearLogFilter"`, "Clear filters",
 		`<select id="m_rule"`, `<select id="m_host"`, "All rules", "All devices",
-		`id="hdrVersion"`,
+		`id="ovVersion"`,
 		`id="monBatchEdit"`, `id="monBatchDel"`, "Batch edit", "Batch delete",
-		`<a href="#monitored" class="adm">Monitored ports</a><a href="#ports" class="adm">SNMP probe</a>`,
+		`<a href="#monitored" class="adm">Port traffic</a><a href="#ports" class="adm">SNMP probe</a>`,
 		`id="pm_addr" placeholder="Device IP"`, `<label>Device IP`, `<label>Community`,
 		`id="pm_comm" type="password" placeholder="public"`,
 		`id="pm_port" type="number" min="1" max="65535" value="161"`,

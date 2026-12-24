@@ -275,7 +275,7 @@ func (m *WebTLSManager) sniff(conn net.Conn) (net.Conn, bool) {
 		// but curl/logs show the reason) instead of silently hanging up.
 		_ = conn.SetWriteDeadline(time.Now().Add(5 * time.Second)) // best effort: the connection is closed right after
 		_, _ = io.WriteString(conn,                                // best-effort explanation before hanging up "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\n"+
-			"LogBell currently serves HTTP only (HTTPS is disabled). Use an http:// address, or re-enable HTTPS on the System page.\r\n")
+			"Logbell currently serves HTTP only (HTTPS is disabled). Use an http:// address, or re-enable HTTPS on the System page.\r\n")
 		_ = conn.Close() // the request was answered or never arrived; nothing is pending
 		return nil, true
 	case cur.Mode == "off":
@@ -331,7 +331,7 @@ func (m *WebTLSManager) servePlain(conn net.Conn, br *bufio.Reader, cur settings
 		return
 	}
 	body := fmt.Sprintf("<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>HTTPS required</title>"+
-		"<body style=\"font-family:sans-serif;margin:3em\"><h1>Use HTTPS to access LogBell</h1>"+
+		"<body style=\"font-family:sans-serif;margin:3em\"><h1>Use HTTPS to access Logbell</h1>"+
 		"<p>HTTPS is enabled for the console; plain HTTP is not served.</p><p><a href=\"%s\">%s</a></p></body></html>", httpsURL, httpsURL)
 	fmt.Fprintf(conn, "HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(body), body)
 }

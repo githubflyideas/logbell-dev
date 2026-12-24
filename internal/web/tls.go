@@ -38,7 +38,7 @@ func SelfSigned(dir string) (cert, key string, err error) {
 		return "", "", err
 	}
 	host, _ := os.Hostname() // an empty name only leaves it out of the certificate's SAN list
-	tpl := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "LogBell", Organization: []string{"LogBell self-signed"}},
+	tpl := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: "Logbell", Organization: []string{"Logbell self-signed"}},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().AddDate(2, 0, 0),
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		DNSNames: []string{"localhost", host}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")}}

@@ -99,7 +99,7 @@ func TestMailFailureAndMissingCommand(t *testing.T) {
 }
 
 func TestSubjectHasNoControlCharsAndIsShort(t *testing.T) {
-	s := subjectOf("[LogBell alert] a\r\nBcc: x@evil.com\nbody")
+	s := subjectOf("[Logbell alert] a\r\nBcc: x@evil.com\nbody")
 	if strings.ContainsAny(s, "\r\n") {
 		t.Fatalf("subject: %q", s)
 	}

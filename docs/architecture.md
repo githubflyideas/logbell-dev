@@ -1,6 +1,6 @@
 # Architecture
 
-LogBell is one static Go binary that receives Syslog, matches it against alert rules, sends notifications and keeps every line. It has no external services: state lives in one data directory.
+Logbell is one static Go binary that receives Syslog, matches it against alert rules, sends notifications and keeps every line. It has no external services: state lives in one data directory.
 
 ## Data flow
 

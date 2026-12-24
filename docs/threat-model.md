@@ -1,6 +1,6 @@
 # Threat model
 
-Scope: a LogBell instance on a management network, receiving Syslog from network devices and servers and serving its console to operators. Method: STRIDE per entry point. Each threat lists the control that exists today and what is left to the operator.
+Scope: a Logbell instance on a management network, receiving Syslog from network devices and servers and serving its console to operators. Method: STRIDE per entry point. Each threat lists the control that exists today and what is left to the operator.
 
 ## Assets
 
@@ -8,7 +8,7 @@ Scope: a LogBell instance on a management network, receiving Syslog from network
 2. The raw log archive and its integrity (often kept for legal retention).
 3. Notification credentials (webhook URLs, signing secrets, SMTP passwords) in `settings.json`.
 4. Accounts, sessions and the audit log.
-5. The host itself (LogBell must not become a way in).
+5. The host itself (Logbell must not become a way in).
 
 ## Trust boundaries and entry points
 
@@ -19,7 +19,7 @@ Scope: a LogBell instance on a management network, receiving Syslog from network
 | Tailed files | Local rsyslog writing to disk | Filesystem permissions |
 | Console and `/api/v1` | Operators' browsers and scripts | Session cookie, roles |
 | `/healthz`, `/readyz`, `/api/v1/version` | Monitoring systems | No, by design (no sensitive content) |
-| Outbound notifications | LogBell to chat, mail and webhook services | Per-channel credentials |
+| Outbound notifications | Logbell to chat, mail and webhook services | Per-channel credentials |
 | ACME (optional) | Let's Encrypt to port 80/443 | ACME protocol |
 
 ## Threats and controls
@@ -42,10 +42,10 @@ Scope: a LogBell instance on a management network, receiving Syslog from network
 
 ## Out of scope
 
-- An attacker with root on the LogBell host.
+- An attacker with root on the Logbell host.
 - High availability: one instance is a single point of failure; monitor it from outside with `/healthz`.
 - Confidentiality of plain Syslog on the wire (the protocol has none; use TLS).
 
 ## Review
 
-Revisit this file when an entry point, a stored credential or a role is added. The dcasset address added after v2.2.11 adds no entry point: LogBell never contacts dcasset, and the address is admin-only and audited.
+Revisit this file when an entry point, a stored credential or a role is added. The dcasset address added after v2.2.11 adds no entry point: Logbell never contacts dcasset, and the address is admin-only and audited.

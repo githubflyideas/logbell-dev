@@ -1,4 +1,4 @@
-/* LogBell console styles.
+/* Logbell console styles.
    One set of design tokens (spacing, font sizes, radii, elevation, semantic colours) carries every page; light/dark only swap tokens, with no separate rules.
    Component class names stay as the script expects (.card .toolbar .lv .tag ...); new classes are in the second half of the file. */
 
@@ -88,7 +88,7 @@ p{margin:var(--s2) 0}
    page and in every language, so the navigation never drifts sideways. */
 header{position:sticky;top:0;z-index:30;display:grid;grid-template-columns:132px minmax(0,1fr) auto;align-items:center;gap:var(--s3);padding:10px var(--page-inset);background:var(--card);border-bottom:1px solid var(--line)}
 header>*{white-space:nowrap}
-/* Two lines, enlarged: the icon on one line, LogBell under it. No subtitle. */
+/* Two lines, enlarged: the icon on one line, Logbell under it. No subtitle. */
 .brand{display:flex;flex-direction:row;align-items:center;gap:8px;width:auto;color:var(--fg);text-decoration:none;font-weight:700;letter-spacing:-.01em}
 .brand-logo{display:inline-flex;flex:none;width:72px;height:72px;align-items:center;justify-content:center}
 .brand-logo svg{width:54px;height:54px;color:var(--bell)}

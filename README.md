@@ -1,6 +1,6 @@
-# LogBell
+# Logbell
 
-<p align="center"><img src="docs/logbell-logo.svg" alt="LogBell" width="120"></p>
+<p align="center"><img src="docs/logbell-logo.svg" alt="Logbell" width="120"></p>
 
 **Your logs say "error." Your phone buzzes. One binary, with or without rsyslog.**
 
@@ -21,7 +21,7 @@ sudo setcap cap_net_bind_service=+ep ./logbell   # allow port 514
 
 Open `https://localhost:8080`, log in as `admin` with the temporary password printed at startup, point your switches' Syslog here. Seven key rules are on by default. Full steps: [quickstart](docs/quickstart.md).
 
-No rsyslog? LogBell receives Syslog itself (UDP/TCP 514, TLS 6514). Already have rsyslog writing to disk? It can tail those files instead. It does not replace local rsyslog/journald or forward to a SIEM.
+No rsyslog? Logbell receives Syslog itself (UDP/TCP 514, TLS 6514). Already have rsyslog writing to disk? It can tail those files instead. It does not replace local rsyslog/journald or forward to a SIEM.
 
 ## What it does
 

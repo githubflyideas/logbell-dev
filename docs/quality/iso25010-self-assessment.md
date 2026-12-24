@@ -1,4 +1,4 @@
-# LogBell product quality self-assessment (ISO/IEC 25010:2023)
+# Logbell product quality self-assessment (ISO/IEC 25010:2023)
 
 > Nature: a conformance-style self-assessment against the standard, not third-party certification. Every conclusion comes with reproducible evidence (tests, scripts, measured data);
 > what cannot be done is written under "gaps", not glossed over. For measurement methods see [iso25023-measures.md](iso25023-measures.md),
@@ -96,7 +96,7 @@ A monitoring system does not itself control a physical process; the safety risk 
 | Risk identification | Tested | Log drops are always counted and shown; audit-log verification failure alerts at startup and is recorded in audit |
 | Fail safe | Tested | Every alert hit is recorded in full and notified individually; incident recognition only marks related alerts, it never holds or merges one away. Notification failures retry after 5 seconds / 30 seconds / 2 minutes, and if still failing, a "notification channel down" message is sent through other channels, with another notification on recovery (`TestRetryAndChannelDown`) |
 | Hazard warning | Partially tested | When no password is set or HTTPS is not enabled, the startup log warns explicitly |
-| Safe integration | Partially tested | `/healthz` no-login health check (200 when normal, 503 when unavailable) for existing monitoring systems to probe LogBell itself. By decision there is no built-in heartbeat message; liveness depends on external monitoring probes |
+| Safe integration | Partially tested | `/healthz` no-login health check (200 when normal, 503 when unavailable) for existing monitoring systems to probe Logbell itself. By decision there is no built-in heartbeat message; liveness depends on external monitoring probes |
 
 ## Improvement plan (ordered by risk)
 

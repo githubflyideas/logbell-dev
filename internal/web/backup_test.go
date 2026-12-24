@@ -20,7 +20,7 @@ func TestBackupRestore(t *testing.T) {
 	var b Backup
 	json.NewDecoder(resp.Body).Decode(&b)
 	resp.Body.Close()
-	if b.Product != "LogBell" || len(b.Users) != 2 || len(b.Settings.Rules) == 0 || b.Users[0].Hash == "" {
+	if b.Product != "Logbell" || len(b.Users) != 2 || len(b.Settings.Rules) == 0 || b.Users[0].Hash == "" {
 		t.Fatalf("%+v", b)
 	}
 	// Change the settings, then restore
@@ -39,8 +39,8 @@ func TestBackupRestore(t *testing.T) {
 	}
 	adm = e.client()
 	adm.login("admin", adminPass)
-	bad := []string{`{"product":"Other","format":1}`, `{"product":"LogBell","format":2}`, `x`,
-		`{"product":"LogBell","format":1,"settings":{"rules":[{"name":""}]}}`}
+	bad := []string{`{"product":"Other","format":1}`, `{"product":"Logbell","format":2}`, `x`,
+		`{"product":"Logbell","format":1,"settings":{"rules":[{"name":""}]}}`}
 	for _, x := range bad {
 		if code, _ := adm.do("POST", "/api/v1/restore", x); code != 400 {
 			t.Fatalf("should be rejected: %s", x)

@@ -34,14 +34,14 @@ func TestBuildCommit(t *testing.T) {
 	}
 }
 
-// Scripts read the first line of -version; it stays "LogBell <version>" whatever follows.
+// Scripts read the first line of -version; it stays "Logbell <version>" whatever follows.
 func TestVersionFirstLineIsStable(t *testing.T) {
 	var out bytes.Buffer
 	if err := run(context.Background(), []string{"-version"}, &out, nil); err != nil {
 		t.Fatal(err)
 	}
 	first, _, _ := strings.Cut(out.String(), "\n")
-	if first != "LogBell "+version {
+	if first != "Logbell "+version {
 		t.Fatalf("first line %q", first)
 	}
 }

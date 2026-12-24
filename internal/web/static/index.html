@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LogBell</title>
+<title>Logbell</title>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="stylesheet" href="/app.css"></head><body>
 <script src="/i18n.js"></script>
-<header><h1 class="bh"><a class="brand" href="#mon" aria-label="LogBell"><span class="brand-logo"><img src="/logo.svg" alt="" width="72" height="72"></span><span class="brand-name">LogBell</span></a></h1>
+<header><h1 class="bh"><a class="brand" href="#mon" aria-label="Logbell"><span class="brand-logo"><img src="/logo.svg" alt="" width="72" height="72"></span><span class="brand-name">Logbell</span></a></h1>
  <nav id="top" aria-label="Main navigation"><a href="#mon" data-g="mon">Monitor</a><a href="#system" data-g="sys">System</a></nav>
- <span class="hdr-right"><span id="hdrVersion" class="hdr-ver"></span><span id="who" class="mut"></span><button class="ghost hdr-act" data-click="logout">Sign out</button></span></header>
-<nav id="sub" aria-label="Sub navigation"><span data-g="mon"><a href="#mon">Live</a><a href="#history">History</a><a href="#rules">Log rules</a><a href="#notify" class="adm">Notifications</a><a href="#monitored" class="adm">Monitored ports</a><a href="#ports" class="adm">SNMP probe</a></span><span data-g="sys"><a href="#system">Overview</a><a href="#users" class="adm">Accounts</a><a href="#audit" class="adm">Audit</a><a href="#receive">Receive</a><a href="#archive">Archive</a><a href="#backup">Backup</a><a href="#" data-click="openDlg" data-arg="dlgPw">Change password</a></span></nav>
+ <span class="hdr-right"><span id="who" class="mut"></span><button class="ghost hdr-act" data-click="logout">Sign out</button></span></header>
+<nav id="sub" aria-label="Sub navigation"><span data-g="mon"><a href="#mon">Live</a><a href="#history">History</a><a href="#rules">Log rules</a><a href="#notify" class="adm">Notifications</a><a href="#monitored" class="adm">Port traffic</a><a href="#ports" class="adm">SNMP probe</a></span><span data-g="sys"><a href="#system">Overview</a><a href="#users" class="adm">Accounts</a><a href="#audit" class="adm">Audit</a><a href="#receive">Receive</a><a href="#archive">Archive</a><a href="#backup">Backup</a></span></nav>
 <main class="page on" id="p-mon">
  <div class="card span4 hero idle" id="hero">
   <div>
@@ -42,6 +42,7 @@
  <div class="card span4" id="logCard"><div class="toolbar"><h2 style="margin:0">Logs</h2>
    <input id="q" type="search" placeholder="Keyword (press / to search)" aria-label="Keyword" size="22"><input id="host" placeholder="Device / IP" aria-label="Device / IP" size="14">
    <select id="sev" aria-label="Level"><option value="7">All levels</option><option value="3">Error and above</option><option value="4">Warning and above</option><option value="5">Notice and above</option></select>
+   <select id="log_rule" aria-label="Rule"><option value="">All rules</option></select>
    <button data-click="clearLogFilter">Clear filters</button><span class="grow"></span><label><input type="checkbox" id="follow" checked> Auto-scroll</label></div>
   <div class="pausebar" id="pausebar"><span id="pauseTxt"></span><span class="grow"></span><button data-click="logTop">Jump to latest</button></div>
   <div class="lhead" aria-hidden="true"><span>Received</span><span>Devices</span><span>Level</span><span>Module</span><span>Content</span></div>
@@ -78,7 +79,7 @@
 
 
 <main class="page" id="p-monitored">
- <div class="card span4"><div class="toolbar"><h2 style="margin:0">Monitored ports</h2><span class="hint" id="monCount"></span><span class="grow"></span>
+ <div class="card span4"><div class="toolbar"><h2 style="margin:0">Port traffic</h2><span class="hint" id="monCount"></span><span class="grow"></span>
   <button data-click="loadMonitored">Refresh</button></div>
   <div class="toolbar"><input id="mon_q" type="search" placeholder="Filter device / port / note" aria-label="Filter device / port / note" data-input="renderMonitored">
    <select id="mon_dev" aria-label="Devices" data-change="renderMonitored"><option value="">All devices</option></select>
@@ -111,7 +112,13 @@
 </main>
 
 <main class="page" id="p-system">
- <div class="card span4" data-sec="system"><h2>Overview</h2><div class="toolbar"><label>Language <span data-lb-switch></span></label><label>Theme <span data-lb-theme></span></label></div></div>
+ <div class="card span4" data-sec="system"><h2>Overview</h2><p>Version <span id="ovVersion" class="hint"></span></p><div class="toolbar"><label>Language <span data-lb-switch></span></label><label>Theme <span data-lb-theme></span></label></div>
+  <h3>Change password</h3>
+  <div class="form"><label>Current password</label><input id="pw2_old" type="password" autocomplete="current-password">
+   <label>New password</label><input id="pw2_new" type="password" autocomplete="new-password">
+   <label>Repeat</label><input id="pw2_new2" type="password" autocomplete="new-password"></div>
+  <p class="hint">12+ characters from three of upper case, lower case, digits and symbols, not containing the username. You will need to sign in again.</p><div id="pw2_err" class="bad"></div>
+  <div class="toolbar"><button class="btn-p" data-click="changePwInline">Save</button></div></div>
  <div class="card span4" id="sys-webtls" data-sec="system"><h2>Console HTTPS</h2>
   <p><span id="wtState">-</span> <span id="wtCert" class="hint"></span></p>
   <div class="adm">
@@ -157,8 +164,8 @@
    <p class="hint">Restart to apply. With mTLS, only devices with a valid client certificate can connect; the source identity comes from the certificate subject.</p>
   </div>
   <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">
-   <p>Local log directory / file watcher (rsyslog): <span id="fwStat" class="hint">Disabled</span></p>
-   <p class="hint">If rsyslog already writes logs to several directories on the network, LogBell can follow those files directly (the <code>**</code> wildcard is supported). Compressed <code>.gz</code> archives are skipped, logrotate is supported, and the lines are not written to the local log archive again.</p>
+   <p>Watch local log files: <span id="fwStat" class="hint">Disabled</span></p>
+   <p class="hint">Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.</p>
    <div class="adm">
     <label><input type="checkbox" id="fwOn"> Enable file watcher</label><br>
     <label>Directories or file paths (one per line)<br><textarea id="fwPaths" rows="3" style="width:100%;box-sizing:border-box" placeholder="/var/log/remote/**/*.log"></textarea></label>

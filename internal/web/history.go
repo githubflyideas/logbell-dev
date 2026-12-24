@@ -55,7 +55,7 @@ func queryFailed(w http.ResponseWriter, err error) {
 	jsonErr(w, http.StatusInternalServerError, ErrInternal, "query failed: "+err.Error())
 }
 
-// queryLogs queries historical logs: from, to, q (keyword), host, max_severity, event, before (paging), limit.
+// queryLogs queries historical logs: from, to, q (keyword), host, max_severity, event, rule, before (paging), limit.
 func (s *Server) queryLogs(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	from, ok1 := parseTime(q.Get("from"))
@@ -67,7 +67,7 @@ func (s *Server) queryLogs(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 	defer cancel()
 	rows, err := s.Store.QueryLogs(ctx, store.LogQuery{From: from, To: to, Text: q.Get("q"), Host: q.Get("host"),
-		MaxSev: int(intParam(r, "max_severity", -1)), Event: q.Get("event"), BeforeID: intParam(r, "before", 0), Limit: int(intParam(r, "limit", 200))})
+		MaxSev: int(intParam(r, "max_severity", -1)), Event: q.Get("event"), Rule: q.Get("rule"), BeforeID: intParam(r, "before", 0), Limit: int(intParam(r, "limit", 200))})
 	if err != nil {
 		queryFailed(w, err)
 		return

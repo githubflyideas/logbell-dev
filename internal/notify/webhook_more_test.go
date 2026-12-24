@@ -157,7 +157,7 @@ func TestWebhookTemplateVariables(t *testing.T) {
 		{"{{.Detail}}", "text", "Gi1/0/1 down"},
 		{"{{msg}}", "text", Text(a)},
 		{"{{ msg }}", "text", Text(a)},
-		{"{{title}}", "text", "LogBell alert: Port down"},
+		{"{{title}}", "text", "Logbell alert: Port down"},
 		{"{{rule}}/{{key}}", "text", "Port down/sw1"},
 		{"{{unknown}}", "text", "{{unknown}}"},
 	}

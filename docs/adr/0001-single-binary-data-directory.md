@@ -4,7 +4,7 @@ Status: Accepted (from v1.0)
 
 ## Context
 
-LogBell targets small network teams who replace a hand-run rsyslog box. They have no database administrator, often no internet access on the monitoring host, and need to install, back up and move the tool without help.
+Logbell targets small network teams who replace a hand-run rsyslog box. They have no database administrator, often no internet access on the monitoring host, and need to install, back up and move the tool without help.
 
 ## Decision
 

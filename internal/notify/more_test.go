@@ -60,12 +60,12 @@ func TestTextTable(t *testing.T) {
 		absent   []string
 	}{
 		{"critical", rules.Alert{Rule: "BGP down", Severity: "critical", Text: "r1 neighbor 1.1.1.1 down", Time: at},
-			[]string{"[LogBell alert] BGP down", "🔴 Critical", "r1 neighbor 1.1.1.1 down", "2026-12-04 10:30:00"}, []string{"Device: ", "Details"}},
+			[]string{"[Logbell alert] BGP down", "🔴 Critical", "r1 neighbor 1.1.1.1 down", "2026-12-04 10:30:00"}, []string{"Device: ", "Details"}},
 		{"warning", rules.Alert{Rule: "r", Severity: "warning", Text: "t", Time: at}, []string{"🟠 Warning"}, nil},
 		{"info", rules.Alert{Rule: "r", Severity: "info", Text: "t", Time: at}, []string{"🔵 Info"}, nil},
-		{"no severity", rules.Alert{Rule: "r", Text: "t", Time: at}, []string{"[LogBell alert] r\n"}, []string{"🔴", "🟠", "🔵"}},
+		{"no severity", rules.Alert{Rule: "r", Text: "t", Time: at}, []string{"[Logbell alert] r\n"}, []string{"🔴", "🟠", "🔵"}},
 		{"recovered replaces the severity", rules.Alert{Rule: "r", Severity: "critical", Recovered: true, Text: "t", Time: at},
-			[]string{"[LogBell recovery] r", "🟢 Recovered"}, []string{"Critical", "alert]"}},
+			[]string{"[Logbell recovery] r", "🟢 Recovered"}, []string{"Critical", "alert]"}},
 		{"counted alert", rules.Alert{Rule: "login failed", Key: "sw1", Count: 7, Window: "5m", Message: "Failed password", Time: at},
 			[]string{"Device: sw1", "Count: 7 in 5m", "Log: Failed password"}, nil},
 		{"details under the limit", rules.Alert{Rule: "r", Text: "t", Time: at, Details: []string{"a", "b"}}, []string{"Details: ", "· a", "· b"}, []string{"full list"}},

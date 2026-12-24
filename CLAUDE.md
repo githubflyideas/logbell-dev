@@ -1,4 +1,4 @@
-# Working on LogBell
+# Working on Logbell
 
 ## Upgrade compatibility (hard rule)
 

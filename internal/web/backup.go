@@ -74,7 +74,7 @@ type Backup struct {
 }
 
 func (s *Server) backup(w http.ResponseWriter, r *http.Request) {
-	b := Backup{Product: "LogBell", Format: 1, Created: time.Now().UTC(), Settings: s.Settings.Sealed(), Users: s.Auth.Export()}
+	b := Backup{Product: "Logbell", Format: 1, Created: time.Now().UTC(), Settings: s.Settings.Sealed(), Users: s.Auth.Export()}
 	w.Header().Set("Content-Disposition", `attachment; filename="logbell-backup-`+time.Now().Format("20060102-150405")+`.json"`)
 	sess := sessionOf(r)
 	s.Audit.Add(sess.User, clientIP(r), "download configuration backup", "", "ok", "")
@@ -87,8 +87,8 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &b) {
 		return
 	}
-	if b.Product != "LogBell" || b.Format != 1 {
-		httpErr(w, "not a LogBell backup file, or an unsupported version")
+	if b.Product != "Logbell" || b.Format != 1 {
+		httpErr(w, "not a Logbell backup file, or an unsupported version")
 		return
 	}
 	plain, err := s.Settings.Unseal(b.Settings)

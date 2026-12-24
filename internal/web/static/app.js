@@ -75,8 +75,8 @@ function matchBoxHtml(matches){
   const det=x.push_detail?`<span class="hint">· ${esc(x.push_detail)}</span>`:'';
   return `<div class="lmatch-item"><span class="rule-idx">#${esc(x.index||'?')}</span><b>${esc(x.rule)}</b>${modeTag}${pushBadge(x)}${kws}${det}</div>`}).join('')}
 function row(m){HLOGS.set(m.id,m);return `<tr class="hrow${m.light?' light':''}" id="hr${m.id}" data-click="toggleHistLog" data-arg="${m.id}"><td>${t(m.received)}</td><td>${logHost(m)}</td><td>${lvm(m)}</td><td>${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}</td><td class="raw">${rowBadges(m)}<span translate="no">${esc(m.message)}</span></td></tr>`}
-function match(m){const q=$('q').value.toLowerCase(),h=$('host').value;
- return (m.light?7:m.severity)<=+$('sev').value&&(!h||m.host===h||m.source===h)&&(!q||m.raw.toLowerCase().includes(q))}
+function match(m){const q=$('q').value.toLowerCase(),h=$('host').value,rl=$('log_rule').value;
+ return (m.light?7:m.severity)<=+$('sev').value&&(!h||m.host===h||m.source===h)&&(!q||m.raw.toLowerCase().includes(q))&&(!rl||(m.matches||[]).some(x=>x.rule===rl))}
 // ---------- Live page: status overview, alert cards, log stream ----------
 const MAXROWS=400;let LID=0,LOGS=new Map(),HLOGS=new Map(),BUF=0,INQ=[],RAF=0,HEALTH={status:'',checks:[],at:0},AFILTER='new',ASEL=new Set(),ASHOW=[];
 const ICON={
@@ -127,7 +127,7 @@ function toggleHistLog(id){const r=$('hr'+id);if(!r||!HLOGS.has(id))return;
  enrichLogMatch(m,'hd')}
 function copyRaw(id){const m=LOGS.get(id);if(m&&navigator.clipboard)navigator.clipboard.writeText(m.raw).then(()=>toast('Copied'),()=>toast('Copy failed','bad'))}
 function tryRaw(id){const m=LOGS.get(id);if(!m)return;location.hash='#mon';$('tline').value=m.raw;tryLine();$('tline').scrollIntoView({block:'center'})}
-function clearLogFilter(){$('q').value='';$('host').value='';$('sev').value='7';loadLogs()}
+function clearLogFilter(){$('q').value='';$('host').value='';$('sev').value='7';$('log_rule').value='';loadLogs()}
 // When the reader has scrolled down, expanded an entry, or paused, new logs no longer insert at the top and push content away; they only count up, and are filled in on returning to the top or clicking "back to latest".
 const held=()=>{const s=$('logs');return !$('follow').checked||s.scrollTop>6||!!s.querySelector('.lrow.open')};
 function updateHold(){const b=$('pausebar'),paused=!$('follow').checked,open=!!$('logs').querySelector('.lrow.open'),scrolled=$('logs').scrollTop>6;
@@ -135,9 +135,9 @@ function updateHold(){const b=$('pausebar'),paused=!$('follow').checked,open=!!$
  b.classList.add('on');
  $('pauseTxt').innerHTML='<span>'+(paused?'Paused':open?'A log is expanded':'Browsing older logs')+'</span> · '+(BUF?'<b>'+BUF+'</b> <span>new logs</span>':'<span>new logs are held back</span>')}
 function logTop(){const s=$('logs');s.querySelectorAll('.lrow.open').forEach(e=>toggleLog(+e.id.slice(2)));$('follow').checked=true;s.scrollTop=0;BUF=0;loadLogs()}
-async function loadLogs(){const p=new URLSearchParams({q:$('q').value,host:$('host').value,max_severity:$('sev').value});BUF=0;
+async function loadLogs(){const p=new URLSearchParams({q:$('q').value,host:$('host').value,max_severity:$('sev').value,rule:$('log_rule').value});BUF=0;
  const rows=(await get('/api/v1/logs?'+p)).slice(0,MAXROWS);LOGS=new Map();BUF=0;
- $('logs').innerHTML=rows.map(m=>lrow(m)).join('')||`<div class="lempty">${$('q').value||$('host').value||$('sev').value!=='7'?'No logs match':'No logs yet'}</div>`;
+ $('logs').innerHTML=rows.map(m=>lrow(m)).join('')||`<div class="lempty">${$('q').value||$('host').value||$('sev').value!=='7'||$('log_rule').value?'No logs match':'No logs yet'}</div>`;
  $('logs').scrollTop=0;updateHold()}
 function flushLogs(){RAF=0;const batch=INQ.splice(0).slice(-MAXROWS),box=$('logs');if(!batch.length)return;
  const e=box.querySelector('.lempty');if(e)e.remove();
@@ -186,10 +186,10 @@ function renderHero(s,ig,idle){const recent=ALERTS.filter(x=>isLive(x)&&Date.now
  if(idle){k='idle';icon=ICON.idle;title='Awaiting logs';sub='No incoming logs yet. Verify the listen address under System › Receive.'}
  else if(crit.length||HEALTH.status==='fail'){k='crit';icon=ICON.warn;
   if(crit.length){title=LBF('{1} critical alerts',crit.length);sub=`${LBF('Latest:')} <b translate="no">${esc(LB.tr(crit[0].rule))}</b> · ${esc(crit[0].key||crit[0].host||'')} · ${ago(crit[0].time)}`}
-  else{title='LogBell itself is unavailable';sub=bad.map(c=>HN[c.name]||esc(c.name)).join(', ')+' · <a href="#system">View details</a>'}}
+  else{title='Logbell itself is unavailable';sub=bad.map(c=>HN[c.name]||esc(c.name)).join(', ')+' · <a href="#system">View details</a>'}}
  else if(open.length||HEALTH.status==='degraded'){k='warn';icon=ICON.warn;
   if(open.length){title=LBF('{1} alerts need attention',open.length);sub=`${LBF('Latest:')} <b translate="no">${esc(LB.tr(open[0].rule))}</b> · ${esc(open[0].key||open[0].host||'')} · ${ago(open[0].time)}`}
-  else{title='LogBell itself needs attention';sub=bad.map(c=>HN[c.name]||esc(c.name)).join(', ')+' · <a href="#system">View details</a>'}}
+  else{title='Logbell itself needs attention';sub=bad.map(c=>HN[c.name]||esc(c.name)).join(', ')+' · <a href="#system">View details</a>'}}
  const h=$('hero');h.className='card span4 hero '+k;$('orb').innerHTML=icon;$('heroT').textContent=title;$('heroS').innerHTML=sub;
  $('nalerts').textContent=recent.length;$('kAl').classList.toggle('bad',open.length>0)}
 let REFRESH_SEQ=0;
@@ -227,7 +227,7 @@ async function loadMuteOptions(){if(Date.now()-MUTE_OPT_AT<60000)return;MUTE_OPT
   const hosts=[...hostMap.entries()].filter(([v])=>v).sort((a,b)=>a[0].localeCompare(b[0],'zh-CN'));
   const sig=JSON.stringify([rn,hosts.map(([v])=>v)]);if(sig===MUTE_OPT_SIG)return;MUTE_OPT_SIG=sig;
   const fill=(id,all,items)=>{const el=$(id),cur=el.value;el.innerHTML='<option value="">'+all+'</option>'+items.map(([v,l])=>'<option value="'+esc(v)+'">'+esc(l)+'</option>').join('');el.value=[...el.options].some(o=>o.value===cur)?cur:''};
-  fill('m_rule','All rules',rn.map(n=>[n,n]));
+  fill('m_rule','All rules',rn.map(n=>[n,n]));fill('log_rule','All rules',rn.map(n=>[n,n]));
   fill('m_host','All devices',hosts.map(([v,x])=>[v,x.host&&x.source&&x.host!==x.source?v+' ('+x.source+')':v]));
  }catch(e){}}
 async function loadHandling(){loadMuteOptions();try{HANDLING=await get('/api/v1/handling')}catch(e){return}
@@ -254,16 +254,16 @@ async function batchAckAlerts(){const items=[],seen=new Set();
  if(r===null)return;try{await api('POST','/api/v1/alerts/ack/batch',{items,comment:r.value,silence_minutes:+r.select,permanent:!!r.check});
   ASEL.clear();refresh();toast(LBF('Acknowledged {1} alerts',items.length))}catch(e){toast(e.message,'bad')}}
 async function unackAlert(i){const x=ALERTS[i];try{await api('DELETE','/api/v1/alerts/ack?rule='+encodeURIComponent(x.rule)+'&key='+encodeURIComponent(x.key));refresh()}catch(e){toast(e.message,'bad')}}
-async function createMute(){const v=$('m_dur').value;let ends;
- if(v==='tonight'){ends=new Date();ends.setDate(ends.getDate()+1);ends.setHours(8,0,0,0)}else ends=new Date(Date.now()+ +v*36e5);
+async function createMute(){const v=$('m_dur').value;let mins;
+ if(v==='tonight'){const e=new Date();e.setDate(e.getDate()+1);e.setHours(8,0,0,0);mins=Math.max(1,Math.round((e-Date.now())/6e4))}else mins=+v*60;
  const rule=$('m_rule').value.trim(),host=$('m_host').value.trim(),all=!rule&&!host;
  if(all&&!await confirmD('Neither rule nor device is set: this will mute alert notifications for ALL rules and ALL devices. Continue?'))return;
- try{const r=await api('POST','/api/v1/mutes',{rule,host,all,ends_at:ends.toISOString(),reason:$('m_reason').value.trim()});
+ try{const r=await api('POST','/api/v1/mutes',{rule,host,all,duration_minutes:mins,reason:$('m_reason').value.trim()});
   $('m_msg').textContent=(r.warnings&&r.warnings.length)?LBF('Created. Note: {1}',r.warnings.join('; ')):'Created';
   $('m_rule').value=$('m_host').value=$('m_reason').value='';toast('Maintenance window created');loadHandling()}catch(e){$('m_msg').textContent=e.message}}
 async function delMute(id){if(!await confirmD('End this maintenance window early? Matching alerts will notify again.'))return;
  try{await api('DELETE','/api/v1/mutes?id='+id);loadHandling()}catch(e){toast(e.message,'bad')}}
-['q','host','sev'].forEach(id=>$(id).addEventListener('input',loadLogs));
+['q','host','sev','log_rule'].forEach(id=>$(id).addEventListener('input',loadLogs));
 function connect(){const es=new EventSource('/api/v1/stream');
  // Live-pushed logs are not stored yet and have no server id: give them a local negative id so the row can expand, copy, and create rules (details use only the log itself)
  es.onmessage=e=>{const m=JSON.parse(e.data);if(!match(m))return;m.id=--LID;
@@ -320,7 +320,7 @@ function condHtml(x){
 }
 function trig(x){if(x.absent)return LBF('Absent for more than {1}',esc(x.absent));let s=x.ratio_pct>0?LBF('Ratio ≥ {2}% within {1}',esc(x.window),x.ratio_pct):LBF('At least {2} times within {1}',esc(x.window),x.count);
  if(x.group_fields&&x.group_fields.length)s+='<br><span class="hint">'+LBF('counted separately by {1}',x.group_fields.map(f=>esc(LB.tr(FIELDS[f]||f))).join(', '))+'</span>';return s}
-let RULE_HEALTH={},RULE_SORT={key:'seq',dir:1};
+let RULE_HEALTH={},RULE_SORT={key:'enabled',dir:-1};
 function durSec(v){const m=String(v||'').match(/^(\d+(?:\.\d+)?)(ms|s|m|h|d)$/);if(!m)return 0;return +m[1]*({ms:.001,s:1,m:60,h:3600,d:86400}[m[2]]||1)}
 const SEV_ORD={critical:3,warning:2,info:1};
 function ruleSortVal(x,idx,k){switch(k){
@@ -589,7 +589,7 @@ function volumeRow(label,v){
 }
 function srcThresholdOptions(x){const cur=x.threshold_min>0?x.threshold_min:0;const opts=[[0,'Off (default)'],[10,'10 minutes'],[30,'30 minutes'],[60,'1 hour'],[360,'6 hours']];if(cur&&!opts.some(o=>o[0]===cur))opts.push([cur,cur+' min']);return opts.map(([v,n])=>`<option value="${v}" ${cur===v?'selected':''}>${n}</option>`).join('')}
 async function loadSys(){
- get('/api/v1/version').then(v=>{const h=$('hdrVersion');if(h)h.textContent=v.version||''}).catch(()=>{});
+ get('/api/v1/version').then(v=>{const h=$('ovVersion');if(h)h.textContent=v.version||''}).catch(()=>{});
  renderInputs(await get('/api/v1/inputs'))
  try{const a=await get('/api/v1/archive');$('archDir').textContent=a.dir;
   $('archTbl').innerHTML=`<tr><th>Covers</th><td>${a.days?LBF('{1} days (oldest {2})',a.days,esc(a.oldest)):'None yet'}, ${LBF('{1} devices',a.hosts)}</td></tr>`+
@@ -637,7 +637,7 @@ function renderFW(r){if(!r)return;
  const ov=r.oversized?'; '+LBF('{1} overlong lines skipped',r.oversized):'';
  $('fwStat').innerHTML=(!r.enabled?'<span class="hint">Disabled</span>':(r.files||0)===0?'<span class="hint">● Enabled, no matching files yet</span>':'<span class="ok">● '+LBF('Watching {1} files ({2} lines read)',esc(String(r.files)),esc(String(r.lines||0)))+ov+'</span>')+(r.last_error?'<br><span class="bad">'+esc(r.last_error)+'</span>':'');
  if(ME.role==='admin'&&document.activeElement!==$('fwPaths')&&document.activeElement!==$('fwOn')){$('fwOn').checked=!!r.enabled;$('fwPaths').value=(r.patterns||[]).join('\n');}}
-async function saveFileWatch(){try{const paths=$('fwPaths').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+async function saveFileWatch(){const paths=$('fwPaths').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);if($('fwOn').checked&&!paths.length){$('fwMsg').textContent='Enter at least one directory or file path to enable file watching';return}try{
  const r=await api('PUT','/api/v1/file-watch',{enabled:$('fwOn').checked,paths});renderFW(r);$('fwMsg').textContent='Saved and applied immediately'}catch(e){$('fwMsg').textContent=e.message}}
 const WTMODE={self:'Self-signed certificate',upload:'Uploaded certificate',acme:"Let's Encrypt automatic certificate",off:'Disabled (HTTP only)'};
 function webTLSMode(){const m=$('wtMode').value;$('wtUpload').style.display=m==='upload'?'':'none';$('wtAcme').style.display=m==='acme'?'':'none';
@@ -658,8 +658,8 @@ async function saveWebTLS(){const m=$('wtMode').value;
   $('wtMsg').textContent=LBF('Saved and applied. Reopen the console at the {1} address',(m==='off'?'http':'https')+'://');
   if((m==='off')!==(location.protocol==='http:'))setTimeout(()=>{location.href=(m==='off'?'http:':'https:')+'//'+location.host+location.pathname+location.hash},1200);
  }catch(e){$('wtMsg').textContent=e.message}}
-async function saveSyslogTLS(){try{await api('PUT','/api/v1/syslog-tls',{disabled:!$('tlsOn').checked,addr:$('tlsAddr').value,require_client:$('tlsReq').checked,client_ca:$('tlsCA').value});$('tlsMsg').textContent='Saved; restart LogBell to apply'}catch(e){$('tlsMsg').textContent=e.message}}
-async function saveSyslogAddr(){try{const r=await api('PUT','/api/v1/syslog-addr',{addr:$('slAddr').value});$('slAddr').value=r.saved;$('slMsg').textContent=r.saved?'Saved; restart LogBell to apply':'Restored the default (:514); applies after restart'}catch(e){$('slMsg').textContent=e.message}}
+async function saveSyslogTLS(){try{await api('PUT','/api/v1/syslog-tls',{disabled:!$('tlsOn').checked,addr:$('tlsAddr').value,require_client:$('tlsReq').checked,client_ca:$('tlsCA').value});$('tlsMsg').textContent='Saved; restart Logbell to apply'}catch(e){$('tlsMsg').textContent=e.message}}
+async function saveSyslogAddr(){try{const r=await api('PUT','/api/v1/syslog-addr',{addr:$('slAddr').value});$('slAddr').value=r.saved;$('slMsg').textContent=r.saved?'Saved; restart Logbell to apply':'Restored the default (:514); applies after restart'}catch(e){$('slMsg').textContent=e.message}}
 async function srcThreshold(source,v){try{await api('PUT','/api/v1/sources',{source,threshold_min:+v});loadSys()}catch(e){toast(e.message,'bad');loadSys()}}
 async function resetUnknown(){await api('DELETE','/api/v1/unrecognized');loadSys()}
 $('rsFile').addEventListener('change',function(){
@@ -679,6 +679,8 @@ async function restore(){const f=$('rsFile').files[0];if(!f){$('rsMsg').textCont
 
 // ---------- Accounts and audit ----------
 async function logout(){await api('POST','/api/v1/logout',{}).catch(()=>{});location.href='/login.html'}
+async function changePwInline(){if($('pw2_new').value!==$('pw2_new2').value){$('pw2_err').textContent='The new passwords do not match';return}
+ try{await api('POST','/api/v1/password',{old_password:$('pw2_old').value,new_password:$('pw2_new').value});toast('Password changed. Please sign in again');setTimeout(()=>location.href='/login.html',800)}catch(e){$('pw2_err').textContent=e.message}}
 async function changePw(){if($('pw_new').value!==$('pw_new2').value){$('pw_err').textContent='The new passwords do not match';return}
  try{await api('POST','/api/v1/password',{old_password:$('pw_old').value,new_password:$('pw_new').value});toast('Password changed. Please sign in again.');setTimeout(logout,900)}catch(e){$('pw_err').textContent=e.message}}
 function genPw(){const cs='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789-_!@#%',a=crypto.getRandomValues(new Uint8Array(16));return [...a].map(x=>cs[x%cs.length]).join('')+'a1A-'}
@@ -709,7 +711,7 @@ async function loadAudit(){const a=await get('/api/v1/audit');
  <td>${e.result==='ok'?'<span class="ok">Sent</span>':'<span class="bad">Failed</span>'}</td><td style="max-width:520px">${auditDetail(e.detail)}</td></tr>`).join('')}
 async function verifyAudit(){const r=await get('/api/v1/audit/verify');$('auditMsg').innerHTML=r.ok?'<span class="ok">✓ '+esc(r.message)+'</span> <span class="hint">'+LB.tr('Last hash')+' '+esc((r.last_hash||'').slice(0,16))+'…</span>':'<span class="bad">✗ '+esc(r.message)+'</span>'}
 
-get('/api/v1/version').then(v=>{const h=$('hdrVersion');if(h)h.textContent=v.version||''}).catch(()=>{});
+get('/api/v1/version').then(v=>{const h=$('ovVersion');if(h)h.textContent=v.version||''}).catch(()=>{});
 (async()=>{ME=await get('/api/v1/me');CSRF=ME.csrf;$('who').innerHTML='';$('who').append(ME.user+' (',Object.assign(document.createElement('span'),{textContent:LB.tr(ME.role_name)}),')');
  if(ME.role!=='admin')document.querySelectorAll('.adm').forEach(e=>e.style.display='none');
  if(ME.must_change){$('pwTitle').textContent='First sign-in: please change your password';$('pwCancel').style.display='none';document.body.classList.add('forcepw');dlgPw.show();return}
@@ -1449,14 +1451,14 @@ function toast(msg,kind){const el=document.createElement('div');el.className='to
 
 // ---------- Command palette (Ctrl/Cmd+K): jump to pages, run common actions, search logs by device or keyword ----------
 const PAGES=[['mon','Monitor','Live'],['history','Monitor','History'],['rules','Monitor','Log rules'],
- ['notify','Monitor','Notifications',1],['monitored','Monitor','Monitored ports',1],['ports','Monitor','SNMP probe',1],['system','System','Overview'],['receive','System','Receive'],['archive','System','Archive'],['backup','System','Backup'],['users','System','Accounts',1],['audit','System','Audit',1]];
+ ['notify','Monitor','Notifications',1],['monitored','Monitor','Port traffic',1],['ports','Monitor','SNMP probe',1],['system','System','Overview'],['receive','System','Receive'],['archive','System','Archive'],['backup','System','Backup'],['users','System','Accounts',1],['audit','System','Audit',1]];
 let PAL={sel:0,items:[],hosts:[],at:0};
 function palBuild(q){const ql=q.trim().toLowerCase(),out=[],go=h=>()=>{location.hash='#'+h};
  const has=(...xs)=>!ql||xs.some(x=>String(x).toLowerCase().includes(ql));
  for(const[id,g,n,adm]of PAGES)if((!adm||ME.role==='admin')&&has(n,g,id))out.push({n,g,run:go(id)});
  if(ME.role!=='viewer'){
   if(has('New rule','Rule'))out.push({n:'New rule',g:'Action',run:()=>{location.hash='#rules';openWiz()}})}
- if(has('Change password','Password'))out.push({n:'Change password',g:'Action',run:()=>$('dlgPw').showModal()});
+ if(has('Change password','Password'))out.push({n:'Change password',g:'Action',run:()=>{location.hash='#system'}});
  if(has('Sign out','Sign out','logout'))out.push({n:'Sign out',g:'Action',run:logout});
  if(ql){const seen=new Set();
   for(const h of PAL.hosts)if(h&&!seen.has(h)&&h.toLowerCase().includes(ql)&&seen.size<6){seen.add(h);out.push({n:h,g:'Devices',run:()=>{location.hash='#mon';$('host').value=h;$('q').value='';loadLogs()}})}

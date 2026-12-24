@@ -44,5 +44,5 @@ Every action in the workflows is pinned to a commit SHA (the gate enforces it), 
 
 - **Syslog UDP / TCP (514) has no authentication and no encryption.** Any host that can reach the receiving port can write logs and trigger alerts. Use a firewall to allow only the network segments where your devices live.
 - Where devices support it, use **Syslog over TLS (6514)** instead: encrypted in transit; the default certificate is self-signed, so first copy the SHA-256 fingerprint from the "System" page and verify it matches on the device before trusting it; when you need to confirm the sender's identity, enable mTLS and require a client certificate.
-- The data directory (log database, `secret.key`, audit log) must be accessible only to the user running LogBell. Windows has no Unix file permission bits, so protection depends on the access control of the containing directory.
+- The data directory (log database, `secret.key`, audit log) must be accessible only to the user running Logbell. Windows has no Unix file permission bits, so protection depends on the access control of the containing directory.
 - Logs may contain sensitive information; keep backups and exports at the same level of protection.

@@ -1,4 +1,4 @@
-// LogBell: lightweight switch Syslog monitoring and alerting. Rules and notification channels are configured in the web console.
+// Logbell: lightweight switch Syslog monitoring and alerting. Rules and notification channels are configured in the web console.
 package main
 
 import (
@@ -63,7 +63,7 @@ func main() {
 // usage is the -h output: first how to start with no flags, then flags grouped. The defaults suffice on their own;
 // flags are only an escape hatch for cases like a taken port or a different data directory.
 func usage(fs *flag.FlagSet, out io.Writer) {
-	fmt.Fprint(out, `LogBell: switch syslog monitoring and alerting (a single binary, configured entirely in the web console)
+	fmt.Fprint(out, `Logbell: switch syslog monitoring and alerting (a single binary, configured entirely in the web console)
 
 It starts without any option:
   ./logbell
@@ -128,9 +128,9 @@ func listenErr(what, addr string, err error) error {
 		return fmt.Errorf("cannot listen on %s %s: %d is a privileged port that ordinary users cannot bind. Run with sudo; or first run sudo setcap cap_net_bind_service=+ep ./logbell; or use a high port (for example -syslog :5514, and set 5514 on the senders). Cause: %w", what, addr, n, err)
 	case addrInUse(err) && runtime.GOOS != "windows" && strings.Contains(what, "Syslog") && (n == 514 || n == 6514):
 		return fmt.Errorf("cannot listen on %s %s: the port is in use, most likely by rsyslog or syslog-ng receiving remote logs on this host (run sudo ss -lunp 'sport = :%d' to check). "+
-			"To let LogBell collect centrally instead, comment out the imudp and imtcp module/input lines in /etc/rsyslog.conf and /etc/rsyslog.d/ "+
-			"(this disables remote reception only; local logging continues), run sudo systemctl restart rsyslog, then start LogBell. "+
-			"To keep both, give LogBell another port (for example -syslog :5514, and set 5514 on the switches). Cause: %w", what, addr, n, err)
+			"To let Logbell collect centrally instead, comment out the imudp and imtcp module/input lines in /etc/rsyslog.conf and /etc/rsyslog.d/ "+
+			"(this disables remote reception only; local logging continues), run sudo systemctl restart rsyslog, then start Logbell. "+
+			"To keep both, give Logbell another port (for example -syslog :5514, and set 5514 on the switches). Cause: %w", what, addr, n, err)
 	case addrInUse(err):
 		return fmt.Errorf("cannot listen on %s %s: the port is in use. Stop the process holding it, or choose another port (for example -syslog :5514 / -web :18080). Cause: %w", what, addr, err)
 	default:
@@ -356,7 +356,7 @@ func (h *housekeeping) tick(i int, now time.Time) {
 		}
 	case 45: // disk space
 		guardDisk(h.arch, h.st, h.aud, h.smart, now)
-	case 50: // LogBell itself losing logs or failing to write
+	case 50: // Logbell itself losing logs or failing to write
 		if a := h.self.check(now, selfCounters{RecvDropped: syslog.Stats.Dropped.Load(), StoreDropped: h.st.Dropped(),
 			StoreErrors: h.st.WriteErrors(), ArchiveErrors: h.arch.Errors()}); a != nil {
 			h.smart.Submit(*a)
@@ -380,7 +380,7 @@ func logStarted(o options, webTLS *web.WebTLSManager, firstRun bool) {
 	}
 	lan := web.LANHosts()
 	urls := consoleURLs(o.httpAddr, webTLS.HTTPS(), lan)
-	log.Printf("LogBell %s started: console %s, syslog receiver %s (UDP and TCP), data directory %s, %s",
+	log.Printf("Logbell %s started: console %s, syslog receiver %s (UDP and TCP), data directory %s, %s",
 		version, urls[0], o.listen, absData, keep)
 	if len(urls) > 1 {
 		log.Printf("Console address for other hosts on the network: %s", strings.Join(urls[1:], "  "))
@@ -400,7 +400,7 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 		return err
 	}
 	if o.showVersion {
-		fmt.Fprintln(out, "LogBell", version)
+		fmt.Fprintln(out, "Logbell", version)
 		if c := buildCommit(debug.ReadBuildInfo()); c != "" {
 			fmt.Fprintln(out, c)
 		}

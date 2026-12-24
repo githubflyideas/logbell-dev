@@ -809,3 +809,21 @@ func TestAckIdentityTrimAndMillisecondSince(t *testing.T) {
 		t.Fatal("unack by untrimmed identity must find the ack")
 	}
 }
+
+// LogQuery.Rule returns only logs whose recorded matches include the rule.
+func TestQueryLogsByRule(t *testing.T) {
+	s := open(t, 7)
+	t0 := time.Now()
+	for _, rule := range []string{"BGP neighbor down", "Port down"} {
+		msg := syslog.Parse("<187>Dec 22 11:00:00 core-sw1 %BGP-3-NOTIFICATION: peer Down", "10.0.0.1", t0)
+		msg.Matches = []syslog.RuleMatch{{Index: 1, Rule: rule, PushStatus: "pushed"}}
+		s.Add(msg)
+	}
+	res, err := s.QueryLogs(context.Background(), LogQuery{Rule: "BGP neighbor down", MaxSev: -1, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != 1 || len(res[0].Matches) != 1 || res[0].Matches[0].Rule != "BGP neighbor down" {
+		t.Fatalf("rule filter: %+v", res)
+	}
+}

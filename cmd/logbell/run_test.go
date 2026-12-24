@@ -58,7 +58,7 @@ func (s *started) get(t *testing.T, path string) (int, string) {
 // The whole program: starts, answers probes, and on SIGTERM-equivalent exits cleanly well inside 10 seconds.
 func TestRunServesAndStopsWithinTenSeconds(t *testing.T) {
 	s := startRun(t)
-	if code, body := s.get(t, "/api/v1/version"); code != 200 || !strings.Contains(body, `"product":"LogBell"`) {
+	if code, body := s.get(t, "/api/v1/version"); code != 200 || !strings.Contains(body, `"product":"Logbell"`) {
 		t.Fatalf("version: %d %s", code, body)
 	}
 	deadline := time.Now().Add(5 * time.Second)
@@ -152,7 +152,7 @@ func TestVersionFlagPrintsAndExits(t *testing.T) {
 	if err := run(context.Background(), []string{"-version"}, &out, nil); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(out.String(), "LogBell ") {
+	if !strings.HasPrefix(out.String(), "Logbell ") {
 		t.Fatalf("%q", out.String())
 	}
 }

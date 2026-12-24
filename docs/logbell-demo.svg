@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" role="img" aria-label="A switch log line with error rings a bell and buzzes a phone">
-<title>LogBell: error in, phone buzzes</title>
+<title>Logbell: error in, phone buzzes</title>
 <rect width="960" height="360" rx="24" fill="#10160b"/>
 <style>
  .mono{font-family:ui-monospace,Menlo,Consolas,monospace}
@@ -53,7 +53,7 @@
    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.58;.64;.92;1" dur="6s" repeatCount="indefinite"/>
    <rect x="-36" y="-54" width="72" height="66" rx="8" fill="#f4f8ec"/>
    <circle cx="-24" cy="-38" r="6" fill="#ff6b5e"/>
-   <text x="-14" y="-34" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#18220d">LogBell</text>
+   <text x="-14" y="-34" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#18220d">Logbell</text>
    <text x="-30" y="-12" font-family="system-ui,sans-serif" font-size="10" fill="#33451f">ERROR</text>
    <text x="-30" y="2" font-family="system-ui,sans-serif" font-size="10" fill="#33451f">Gi1/0/7 down</text>
   </g>

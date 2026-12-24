@@ -1,4 +1,4 @@
-// Release acceptance for LogBell: black-box checks of one binary, through its command line, network ports and data directory.
+// Release acceptance for Logbell: black-box checks of one binary, through its command line, network ports and data directory.
 // Usage: node scripts/release/verify.cjs <path to the logbell binary> [number of load lines]
 // No dependencies beyond Node 22. Exit code 1 if any check fails.
 'use strict';

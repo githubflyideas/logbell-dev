@@ -2,8 +2,8 @@
 
 > Each measure gives: measurement function, measurement method (a reproducible command), target value, and the value measured this time.
 > Identifiers follow the 25023 naming style (characteristic abbreviation-number-G/S); before citing them externally, check each number and definition against the standard text.
-> Historical measurement environment: 4 vCPU (Intel Xeon 2.30GHz), Linux, Go 1.27.4, sender and LogBell on the same machine (conservative).
-> Re-measured 2026-12-08: 1.5-core throttled shared virtual machine, load 6–12 during measurement, sender and LogBell on the same machine. The performance rows below are all from this measurement; numbers under different conditions are not comparable.
+> Historical measurement environment: 4 vCPU (Intel Xeon 2.30GHz), Linux, Go 1.27.4, sender and Logbell on the same machine (conservative).
+> Re-measured 2026-12-08: 1.5-core throttled shared virtual machine, load 6–12 during measurement, sender and Logbell on the same machine. The performance rows below are all from this measurement; numbers under different conditions are not comparable.
 
 ## Functional suitability
 

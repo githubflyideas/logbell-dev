@@ -791,6 +791,7 @@ type LogQuery struct {
 	Host     string // device name or source IP
 	MaxSev   int    // only severity <= MaxSev (0-7); -1 means unrestricted
 	Event    string // event ID
+	Rule     string // only logs whose recorded matches include this rule name
 	BeforeID int64  // paging: only return IDs below it
 	Limit    int
 }
@@ -899,6 +900,9 @@ func queryShardMode(ctx context.Context, db *sql.DB, q LogQuery, multiToken bool
 	}
 	if q.Event != "" {
 		add("e.event = ?", q.Event)
+	}
+	if q.Rule != "" {
+		add("l.matches LIKE ?", "%"+q.Rule+"%")
 	}
 	if q.BeforeID > 0 {
 		add("l.id < ?", q.BeforeID)
