@@ -1261,5 +1261,16 @@ LB_PACK("ko",{
 "Unchanged":"변경 없음",
 "Inherit":"상속",
 "Default match mode":"기본 일치 모드",
-"Any threshold: ratio OR absolute; All thresholds: require both":"하나: 비율 또는 절대값, 모두: 둘 다 필요"
+"Any threshold: ratio OR absolute; All thresholds: require both":"하나: 비율 또는 절대값, 모두: 둘 다 필요",
+"Alert by description":"설명 기준 알림",
+"All ports":"모든 포트",
+"With description":"설명 있음",
+"Description contains keyword":"설명에 키워드 포함",
+"Drop and down only":"하락과 다운만",
+"Uplink preset":"업링크 프리셋",
+"Ports outside the filter never alert: no traffic, no link down":"필터 밖 포트는 알림 없음: 트래픽도 다운도 없음",
+"Comma-separated keywords; a port alerts when its description contains one":"쉼표로 구분한 키워드; 설명에 포함된 포트만 알림",
+"Preset: description contains uplink, core or trunk; only link down and traffic drop alert. Nothing changes until you click.":"프리셋: 설명에 uplink, core, trunk 포함; 다운과 트래픽 하락만 알림. 클릭 전에는 적용 안 됨.",
+"Type keywords first, then pick the keyword filter":"키워드를 먼저 입력한 뒤 키워드 필터를 선택하세요",
+"uplink, core, trunk":"uplink, core, trunk"
 });

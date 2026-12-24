@@ -1261,5 +1261,16 @@ LB_PACK("ur",{
 "Unchanged":"غیر تبدیل شدہ",
 "Inherit":"وراثت",
 "Default match mode":"ڈیفالٹ مماثلت موڈ",
-"Any threshold: ratio OR absolute; All thresholds: require both":"کوئی بھی: فیصد یا مطلق؛ تمام: دونوں"
+"Any threshold: ratio OR absolute; All thresholds: require both":"کوئی بھی: فیصد یا مطلق؛ تمام: دونوں",
+"Alert by description":"تفصیل کے مطابق الرٹ",
+"All ports":"تمام پورٹس",
+"With description":"تفصیل کے ساتھ",
+"Description contains keyword":"تفصیل میں کلیدی لفظ ہے",
+"Drop and down only":"صرف کمی اور ڈاؤن",
+"Uplink preset":"اپ لنک پری سیٹ",
+"Ports outside the filter never alert: no traffic, no link down":"فلٹر سے باہر پورٹس کبھی الرٹ نہیں کرتے: نہ ٹریفک، نہ ڈاؤن",
+"Comma-separated keywords; a port alerts when its description contains one":"کوما سے الگ کلیدی الفاظ؛ تفصیل میں ہو تو پورٹ الرٹ کرتا ہے",
+"Preset: description contains uplink, core or trunk; only link down and traffic drop alert. Nothing changes until you click.":"پری سیٹ: تفصیل میں uplink، core یا trunk؛ صرف ڈاؤن اور ٹریفک کمی الرٹ۔ کلک سے پہلے کچھ نہیں بدلتا۔",
+"Type keywords first, then pick the keyword filter":"پہلے کلیدی الفاظ لکھیں، پھر فلٹر منتخب کریں",
+"uplink, core, trunk":"uplink, core, trunk"
 });

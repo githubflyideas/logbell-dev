@@ -1261,5 +1261,16 @@ LB_PACK("ja",{
 "Unchanged":"変更しない",
 "Inherit":"継承",
 "Default match mode":"デフォルト判定モード",
-"Any threshold: ratio OR absolute; All thresholds: require both":"いずれか：比率または絶対値、すべて：両方必要"
+"Any threshold: ratio OR absolute; All thresholds: require both":"いずれか：比率または絶対値、すべて：両方必要",
+"Alert by description":"説明でアラート",
+"All ports":"全ポート",
+"With description":"説明あり",
+"Description contains keyword":"説明にキーワードを含む",
+"Drop and down only":"低下とダウンのみ",
+"Uplink preset":"アップリンクプリセット",
+"Ports outside the filter never alert: no traffic, no link down":"フィルタ外のポートはアラートしません（トラフィックもダウンも）",
+"Comma-separated keywords; a port alerts when its description contains one":"カンマ区切りのキーワード。説明に含まれるポートだけアラート",
+"Preset: description contains uplink, core or trunk; only link down and traffic drop alert. Nothing changes until you click.":"プリセット：説明に uplink、core、trunk を含むポートのみ、ダウンと低下だけアラート。クリックするまで無効。",
+"Type keywords first, then pick the keyword filter":"先にキーワードを入力してからキーワードフィルタを選んでください",
+"uplink, core, trunk":"uplink, core, trunk"
 });

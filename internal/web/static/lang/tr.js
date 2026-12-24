@@ -1261,5 +1261,16 @@ LB_PACK("tr",{
 "Unchanged":"Değişmedi",
 "Inherit":"Devral",
 "Default match mode":"Varsayılan eşleşme modu",
-"Any threshold: ratio OR absolute; All thresholds: require both":"Herhangi: yüzde veya mutlak; Tümü: ikisi de"
+"Any threshold: ratio OR absolute; All thresholds: require both":"Herhangi: yüzde veya mutlak; Tümü: ikisi de",
+"Alert by description":"Açıklamaya göre uyar",
+"All ports":"Tüm portlar",
+"With description":"Açıklamalı",
+"Description contains keyword":"Açıklama anahtar kelime içeriyor",
+"Drop and down only":"Yalnızca düşüş ve down",
+"Uplink preset":"Uplink ön ayarı",
+"Ports outside the filter never alert: no traffic, no link down":"Filtre dışı portlar hiç uyarmaz: trafik de yok, link down da",
+"Comma-separated keywords; a port alerts when its description contains one":"Virgülle ayrılmış anahtar kelimeler; açıklama birini içerirse port uyarır",
+"Preset: description contains uplink, core or trunk; only link down and traffic drop alert. Nothing changes until you click.":"Ön ayar: açıklama uplink, core veya trunk içerir; yalnızca link down ve trafik düşüşü uyarır. Tıklayana kadar değişmez.",
+"Type keywords first, then pick the keyword filter":"Önce anahtar kelimeleri yazın, sonra filtreyi seçin",
+"uplink, core, trunk":"uplink, core, trunk"
 });

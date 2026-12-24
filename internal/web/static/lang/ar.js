@@ -1261,5 +1261,16 @@ LB_PACK("ar",{
 "Unchanged":"دون تغيير",
 "Inherit":"وراثة",
 "Default match mode":"الوضع الافتراضي",
-"Any threshold: ratio OR absolute; All thresholds: require both":"أي: نسبة أو قيمة مطلقة؛ الكل: كلاهما"
+"Any threshold: ratio OR absolute; All thresholds: require both":"أي: نسبة أو قيمة مطلقة؛ الكل: كلاهما",
+"Alert by description":"التنبيه حسب الوصف",
+"All ports":"كل المنافذ",
+"With description":"مع وصف",
+"Description contains keyword":"الوصف يحتوي كلمة مفتاحية",
+"Drop and down only":"الهبوط والانقطاع فقط",
+"Uplink preset":"إعداد الوصلة الصاعدة",
+"Ports outside the filter never alert: no traffic, no link down":"المنافذ خارج المرشح لا تنبّه أبدا: لا حركة ولا انقطاع",
+"Comma-separated keywords; a port alerts when its description contains one":"كلمات مفصولة بفواصل؛ ينبّه المنفذ إذا احتوى وصفه إحداها",
+"Preset: description contains uplink, core or trunk; only link down and traffic drop alert. Nothing changes until you click.":"إعداد مسبق: الوصف يحتوي uplink أو core أو trunk؛ ينبّه فقط الانقطاع وهبوط الحركة. لا يتغير شيء قبل النقر.",
+"Type keywords first, then pick the keyword filter":"اكتب الكلمات أولا ثم اختر مرشح الكلمات",
+"uplink, core, trunk":"uplink, core, trunk"
 });

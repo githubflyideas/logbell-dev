@@ -1261,5 +1261,16 @@ LB_PACK("ru",{
 "Unchanged":"Без изменений",
 "Inherit":"Наследовать",
 "Default match mode":"Режим по умолчанию",
-"Any threshold: ratio OR absolute; All thresholds: require both":"Любой: процент или абсолют; Все: оба"
+"Any threshold: ratio OR absolute; All thresholds: require both":"Любой: процент или абсолют; Все: оба",
+"Alert by description":"Оповещать по описанию",
+"All ports":"Все порты",
+"With description":"С описанием",
+"Description contains keyword":"Описание содержит ключевое слово",
+"Drop and down only":"Только падение и down",
+"Uplink preset":"Пресет аплинка",
+"Ports outside the filter never alert: no traffic, no link down":"Порты вне фильтра никогда не оповещают: ни трафик, ни down",
+"Comma-separated keywords; a port alerts when its description contains one":"Ключевые слова через запятую; порт оповещает, если описание содержит одно из них",
+"Preset: description contains uplink, core or trunk; only link down and traffic drop alert. Nothing changes until you click.":"Пресет: описание содержит uplink, core или trunk; оповещают только down и падение трафика. До клика ничего не меняется.",
+"Type keywords first, then pick the keyword filter":"Сначала введите ключевые слова, затем выберите фильтр",
+"uplink, core, trunk":"uplink, core, trunk"
 });

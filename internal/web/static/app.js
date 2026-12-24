@@ -716,6 +716,10 @@ const ACT={
  monToggleAllSel:(a,el)=>monToggleAllSel(a,el),
  monSetPortMatch:(i,el)=>monSetPortMatch(i,el),
  monSetDevMatch:(i,el)=>monSetDevMatch(i,el),
+ monSetDescFilter:(i,el)=>monSetDescFilter(i,el),
+ monSetDescKeywords:(i,el)=>monSetDescKeywords(i,el),
+ monSetDropOnly:(i,el)=>monSetDropOnly(i,el),
+ monUplinkPreset:(i,el)=>monUplinkPreset(i,el),
  renderMonitored:()=>renderMonitored(),
  pmSetFilt:(di,el)=>pmSetFilt(di,el),
  pmAdvToggle:()=>pmAdvToggle(),
@@ -783,7 +787,7 @@ function pmLabel(d,p,state){
 }
 function pmDirty(d){
  const old=pmBase.get(d)?.device;
- return !old || ['enabled','interval_sec','confirm','port','community','snmp_version','v3_user','v3_auth_proto','v3_auth_pass','v3_priv_proto','v3_priv_pass','default_match_mode'].some(k=>(old[k]||'')!==(d[k]||'')) ||
+ return !old || ['enabled','interval_sec','confirm','port','community','snmp_version','v3_user','v3_auth_proto','v3_auth_pass','v3_priv_proto','v3_priv_pass','default_match_mode','desc_filter','desc_keywords','drop_only'].some(k=>(old[k]||'')!==(d[k]||'')) ||
  d.ports.some(p=>pmState(d,p)!=='Saved');
 }
 function pmLock(busy){
@@ -1011,8 +1015,8 @@ function renderPortMon(){
 // PUT replaces the entire inventory. Partial operations must merge by ifIndex
 // into the persisted snapshot, never splice or re-index the rendered draft.
 function pmConfig(d,ports){
- const {id,name,addr,port,enabled,interval_sec,confirm,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps,default_match_mode}=d;
- return {id,name,addr,port:port||161,...pmCredOf(d),enabled,interval_sec,confirm,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps,default_match_mode:default_match_mode||'',ports};
+ const {id,name,addr,port,enabled,interval_sec,confirm,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps,default_match_mode,desc_filter,desc_keywords,drop_only}=d;
+ return {id,name,addr,port:port||161,...pmCredOf(d),enabled,interval_sec,confirm,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps,default_match_mode:default_match_mode||'',desc_filter:desc_filter||'',desc_keywords:desc_keywords||'',drop_only:!!drop_only,ports};
 }
 async function pmPersist(mode,target,indices=new Set()){
  if(pmBusy||!pmReady)return;
@@ -1183,7 +1187,7 @@ async function loadMonitored(){
  if(btn){btn.disabled=true;btn.textContent='Refreshing…'}
  try{const devs=await get('/api/v1/portmon');
   if(seq!==MON_SEQ)return;
-  MON=[];MON_DEVS=devs.filter(d=>(d.ports||[]).some(pr=>pr.enabled)).map(d=>({device:d.name||d.addr,devId:d.id,addr:d.addr,default_match_mode:d.default_match_mode||''}));MON_ERRS=devs.filter(d=>d.enabled&&d.last_error).map(d=>(d.name||d.addr)+' ('+d.addr+'): '+d.last_error);
+  MON=[];MON_DEVS=devs.filter(d=>(d.ports||[]).some(pr=>pr.enabled)).map(d=>({device:d.name||d.addr,devId:d.id,addr:d.addr,default_match_mode:d.default_match_mode||'',desc_filter:d.desc_filter||'',desc_keywords:d.desc_keywords||'',drop_only:!!d.drop_only}));MON_ERRS=devs.filter(d=>d.enabled&&d.last_error).map(d=>(d.name||d.addr)+' ('+d.addr+'): '+d.last_error);
   if(!MON_TIMER)MON_TIMER=setInterval(()=>{if(location.hash==='#monitored'&&!document.hidden)loadMonitored()},5000);
   for(const d of devs){const live=Object.fromEntries((d.live||[]).map(x=>[x.index,x]));
    for(const pr of d.ports||[])if(pr.enabled)MON.push({_i:MON.length,device:d.name||d.addr,devId:d.id,addr:d.addr,devEnabled:!!d.enabled,lastError:d.last_error||'',default_match_mode:d.default_match_mode||'',...pr,live:live[pr.index]||{}})}
@@ -1224,7 +1228,12 @@ function renderMonitored(){
  const selN=MON.filter(x=>MON_SEL.has(monKey(x))).length;
  for(const id of['monBatchEdit','monBatchDel']){const b=$(id);if(b){b.style.display=adm?'':'none';b.disabled=!selN}}
  const sn=$('monSelN');if(sn)sn.textContent=adm&&selN?LBF('{1} selected',selN):'';
- const md=$('monMatchDefaults');if(md)md.innerHTML=MON_DEVS.map((d,i)=>'<label>'+esc(d.device)+' Default match mode '+(adm?'<select data-change="monSetDevMatch" data-arg="'+i+'" title="Any threshold: ratio OR absolute; All thresholds: require both"><option value="any"'+(d.default_match_mode!=='all'?' selected':'')+'>Any threshold</option><option value="all"'+(d.default_match_mode==='all'?' selected':'')+'>All thresholds</option></select>':'<b>'+LB.tr(d.default_match_mode==='all'?'All thresholds':'Any threshold')+'</b>')+'</label>').join('');
+ const md=$('monMatchDefaults');if(md)md.innerHTML=MON_DEVS.map((d,i)=>'<span style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap"><label>'+esc(d.device)+' '+LB.tr('Default match mode')+' '+(adm?'<select data-change="monSetDevMatch" data-arg="'+i+'" title="Any threshold: ratio OR absolute; All thresholds: require both"><option value="any"'+(d.default_match_mode!=='all'?' selected':'')+'>'+LB.tr('Any threshold')+'</option><option value="all"'+(d.default_match_mode==='all'?' selected':'')+'>'+LB.tr('All thresholds')+'</option></select>':'<b>'+LB.tr(d.default_match_mode==='all'?'All thresholds':'Any threshold')+'</b>')+'</label>'
+ +'<label>'+LB.tr('Alert by description')+' '+(adm?'<select data-change="monSetDescFilter" data-arg="'+i+'" title="'+esc(LB.tr('Ports outside the filter never alert: no traffic, no link down'))+'"><option value=""'+(!d.desc_filter?' selected':'')+'>'+LB.tr('All ports')+'</option><option value="described"'+(d.desc_filter==='described'?' selected':'')+'>'+LB.tr('With description')+'</option><option value="keyword"'+(d.desc_filter==='keyword'?' selected':'')+'>'+LB.tr('Description contains keyword')+'</option></select>':'<b>'+LB.tr(d.desc_filter==='described'?'With description':d.desc_filter==='keyword'?'Description contains keyword':'All ports')+'</b>')+'</label>'
+ +(d.desc_filter==='keyword'?(adm?'<input size="22" data-change="monSetDescKeywords" data-arg="'+i+'" value="'+esc(d.desc_keywords)+'" placeholder="uplink, core, trunk" title="'+esc(LB.tr('Comma-separated keywords; a port alerts when its description contains one'))+'">':'<b>'+esc(d.desc_keywords)+'</b>'):'')
+ +(adm?'<label><input type="checkbox" data-change="monSetDropOnly" data-arg="'+i+'"'+(d.drop_only?' checked':'')+'> '+LB.tr('Drop and down only')+'</label>'
+ +'<button data-click="monUplinkPreset" data-arg="'+i+'" title="'+esc(LB.tr('Preset: description contains uplink, core or trunk; only link down and traffic drop alert. Nothing changes until you click.'))+'">'+LB.tr('Uplink preset')+'</button>':'')
+ +'</span>').join('');
  const allSel=adm&&rows.length>0&&rows.every(x=>MON_SEL.has(monKey(x)));
  $('monTbl').innerHTML='<tr>'+(adm?'<th style="width:34px"><input type="checkbox" data-change="monToggleAllSel" aria-label="Select all visible" title="Select all visible"'+(allSel?' checked':'')+'></th>':'')+th('device','Devices')+th('port','Port')+th('status','Status')+th('in','In Mbps / baseline')+th('out','Out Mbps / baseline')+th('tag','Tag')+'<th>Threshold</th><th>Match mode</th>'+(adm?'<th>Action</th>':'')+'</tr>'+
  (rows.map(x=>{const known=!!x.live.updated_at,up=known&&x.live.oper_status===1;
@@ -1254,6 +1263,30 @@ async function monSetPortMatch(i,el){
 async function monSetDevMatch(i,el){
  const x=MON_DEVS[i];if(!x)return;el.disabled=true;
  try{await monApplyMatch(cfg=>{if(monSameDev(cfg,x))cfg.default_match_mode=el.value});
+  toast('Saved')}catch(e){toast(e.message,'bad')}
+ loadMonitored()}
+async function monSetDescFilter(i,el){
+ const x=MON_DEVS[i];if(!x)return;
+ if(el.value==='keyword'&&!x.desc_keywords){toast(LB.tr('Type keywords first, then pick the keyword filter'),'bad');loadMonitored();return}
+ el.disabled=true;
+ try{await monApplyMatch(cfg=>{if(monSameDev(cfg,x))cfg.desc_filter=el.value});
+  toast('Saved')}catch(e){toast(e.message,'bad')}
+ loadMonitored()}
+async function monSetDescKeywords(i,el){
+ const x=MON_DEVS[i];if(!x)return;el.disabled=true;
+ try{await monApplyMatch(cfg=>{if(monSameDev(cfg,x))cfg.desc_keywords=el.value});
+  toast('Saved')}catch(e){toast(e.message,'bad')}
+ loadMonitored()}
+async function monSetDropOnly(i,el){
+ const x=MON_DEVS[i];if(!x)return;el.disabled=true;
+ try{await monApplyMatch(cfg=>{if(monSameDev(cfg,x))cfg.drop_only=el.checked});
+  toast('Saved')}catch(e){toast(e.message,'bad')}
+ loadMonitored()}
+// Uplink preset: opt-in only. The default stays all ports; clicking
+// sets the keyword filter and drop-and-down-only in one save.
+async function monUplinkPreset(i,el){
+ const x=MON_DEVS[i];if(!x)return;el.disabled=true;
+ try{await monApplyMatch(cfg=>{if(monSameDev(cfg,x)){cfg.desc_filter='keyword';cfg.desc_keywords='uplink, core, trunk';cfg.drop_only=true}});
   toast('Saved')}catch(e){toast(e.message,'bad')}
  loadMonitored()}
 async function monEdit(i){

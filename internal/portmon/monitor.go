@@ -62,8 +62,21 @@ type DeviceConfig struct {
 	DefaultAbsDown float64 `json:"default_abs_down_mbps"`
 	// DefaultMatchMode is "any" (ratio OR absolute, also the empty
 	// value) or "all" (every enabled ratio and absolute threshold).
-	DefaultMatchMode string     `json:"default_match_mode,omitempty"`
-	Ports            []PortRule `json:"ports"`
+	DefaultMatchMode string `json:"default_match_mode,omitempty"`
+	// DescFilter limits alerting by port description (ifAlias): ""
+	// (all ports, the default), "described" (only ports with a
+	// description), or "keyword" (description contains one of
+	// DescKeywords). Ports outside the filter never alert, neither
+	// traffic nor link down; they are still polled and shown.
+	DescFilter string `json:"desc_filter,omitempty"`
+	// DescKeywords is the comma-separated keyword list for the
+	// "keyword" description filter, matched case-insensitively.
+	DescKeywords string `json:"desc_keywords,omitempty"`
+	// DropOnly suppresses traffic surge alerts; only traffic drop
+	// and link down alert. The uplink preset sets it together with
+	// a keyword filter, but nothing is on by default.
+	DropOnly bool       `json:"drop_only,omitempty"`
+	Ports    []PortRule `json:"ports"`
 }
 
 // Credentials returns the SNMP credentials for this device.
@@ -130,15 +143,17 @@ type dirState struct {
 }
 
 type portRuntime struct {
-	lastInTime  time.Time
-	lastOutTime time.Time
-	lastIn      uint64
-	lastOut     uint64
-	hasLastIn   bool
-	hasLastOut  bool
-	in          dirState
-	out         dirState
-	status      PortStatus
+	downRun      int  // consecutive polls with the link down
+	downAlerting bool // a link-down alert is outstanding
+	lastInTime   time.Time
+	lastOutTime  time.Time
+	lastIn       uint64
+	lastOut      uint64
+	hasLastIn    bool
+	hasLastOut   bool
+	in           dirState
+	out          dirState
+	status       PortStatus
 }
 
 type deviceRuntime struct {
@@ -372,6 +387,68 @@ func normalizeDevice(d *DeviceConfig) {
 		d.Ports[i].MatchMode = normalizeMatchMode(d.Ports[i].MatchMode)
 	}
 	d.DefaultMatchMode = normalizeMatchMode(d.DefaultMatchMode)
+	d.DescFilter = normalizeDescFilter(d.DescFilter)
+	d.DescKeywords = normalizeDescKeywords(d.DescKeywords)
+}
+
+// normalizeDescFilter canonicalizes a description filter. "all" folds
+// into "" so the default stays absent from saved config. Unknown
+// values are lower-cased and left for validateDevices to reject.
+func normalizeDescFilter(f string) string {
+	f = strings.ToLower(strings.TrimSpace(f))
+	if f == "all" {
+		return ""
+	}
+	return f
+}
+
+func validDescFilter(f string) bool {
+	switch strings.ToLower(strings.TrimSpace(f)) {
+	case "", "all", "described", "keyword":
+		return true
+	}
+	return false
+}
+
+// descKeywordList splits the stored keyword list on commas (half- and
+// full-width) and semicolons, trimming blanks.
+func descKeywordList(s string) []string {
+	var out []string
+	for _, kw := range strings.FieldsFunc(s, func(r rune) bool {
+		return r == ',' || r == '，' || r == ';' || r == '；'
+	}) {
+		if kw = strings.TrimSpace(kw); kw != "" {
+			out = append(out, kw)
+		}
+	}
+	return out
+}
+
+func normalizeDescKeywords(s string) string {
+	return strings.Join(descKeywordList(s), ", ")
+}
+
+// descFilterMatches reports whether a port with this description may
+// alert under the device filter. The live ifAlias wins; the saved
+// rule alias is the fallback when a poll returns none.
+func descFilterMatches(d DeviceConfig, rule PortRule, info PortInfo) bool {
+	alias := strings.TrimSpace(info.Alias)
+	if alias == "" {
+		alias = strings.TrimSpace(rule.Alias)
+	}
+	switch normalizeDescFilter(d.DescFilter) {
+	case "described":
+		return alias != ""
+	case "keyword":
+		low := strings.ToLower(alias)
+		for _, kw := range descKeywordList(d.DescKeywords) {
+			if strings.Contains(low, strings.ToLower(kw)) {
+				return true
+			}
+		}
+		return false
+	}
+	return true
 }
 
 // normalizeMatchMode canonicalizes a match mode. An explicit "any" is
@@ -440,6 +517,21 @@ func validateDevices(devs []DeviceConfig) error {
 		}
 		if !validMatchMode(d.DefaultMatchMode) {
 			return fmt.Errorf("invalid default_match_mode %q (must be any or all)", d.DefaultMatchMode)
+		}
+		if !validDescFilter(d.DescFilter) {
+			return fmt.Errorf("invalid desc_filter %q (must be all, described or keyword)", d.DescFilter)
+		}
+		kws := descKeywordList(d.DescKeywords)
+		if normalizeDescFilter(d.DescFilter) == "keyword" && len(kws) == 0 {
+			return errors.New("desc_keywords is required when desc_filter is keyword")
+		}
+		if len(kws) > 32 {
+			return errors.New("too many desc_keywords (at most 32)")
+		}
+		for _, kw := range kws {
+			if len(kw) > 64 {
+				return errors.New("a desc_keywords entry is too long (at most 64 characters)")
+			}
 		}
 		if len(d.Ports) > maxPortsPerDev {
 			return fmt.Errorf("too many ports on one device (at most %d)", maxPortsPerDev)
@@ -950,6 +1042,18 @@ func (m *Monitor) ingestLocked(d DeviceConfig, dr *deviceRuntime, ports []PortIn
 		pr.status.UpdatedAt = &updated
 		pr.status.NoIn = info.NoIn
 		pr.status.NoOut = info.NoOut
+		// Description filter: a port outside it never alerts. Clear
+		// any outstanding alert state silently (no recovery notice
+		// for an alert the operator just filtered away) and keep
+		// sampling below so baselines stay fresh.
+		alertOK := descFilterMatches(d, rule, info)
+		if !alertOK {
+			pr.in.alerting, pr.out.alerting = "", ""
+			pr.in.upRun, pr.in.downRun, pr.out.upRun, pr.out.downRun = 0, 0, 0, 0
+			pr.downRun, pr.downAlerting = 0, false
+		} else if a := evalLink(d, rule, info, pr, now); a != nil {
+			alerts = append(alerts, *a)
+		}
 		if info.NoIn {
 			pr.status.HasIn = false
 		}
@@ -969,8 +1073,12 @@ func (m *Monitor) ingestLocked(d DeviceConfig, dr *deviceRuntime, ports []PortIn
 				pr.lastInTime = now
 				pr.lastIn = info.InOctets
 				if inOK {
-					if a := evalDirection(d, rule, info, "inbound", &pr.in, inRate, now); a != nil {
-						alerts = append(alerts, *a)
+					if alertOK {
+						if a := evalDirection(d, rule, info, "inbound", &pr.in, inRate, now); a != nil {
+							alerts = append(alerts, *a)
+						}
+					} else {
+						recordSample(&pr.in, inRate)
 					}
 					pr.status.InMbps = inRate
 					pr.status.HasIn = true
@@ -991,8 +1099,12 @@ func (m *Monitor) ingestLocked(d DeviceConfig, dr *deviceRuntime, ports []PortIn
 				pr.lastOutTime = now
 				pr.lastOut = info.OutOctets
 				if outOK {
-					if a := evalDirection(d, rule, info, "outbound", &pr.out, outRate, now); a != nil {
-						alerts = append(alerts, *a)
+					if alertOK {
+						if a := evalDirection(d, rule, info, "outbound", &pr.out, outRate, now); a != nil {
+							alerts = append(alerts, *a)
+						}
+					} else {
+						recordSample(&pr.out, outRate)
 					}
 					pr.status.OutMbps = outRate
 					pr.status.HasOut = true
@@ -1046,6 +1158,9 @@ func evalDirection(d DeviceConfig, rule PortRule, info PortInfo, dir string, st 
 			isSpike = (upPct > 0 || absUp > 0) && (upPct <= 0 || upPctHit) && (absUp <= 0 || absUpHit)
 		} else {
 			isSpike = upPctHit || absUpHit
+		}
+		if d.DropOnly {
+			isSpike = false // drop-and-down-only rule: surges never alert
 		}
 		if !isSpike {
 			hitUp = nil
@@ -1157,6 +1272,80 @@ func evalDirection(d DeviceConfig, rule PortRule, info PortInfo, dir string, st 
 			Recovered: true,
 			Message:   fmt.Sprintf("%s %s %s traffic recovered: baseline %.2f → current %.2f Mbps (%+.2f Mbps)", d.Name, portLabel, dir, base, cur, delta),
 			Details:   attrs,
+		}
+	}
+	return nil
+}
+
+// recordSample keeps a filtered-out port's baseline fresh without
+// alerting, so it is ready if the filter later lets it through.
+func recordSample(st *dirState, cur float64) {
+	st.lastRate = cur
+	st.samples = append(st.samples, cur)
+	if len(st.samples) > baselineWindow {
+		st.samples = st.samples[len(st.samples)-baselineWindow:]
+	}
+	st.lastBase = math.Round(median(st.samples)*100) / 100
+}
+
+// evalLink alerts on link down after Confirm consecutive down polls
+// and on recovery when the link returns. OperStatus 0 means the
+// device returned nothing for this port: neither down nor recovery.
+func evalLink(d DeviceConfig, rule PortRule, info PortInfo, pr *portRuntime, now time.Time) *rules.Alert {
+	if info.OperStatus == 0 {
+		return nil
+	}
+	portLabel := info.Name
+	if info.Alias != "" {
+		portLabel = fmt.Sprintf("%s (%s)", info.Name, info.Alias)
+	}
+	if rule.Tag != "" {
+		portLabel = fmt.Sprintf("%s [%s]", portLabel, rule.Tag)
+	}
+	var attrs []string
+	if rule.Tag != "" {
+		attrs = append(attrs, "tag: "+rule.Tag)
+	}
+	if info.Alias != "" {
+		attrs = append(attrs, "description: "+info.Alias)
+	}
+	key := fmt.Sprintf("%s/%s/link", d.Name, info.Name)
+	if info.OperStatus == 1 {
+		pr.downRun = 0
+		if pr.downAlerting {
+			pr.downAlerting = false
+			return &rules.Alert{
+				Time:      now,
+				Rule:      "Port link down",
+				Severity:  "info",
+				Level:     "info",
+				Key:       key,
+				Source:    "traffic",
+				Host:      d.Name,
+				Addr:      d.Addr,
+				Recovered: true,
+				Message:   fmt.Sprintf("%s %s link is up again", d.Name, portLabel),
+				Details:   attrs,
+			}
+		}
+		return nil
+	}
+	pr.downRun++
+	if !pr.downAlerting && pr.downRun >= d.Confirm {
+		pr.downAlerting = true
+		return &rules.Alert{
+			Time:     now,
+			Rule:     "Port link down",
+			Severity: "warning",
+			Level:    "warning",
+			Key:      key,
+			Source:   "traffic",
+			Host:     d.Name,
+			Addr:     d.Addr,
+			Count:    pr.downRun,
+			Window:   fmt.Sprintf("%ds×%d", d.IntervalSec, d.Confirm),
+			Message:  fmt.Sprintf("%s %s link is down", d.Name, portLabel),
+			Details:  attrs,
 		}
 	}
 	return nil

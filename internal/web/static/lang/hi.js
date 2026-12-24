@@ -1261,5 +1261,16 @@ LB_PACK("hi",{
 "Unchanged":"अपरिवर्तित",
 "Inherit":"विरासत",
 "Default match mode":"डिफ़ॉल्ट मिलान मोड",
-"Any threshold: ratio OR absolute; All thresholds: require both":"कोई भी: प्रतिशत या निरपेक्ष; सभी: दोनों"
+"Any threshold: ratio OR absolute; All thresholds: require both":"कोई भी: प्रतिशत या निरपेक्ष; सभी: दोनों",
+"Alert by description":"विवरण के अनुसार अलर्ट",
+"All ports":"सभी पोर्ट",
+"With description":"विवरण सहित",
+"Description contains keyword":"विवरण में कीवर्ड है",
+"Drop and down only":"केवल गिरावट और डाउन",
+"Uplink preset":"अपलिंक प्रीसेट",
+"Ports outside the filter never alert: no traffic, no link down":"फ़िल्टर के बाहर के पोर्ट कभी अलर्ट नहीं करते: न ट्रैफ़िक, न डाउन",
+"Comma-separated keywords; a port alerts when its description contains one":"अल्पविराम से अलग कीवर्ड; विवरण में हो तो पोर्ट अलर्ट करता है",
+"Preset: description contains uplink, core or trunk; only link down and traffic drop alert. Nothing changes until you click.":"प्रीसेट: विवरण में uplink, core या trunk; केवल डाउन और ट्रैफ़िक गिरावट अलर्ट। क्लिक से पहले कुछ नहीं बदलता।",
+"Type keywords first, then pick the keyword filter":"पहले कीवर्ड लिखें, फिर कीवर्ड फ़िल्टर चुनें",
+"uplink, core, trunk":"uplink, core, trunk"
 });

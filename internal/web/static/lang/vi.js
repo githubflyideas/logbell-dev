@@ -1261,5 +1261,16 @@ LB_PACK("vi",{
 "Unchanged":"Không đổi",
 "Inherit":"Kế thừa",
 "Default match mode":"Chế độ mặc định",
-"Any threshold: ratio OR absolute; All thresholds: require both":"Bất kỳ: phần trăm hoặc tuyệt đối; Tất cả: cả hai"
+"Any threshold: ratio OR absolute; All thresholds: require both":"Bất kỳ: phần trăm hoặc tuyệt đối; Tất cả: cả hai",
+"Alert by description":"Cảnh báo theo mô tả",
+"All ports":"Tất cả cổng",
+"With description":"Có mô tả",
+"Description contains keyword":"Mô tả chứa từ khóa",
+"Drop and down only":"Chỉ giảm và down",
+"Uplink preset":"Cài sẵn uplink",
+"Ports outside the filter never alert: no traffic, no link down":"Cổng ngoài bộ lọc không bao giờ cảnh báo: không lưu lượng, không down",
+"Comma-separated keywords; a port alerts when its description contains one":"Từ khóa cách nhau bằng dấu phẩy; cổng cảnh báo khi mô tả chứa một từ",
+"Preset: description contains uplink, core or trunk; only link down and traffic drop alert. Nothing changes until you click.":"Cài sẵn: mô tả chứa uplink, core hoặc trunk; chỉ cảnh báo down và giảm lưu lượng. Chưa nhấp thì không đổi.",
+"Type keywords first, then pick the keyword filter":"Nhập từ khóa trước, rồi chọn bộ lọc từ khóa",
+"uplink, core, trunk":"uplink, core, trunk"
 });

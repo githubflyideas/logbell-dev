@@ -1261,5 +1261,16 @@ LB_PACK("bn",{
 "Unchanged":"অপরিবর্তিত",
 "Inherit":"উত্তরাধিকার",
 "Default match mode":"ডিফল্ট মিল মোড",
-"Any threshold: ratio OR absolute; All thresholds: require both":"যেকোনো: শতাংশ বা পরম; সব: দুটোই"
+"Any threshold: ratio OR absolute; All thresholds: require both":"যেকোনো: শতাংশ বা পরম; সব: দুটোই",
+"Alert by description":"বিবরণ অনুযায়ী সতর্কতা",
+"All ports":"সব পোর্ট",
+"With description":"বিবরণসহ",
+"Description contains keyword":"বিবরণে কীওয়ার্ড আছে",
+"Drop and down only":"শুধু পতন ও ডাউন",
+"Uplink preset":"আপলিংক প্রিসেট",
+"Ports outside the filter never alert: no traffic, no link down":"ফিল্টারের বাইরের পোর্ট কখনো সতর্ক করে না: ট্রাফিকও না, ডাউনও না",
+"Comma-separated keywords; a port alerts when its description contains one":"কমা দিয়ে আলাদা কীওয়ার্ড; বিবরণে থাকলে পোর্ট সতর্ক করে",
+"Preset: description contains uplink, core or trunk; only link down and traffic drop alert. Nothing changes until you click.":"প্রিসেট: বিবরণে uplink, core বা trunk; শুধু ডাউন ও ট্রাফিক পতন সতর্ক করে। ক্লিকের আগে কিছু বদলায় না।",
+"Type keywords first, then pick the keyword filter":"আগে কীওয়ার্ড লিখুন, তারপর কীওয়ার্ড ফিল্টার বাছুন",
+"uplink, core, trunk":"uplink, core, trunk"
 });

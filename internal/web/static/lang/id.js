@@ -1261,5 +1261,16 @@ LB_PACK("id",{
 "Unchanged":"Tidak berubah",
 "Inherit":"Warisi",
 "Default match mode":"Mode default",
-"Any threshold: ratio OR absolute; All thresholds: require both":"Mana pun: persen atau absolut; Semua: keduanya"
+"Any threshold: ratio OR absolute; All thresholds: require both":"Mana pun: persen atau absolut; Semua: keduanya",
+"Alert by description":"Peringatan menurut deskripsi",
+"All ports":"Semua port",
+"With description":"Dengan deskripsi",
+"Description contains keyword":"Deskripsi berisi kata kunci",
+"Drop and down only":"Hanya turun dan down",
+"Uplink preset":"Preset uplink",
+"Ports outside the filter never alert: no traffic, no link down":"Port di luar filter tidak pernah memberi peringatan: tanpa trafik, tanpa link down",
+"Comma-separated keywords; a port alerts when its description contains one":"Kata kunci dipisah koma; port memberi peringatan bila deskripsinya berisi salah satu",
+"Preset: description contains uplink, core or trunk; only link down and traffic drop alert. Nothing changes until you click.":"Preset: deskripsi berisi uplink, core, atau trunk; hanya link down dan penurunan trafik. Tidak berubah sebelum diklik.",
+"Type keywords first, then pick the keyword filter":"Ketik kata kunci dulu, lalu pilih filter kata kunci",
+"uplink, core, trunk":"uplink, core, trunk"
 });

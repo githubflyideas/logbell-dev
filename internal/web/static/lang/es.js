@@ -1261,5 +1261,16 @@ LB_PACK("es",{
 "Unchanged":"Sin cambios",
 "Inherit":"Heredar",
 "Default match mode":"Modo de coincidencia predeterminado",
-"Any threshold: ratio OR absolute; All thresholds: require both":"Cualquiera: porcentaje o absoluto; Todos: ambos"
+"Any threshold: ratio OR absolute; All thresholds: require both":"Cualquiera: porcentaje o absoluto; Todos: ambos",
+"Alert by description":"Alertar por descripción",
+"All ports":"Todos los puertos",
+"With description":"Con descripción",
+"Description contains keyword":"La descripción contiene palabra clave",
+"Drop and down only":"Solo caída y down",
+"Uplink preset":"Preajuste de enlace ascendente",
+"Ports outside the filter never alert: no traffic, no link down":"Los puertos fuera del filtro nunca alertan: ni tráfico ni enlace caído",
+"Comma-separated keywords; a port alerts when its description contains one":"Palabras clave separadas por comas; un puerto alerta si su descripción contiene una",
+"Preset: description contains uplink, core or trunk; only link down and traffic drop alert. Nothing changes until you click.":"Preajuste: la descripción contiene uplink, core o trunk; solo alertan enlace caído y caída de tráfico. Nada cambia hasta hacer clic.",
+"Type keywords first, then pick the keyword filter":"Escriba primero las palabras clave y luego elija el filtro",
+"uplink, core, trunk":"uplink, core, trunk"
 });
