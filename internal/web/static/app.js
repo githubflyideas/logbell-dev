@@ -766,7 +766,7 @@ function pmRememberDeleted(d){
  if(!ports.length)return;
  pmDeleted.set(pmAddrKey(d.addr,d.port),{name:d.name,port:d.port||161,enabled:d.enabled,interval_sec:d.interval_sec,confirm:d.confirm,ports});
 }
-const pmFields=['enabled','tag','min_mbps','up_pct','down_pct','abs_up_mbps','abs_down_mbps','name','alias','speed_mbps','oper_status'];
+const pmFields=['enabled','tag','min_mbps','up_pct','down_pct','abs_up_mbps','abs_down_mbps','match_mode','name','alias','speed_mbps','oper_status'];
 function pmRemember(d,saved){
  pmBase.set(d,{device:saved,ports:new Map((saved.ports||[]).map(p=>[p.index,p]))});
 }
@@ -781,7 +781,7 @@ function pmLabel(d,p,state){
 }
 function pmDirty(d){
  const old=pmBase.get(d)?.device;
- return !old || ['enabled','interval_sec','confirm','port','community','snmp_version','v3_user','v3_auth_proto','v3_auth_pass','v3_priv_proto','v3_priv_pass'].some(k=>old[k]!==d[k]) ||
+ return !old || ['enabled','interval_sec','confirm','port','community','snmp_version','v3_user','v3_auth_proto','v3_auth_pass','v3_priv_proto','v3_priv_pass','default_match_mode'].some(k=>(old[k]||'')!==(d[k]||'')) ||
  d.ports.some(p=>pmState(d,p)!=='Saved');
 }
 function pmLock(busy){
@@ -967,11 +967,13 @@ function renderPortMon(){
    <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:down_pct" value="${pmNum(pr.down_pct)}"></td>
    <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:abs_up_mbps" value="${pmNum(pr.abs_up_mbps)}"></td>
    <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:abs_down_mbps" value="${pmNum(pr.abs_down_mbps)}"></td>
+   <td><select style="width:92px" data-pm="${di}:${pi}:match_mode" title="Any threshold: ratio OR absolute; All thresholds: require both"><option value=""${!pr.match_mode?' selected':''}>Inherit</option><option value="any"${pr.match_mode==='any'?' selected':''}>Any threshold</option><option value="all"${pr.match_mode==='all'?' selected':''}>All thresholds</option></select></td>
    <td style="white-space:nowrap"><button data-click="pmSaveOnePort" data-arg="${di}:${pi}" title="Save this port to the configuration">Save port</button> <button class="btn-d" data-click="pmRemovePort" data-arg="${di}:${pi}">Delete</button></td></tr>`}).join('');
   return `<div class="card" id="pmBox${di}" style="margin-top:12px"><div class="toolbar"><b>${esc(d.name)}</b><span class="hint">${pmAddrShow(d)}</span>
    <label><input type="checkbox" data-pmd="${di}:enabled" ${d.enabled?'checked':''}> Enabled</label>
    <label>Interval (s) <input size="4" type="number" min="10" max="3600" data-pmd="${di}:interval_sec" value="${d.interval_sec||60}"></label>
    <label>Confirm count <input size="3" type="number" min="1" max="20" data-pmd="${di}:confirm" value="${d.confirm||2}"></label>
+   <label>Default match mode <select data-pmd="${di}:default_match_mode" title="Any threshold: ratio OR absolute; All thresholds: require both"><option value="any"${d.default_match_mode!=='all'?' selected':''}>Any threshold</option><option value="all"${d.default_match_mode==='all'?' selected':''}>All thresholds</option></select></label>
    <label>community <input type="password" size="12" data-pmd="${di}:community" value="${esc(d.community||'')}" placeholder="public" title="community (optional, blank = public)" autocomplete="off"></label>
    <label>Port <input type="number" min="1" max="65535" size="5" style="width:72px" data-pmd="${di}:port" value="${d.port||161}"></label>
    <button data-click="pmDevAdv" data-arg="${di}">Advanced</button>
@@ -1001,7 +1003,7 @@ function renderPortMon(){
     <button data-click="pmInvert" data-arg="${di}">Invert selection</button>
     <span class="hint" id="pmStats${di}"></span>
    </div>
-   <div class="pm-scroll"><table><tr>${pth('enabled','Monitor')}${pth('name','Port')}${pth('status','Status')}${pth('in','In Mbps / baseline')}${pth('out','Out Mbps / baseline')}${pth('tag','Tag')}${pth('min_mbps','Floor Mbps')}${pth('up_pct','Spike %')}${pth('down_pct','Drop %')}${pth('abs_up_mbps','Spike Mbps')}${pth('abs_down_mbps','Drop Mbps')}<th>Action</th></tr>${rows||'<tr><td colspan="12" class="hint">No ports match the filter, or none yet: click “Rediscover ports”</td></tr>'}</table></div></div>`}).join('')
+   <div class="pm-scroll"><table><tr>${pth('enabled','Monitor')}${pth('name','Port')}${pth('status','Status')}${pth('in','In Mbps / baseline')}${pth('out','Out Mbps / baseline')}${pth('tag','Tag')}${pth('min_mbps','Floor Mbps')}${pth('up_pct','Spike %')}${pth('down_pct','Drop %')}${pth('abs_up_mbps','Spike Mbps')}${pth('abs_down_mbps','Drop Mbps')}<th>Match mode</th><th>Action</th></tr>${rows||'<tr><td colspan="13" class="hint">No ports match the filter, or none yet: click “Rediscover ports”</td></tr>'}</table></div></div>`}).join('')
   ;
  PM.forEach((d,i)=>{if(d===PM_EDIT)pmSummary(i)});
  $('p-ports').querySelectorAll('[data-click=savePortMon],[data-click=pmSaveSelected]').forEach(el=>el.disabled=false);
@@ -1009,8 +1011,8 @@ function renderPortMon(){
 // PUT replaces the entire inventory. Partial operations must merge by ifIndex
 // into the persisted snapshot, never splice or re-index the rendered draft.
 function pmConfig(d,ports){
- const {id,name,addr,port,enabled,interval_sec,confirm,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps}=d;
- return {id,name,addr,port:port||161,...pmCredOf(d),enabled,interval_sec,confirm,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps,ports};
+ const {id,name,addr,port,enabled,interval_sec,confirm,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps,default_match_mode}=d;
+ return {id,name,addr,port:port||161,...pmCredOf(d),enabled,interval_sec,confirm,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps,default_match_mode:default_match_mode||'',ports};
 }
 async function pmPersist(mode,target,indices=new Set()){
  if(pmBusy||!pmReady)return;
@@ -1184,7 +1186,7 @@ async function loadMonitored(){
   MON=[];MON_ERRS=devs.filter(d=>d.enabled&&d.last_error).map(d=>(d.name||d.addr)+' ('+d.addr+'): '+d.last_error);
   if(!MON_TIMER)MON_TIMER=setInterval(()=>{if(location.hash==='#monitored'&&!document.hidden)loadMonitored()},5000);
   for(const d of devs){const live=Object.fromEntries((d.live||[]).map(x=>[x.index,x]));
-   for(const pr of d.ports||[])if(pr.enabled)MON.push({_i:MON.length,device:d.name||d.addr,devId:d.id,addr:d.addr,devEnabled:!!d.enabled,lastError:d.last_error||'',...pr,live:live[pr.index]||{}})}
+   for(const pr of d.ports||[])if(pr.enabled)MON.push({_i:MON.length,device:d.name||d.addr,devId:d.id,addr:d.addr,devEnabled:!!d.enabled,lastError:d.last_error||'',default_match_mode:d.default_match_mode||'',...pr,live:live[pr.index]||{}})}
   const keys=new Set(MON.map(monKey));for(const k of[...MON_SEL])if(!keys.has(k))MON_SEL.delete(k);
   renderMonitored();
  }catch(e){if(seq===MON_SEQ)$('monTbl').innerHTML='<tr><td class="hint">'+esc(e.message)+'</td></tr>'}
@@ -1231,7 +1233,7 @@ function renderMonitored(){
   '<td>'+rateCell(x.live,'in',true,x.devEnabled,x.lastError)+'</td>'+
   '<td>'+rateCell(x.live,'out',true,x.devEnabled,x.lastError)+'</td>'+
   '<td>'+esc(x.tag||'-')+'</td>'+
-  '<td class="hint">'+LBF('Floor {1} · surge {2}%/{3}M · drop {4}%/{5}M',x.min_mbps||0,x.up_pct||0,x.abs_up_mbps||0,x.down_pct||0,x.abs_down_mbps||0)+'</td>'+
+  '<td class="hint">'+LBF('Floor {1} · surge {2}%/{3}M · drop {4}%/{5}M',x.min_mbps||0,x.up_pct||0,x.abs_up_mbps||0,x.down_pct||0,x.abs_down_mbps||0)+' · '+LB.tr('Match mode')+': '+LB.tr((x.match_mode||x.default_match_mode)==='all'?'All thresholds':'Any threshold')+'</td>'+
   (adm?'<td style="white-space:nowrap"><button data-click="monEdit" data-arg="'+x._i+'">Edit</button> <button class="btn-d" data-click="monDelPort" data-arg="'+x._i+'">Delete</button></td>':'')+'</tr>'}).join('')||
   '<tr><td colspan="9" class="hint" style="padding:18px;text-align:center">'+(MON.length?'No ports match the filter':'No monitored ports yet; tick and save them in “SNMP discovery”')+'</td></tr>')}
 
@@ -1292,6 +1294,10 @@ function monBatchEdit(){
  for(const[k,lbl,ty]of fields){const l=document.createElement('label');l.textContent=lbl;
   const inp=document.createElement('input');inp.type=ty;if(ty==='number'){inp.min='0';inp.step='any'}
   inputs[k]=inp;l.append(inp);box.append(l)}
+ const ml=document.createElement('label');ml.textContent=LB.tr('Match mode');
+ const ms=document.createElement('select');
+ for(const[v,t]of[['','Unchanged'],['any','Any threshold'],['all','All thresholds']]){const o=document.createElement('option');o.value=v;o.textContent=LB.tr(t);ms.append(o)}
+ inputs.match_mode=ms;ml.append(ms);box.append(ml);
  const bar=document.createElement('div');bar.className='dlg-btns';
  const no=document.createElement('button');no.type='button';no.textContent='Cancel';
  const ok=document.createElement('button');ok.type='button';ok.className='primary';ok.textContent='Save';
@@ -1301,6 +1307,7 @@ function monBatchEdit(){
  ok.onclick=async()=>{const patch={};
   for(const[k,,ty]of fields){const v=inputs[k].value.trim();if(v==='')continue;
    if(ty==='number'){const num=Number(v);if(!Number.isFinite(num)||num<0){toast('Values cannot be negative','bad');return}patch[k]=num}else patch[k]=v}
+  if(inputs.match_mode.value)patch.match_mode=inputs.match_mode.value;
   if(!Object.keys(patch).length){toast('Nothing filled in to change','bad');return}
   ok.disabled=true;
   try{await monBatchApply(p=>{Object.assign(p,patch)});done();toast(LBF('Batch-edited {1} ports',n));loadMonitored()}

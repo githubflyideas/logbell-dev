@@ -1254,5 +1254,12 @@ LB_PACK("th",{
 "One per line, as Name: value. Put JSON content in the body template above, not here. Headers carrying credentials are stored as secrets and their values are not listed":"บรรทัดละหนึ่งรายการในรูปแบบ Name: value ใส่เนื้อหา JSON ในแม่แบบเนื้อหาด้านบน ไม่ใช่ที่นี่ ส่วนหัวที่มีข้อมูลรับรองจะถูกเก็บเป็นความลับและไม่แสดงค่า",
 "Optional. Path of the CA file when the receiver uses a self-signed or private CA certificate":"ไม่บังคับ พาธของไฟล์ CA เมื่อฝั่งรับใช้ใบรับรองแบบลงนามเองหรือจาก CA ส่วนตัว",
 "Required for a self-hosted server with authentication; use either this or user name and password":"จำเป็นสำหรับเซิร์ฟเวอร์ที่โฮสต์เองและมีการยืนยันตัวตน ใช้ค่านี้ หรือชื่อผู้ใช้และรหัสผ่าน",
-"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>; persistent_notification จะแสดงในแดชบอร์ด"
+"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>; persistent_notification จะแสดงในแดชบอร์ด",
+"Match mode":"โหมดการจับคู่",
+"Any threshold":"เกณฑ์ใดก็ได้",
+"All thresholds":"ทุกเกณฑ์",
+"Unchanged":"ไม่เปลี่ยนแปลง",
+"Inherit":"สืบทอด",
+"Default match mode":"โหมดเริ่มต้น",
+"Any threshold: ratio OR absolute; All thresholds: require both":"ใดก็ได้: เปอร์เซ็นต์หรือค่าสัมบูรณ์; ทั้งหมด: ทั้งสอง"
 });

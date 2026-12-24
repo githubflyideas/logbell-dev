@@ -1254,5 +1254,12 @@ LB_PACK("vi",{
 "One per line, as Name: value. Put JSON content in the body template above, not here. Headers carrying credentials are stored as secrets and their values are not listed":"Mỗi dòng một mục, dạng Name: value. Đặt nội dung JSON trong mẫu nội dung ở trên, không đặt ở đây. Header mang thông tin xác thực được lưu dưới dạng bí mật và giá trị không được liệt kê",
 "Optional. Path of the CA file when the receiver uses a self-signed or private CA certificate":"Tùy chọn. Đường dẫn tệp CA khi bên nhận dùng chứng chỉ tự ký hoặc CA riêng",
 "Required for a self-hosted server with authentication; use either this or user name and password":"Bắt buộc với máy chủ tự vận hành có xác thực; dùng mục này hoặc tên người dùng và mật khẩu",
-"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>; persistent_notification hiển thị trên bảng điều khiển"
+"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>; persistent_notification hiển thị trên bảng điều khiển",
+"Match mode":"Chế độ khớp",
+"Any threshold":"Bất kỳ ngưỡng nào",
+"All thresholds":"Tất cả ngưỡng",
+"Unchanged":"Không đổi",
+"Inherit":"Kế thừa",
+"Default match mode":"Chế độ mặc định",
+"Any threshold: ratio OR absolute; All thresholds: require both":"Bất kỳ: phần trăm hoặc tuyệt đối; Tất cả: cả hai"
 });

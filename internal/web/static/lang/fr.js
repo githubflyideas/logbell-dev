@@ -1254,5 +1254,12 @@ LB_PACK("fr",{
 "One per line, as Name: value. Put JSON content in the body template above, not here. Headers carrying credentials are stored as secrets and their values are not listed":"Un par ligne, au format Nom: valeur. Le contenu JSON se place dans le modèle du corps ci-dessus, pas ici. Les en-têtes contenant des identifiants sont enregistrés comme secrets et leurs valeurs ne sont pas affichées",
 "Optional. Path of the CA file when the receiver uses a self-signed or private CA certificate":"Facultatif. Chemin du fichier d'AC lorsque le destinataire utilise un certificat autosigné ou d'une AC privée",
 "Required for a self-hosted server with authentication; use either this or user name and password":"Requis pour un serveur auto-hébergé avec authentification ; utilisez ceci ou bien le nom d'utilisateur et le mot de passe",
-"notify.<name>; persistent_notification appears in the dashboard":"notify.<name> ; persistent_notification apparaît dans le tableau de bord"
+"notify.<name>; persistent_notification appears in the dashboard":"notify.<name> ; persistent_notification apparaît dans le tableau de bord",
+"Match mode":"Mode de correspondance",
+"Any threshold":"Un seuil quelconque",
+"All thresholds":"Tous les seuils",
+"Unchanged":"Inchangé",
+"Inherit":"Hériter",
+"Default match mode":"Mode par défaut",
+"Any threshold: ratio OR absolute; All thresholds: require both":"Un : pourcentage ou absolu ; Tous : les deux"
 });

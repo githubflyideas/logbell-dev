@@ -1254,5 +1254,12 @@ LB_PACK("id",{
 "One per line, as Name: value. Put JSON content in the body template above, not here. Headers carrying credentials are stored as secrets and their values are not listed":"Satu per baris, dalam bentuk Name: value. Letakkan konten JSON di templat isi di atas, bukan di sini. Header yang memuat kredensial disimpan sebagai rahasia dan nilainya tidak ditampilkan",
 "Optional. Path of the CA file when the receiver uses a self-signed or private CA certificate":"Opsional. Path berkas CA bila penerima memakai sertifikat self-signed atau CA privat",
 "Required for a self-hosted server with authentication; use either this or user name and password":"Wajib untuk server yang di-host sendiri dengan autentikasi; gunakan ini atau nama pengguna dan kata sandi",
-"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>; persistent_notification muncul di dasbor"
+"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>; persistent_notification muncul di dasbor",
+"Match mode":"Mode kecocokan",
+"Any threshold":"Ambang mana pun",
+"All thresholds":"Semua ambang",
+"Unchanged":"Tidak berubah",
+"Inherit":"Warisi",
+"Default match mode":"Mode default",
+"Any threshold: ratio OR absolute; All thresholds: require both":"Mana pun: persen atau absolut; Semua: keduanya"
 });

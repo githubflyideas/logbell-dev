@@ -1254,5 +1254,12 @@ LB_PACK("ar",{
 "One per line, as Name: value. Put JSON content in the body template above, not here. Headers carrying credentials are stored as secrets and their values are not listed":"واحد في كل سطر بصيغة Name: value. ضع محتوى JSON في قالب المتن أعلاه لا هنا. تُخزَّن الترويسات التي تحمل بيانات اعتماد كأسرار ولا تُعرض قيمها",
 "Optional. Path of the CA file when the receiver uses a self-signed or private CA certificate":"اختياري. مسار ملف CA عندما يستخدم المستقبِل شهادة موقعة ذاتياً أو من CA خاصة",
 "Required for a self-hosted server with authentication; use either this or user name and password":"مطلوب لخادم مستضاف ذاتياً يتطلب المصادقة؛ استخدم هذا أو اسم المستخدم وكلمة المرور",
-"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>؛ يظهر persistent_notification في لوحة المعلومات"
+"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>؛ يظهر persistent_notification في لوحة المعلومات",
+"Match mode":"وضع المطابقة",
+"Any threshold":"أي حد",
+"All thresholds":"كل الحدود",
+"Unchanged":"دون تغيير",
+"Inherit":"وراثة",
+"Default match mode":"الوضع الافتراضي",
+"Any threshold: ratio OR absolute; All thresholds: require both":"أي: نسبة أو قيمة مطلقة؛ الكل: كلاهما"
 });

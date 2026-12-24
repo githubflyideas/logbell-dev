@@ -1254,5 +1254,12 @@ LB_PACK("ko",{
 "One per line, as Name: value. Put JSON content in the body template above, not here. Headers carrying credentials are stored as secrets and their values are not listed":"한 줄에 하나씩 이름: 값 형식으로 입력합니다. JSON 내용은 여기가 아니라 위의 본문 템플릿에 넣으십시오. 자격 증명이 포함된 헤더는 비밀로 저장되며 값은 표시되지 않습니다",
 "Optional. Path of the CA file when the receiver uses a self-signed or private CA certificate":"선택 사항. 수신 측이 자체 서명 또는 사설 CA 인증서를 사용하는 경우의 CA 파일 경로",
 "Required for a self-hosted server with authentication; use either this or user name and password":"인증을 사용하는 자체 호스팅 서버에는 필수입니다. 이 항목 또는 사용자 이름과 비밀번호 중 하나를 사용하십시오",
-"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>; persistent_notification은 대시보드에 표시됩니다"
+"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>; persistent_notification은 대시보드에 표시됩니다",
+"Match mode":"일치 모드",
+"Any threshold":"임계값 중 하나",
+"All thresholds":"모든 임계값",
+"Unchanged":"변경 없음",
+"Inherit":"상속",
+"Default match mode":"기본 일치 모드",
+"Any threshold: ratio OR absolute; All thresholds: require both":"하나: 비율 또는 절대값, 모두: 둘 다 필요"
 });

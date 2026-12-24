@@ -1254,5 +1254,12 @@ LB_PACK("ja",{
 "One per line, as Name: value. Put JSON content in the body template above, not here. Headers carrying credentials are stored as secrets and their values are not listed":"1 行に 1 つ、名前: 値 の形式で入力します。JSON の内容はここではなく上の本文テンプレートに記述してください。認証情報を含むヘッダーは秘密情報として保存され、値は一覧表示されません",
 "Optional. Path of the CA file when the receiver uses a self-signed or private CA certificate":"任意。受信側が自己署名またはプライベート CA の証明書を使用する場合の CA ファイルのパス",
 "Required for a self-hosted server with authentication; use either this or user name and password":"認証を行う自己ホストサーバーでは必須です。これか、ユーザー名とパスワードのいずれかを使用してください",
-"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>。persistent_notification はダッシュボードに表示されます"
+"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>。persistent_notification はダッシュボードに表示されます",
+"Match mode":"判定モード",
+"Any threshold":"いずれかのしきい値",
+"All thresholds":"すべてのしきい値",
+"Unchanged":"変更しない",
+"Inherit":"継承",
+"Default match mode":"デフォルト判定モード",
+"Any threshold: ratio OR absolute; All thresholds: require both":"いずれか：比率または絶対値、すべて：両方必要"
 });

@@ -4,6 +4,15 @@ All notable changes to LogBell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [Unreleased]
+
+### Added
+
+- Port traffic thresholds gain a match mode: any threshold (ratio or
+  absolute, the default) or all thresholds (every enabled ratio and
+  absolute threshold must hit). A device-wide default can be set, and
+  each port inherits it or overrides it explicitly.
+
 ## [3.0.0] - 2026-12-23
 
 ### Changed

@@ -1254,5 +1254,12 @@ LB_PACK("tr",{
 "One per line, as Name: value. Put JSON content in the body template above, not here. Headers carrying credentials are stored as secrets and their values are not listed":"Her satıra bir tane, Ad: değer biçiminde. JSON içeriğini buraya değil yukarıdaki gövde şablonuna yazın. Kimlik bilgisi taşıyan başlıklar gizli olarak saklanır ve değerleri listelenmez",
 "Optional. Path of the CA file when the receiver uses a self-signed or private CA certificate":"İsteğe bağlı. Alıcı kendinden imzalı veya özel bir CA sertifikası kullanıyorsa CA dosyasının yolu",
 "Required for a self-hosted server with authentication; use either this or user name and password":"Kimlik doğrulamalı, kendi barındırdığınız sunucu için gereklidir; ya bunu ya da kullanıcı adı ve parolayı kullanın",
-"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>; persistent_notification panoda görünür"
+"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>; persistent_notification panoda görünür",
+"Match mode":"Eşleşme modu",
+"Any threshold":"Herhangi bir eşik",
+"All thresholds":"Tüm eşikler",
+"Unchanged":"Değişmedi",
+"Inherit":"Devral",
+"Default match mode":"Varsayılan eşleşme modu",
+"Any threshold: ratio OR absolute; All thresholds: require both":"Herhangi: yüzde veya mutlak; Tümü: ikisi de"
 });

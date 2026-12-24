@@ -1254,5 +1254,12 @@ LB_PACK("hi",{
 "One per line, as Name: value. Put JSON content in the body template above, not here. Headers carrying credentials are stored as secrets and their values are not listed":"प्रति पंक्ति एक, Name: value के रूप में। JSON सामग्री यहाँ नहीं, ऊपर के मुख्य भाग साँचे में रखें। क्रेडेंशियल वाले हेडर गोपनीय रूप में संग्रहीत होते हैं और उनके मान सूचीबद्ध नहीं होते",
 "Optional. Path of the CA file when the receiver uses a self-signed or private CA certificate":"वैकल्पिक। प्राप्तकर्ता द्वारा स्व-हस्ताक्षरित या निजी CA प्रमाणपत्र उपयोग करने पर CA फ़ाइल का पथ",
 "Required for a self-hosted server with authentication; use either this or user name and password":"प्रमाणीकरण वाले स्व-होस्टेड सर्वर के लिए आवश्यक; इसे या उपयोगकर्ता नाम और पासवर्ड में से एक का उपयोग करें",
-"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>; persistent_notification डैशबोर्ड में दिखाई देती है"
+"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>; persistent_notification डैशबोर्ड में दिखाई देती है",
+"Match mode":"मिलान मोड",
+"Any threshold":"कोई भी सीमा",
+"All thresholds":"सभी सीमाएँ",
+"Unchanged":"अपरिवर्तित",
+"Inherit":"विरासत",
+"Default match mode":"डिफ़ॉल्ट मिलान मोड",
+"Any threshold: ratio OR absolute; All thresholds: require both":"कोई भी: प्रतिशत या निरपेक्ष; सभी: दोनों"
 });

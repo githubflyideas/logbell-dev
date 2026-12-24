@@ -1254,5 +1254,12 @@ LB_PACK("ru",{
 "One per line, as Name: value. Put JSON content in the body template above, not here. Headers carrying credentials are stored as secrets and their values are not listed":"По одному в строке в виде Имя: значение. Содержимое JSON указывайте в шаблоне тела выше, а не здесь. Заголовки с учётными данными хранятся как секреты, их значения не отображаются",
 "Optional. Path of the CA file when the receiver uses a self-signed or private CA certificate":"Необязательно. Путь к файлу CA, если получатель использует самоподписанный сертификат или сертификат частного CA",
 "Required for a self-hosted server with authentication; use either this or user name and password":"Требуется для собственного сервера с аутентификацией; используйте либо это, либо имя пользователя и пароль",
-"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>; persistent_notification отображается на панели"
+"notify.<name>; persistent_notification appears in the dashboard":"notify.<name>; persistent_notification отображается на панели",
+"Match mode":"Режим совпадения",
+"Any threshold":"Любой порог",
+"All thresholds":"Все пороги",
+"Unchanged":"Без изменений",
+"Inherit":"Наследовать",
+"Default match mode":"Режим по умолчанию",
+"Any threshold: ratio OR absolute; All thresholds: require both":"Любой: процент или абсолют; Все: оба"
 });

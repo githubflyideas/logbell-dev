@@ -21,43 +21,49 @@ const secretMask = "******"
 
 // PortRule defines monitoring thresholds for one interface on a switch.
 type PortRule struct {
-	Index      int     `json:"index"`
-	Name       string  `json:"name"`
-	Alias      string  `json:"alias,omitempty"`
-	Tag        string  `json:"tag,omitempty"` // user tag shown in alerts
-	Enabled    bool    `json:"enabled"`
-	MinMbps    float64 `json:"min_mbps"`      // floor: only fire when current or baseline rate >= this
-	UpPct      float64 `json:"up_pct"`        // spike percent, 0 = off
-	DownPct    float64 `json:"down_pct"`      // drop percent, 0 = off
-	AbsUp      float64 `json:"abs_up_mbps"`   // spike absolute Mbps, 0 = off
-	AbsDown    float64 `json:"abs_down_mbps"` // drop absolute Mbps, 0 = off
-	SpeedMbps  int64   `json:"speed_mbps,omitempty"`
-	OperStatus int     `json:"oper_status,omitempty"`
+	Index   int     `json:"index"`
+	Name    string  `json:"name"`
+	Alias   string  `json:"alias,omitempty"`
+	Tag     string  `json:"tag,omitempty"` // user tag shown in alerts
+	Enabled bool    `json:"enabled"`
+	MinMbps float64 `json:"min_mbps"`      // floor: only fire when current or baseline rate >= this
+	UpPct   float64 `json:"up_pct"`        // spike percent, 0 = off
+	DownPct float64 `json:"down_pct"`      // drop percent, 0 = off
+	AbsUp   float64 `json:"abs_up_mbps"`   // spike absolute Mbps, 0 = off
+	AbsDown float64 `json:"abs_down_mbps"` // drop absolute Mbps, 0 = off
+	// MatchMode is "" (inherit the device default), "any" (ratio OR
+	// absolute), or "all" (every enabled ratio and absolute threshold).
+	MatchMode  string `json:"match_mode,omitempty"`
+	SpeedMbps  int64  `json:"speed_mbps,omitempty"`
+	OperStatus int    `json:"oper_status,omitempty"`
 }
 
 // DeviceConfig is one SNMP switch (v2c by default, or v3 USM) configured
 // for port traffic spike/drop monitoring.
 type DeviceConfig struct {
-	ID             string     `json:"id"`
-	Name           string     `json:"name"`
-	Addr           string     `json:"addr"`           // switch IP or host; the UDP port is Port
-	Port           int        `json:"port,omitempty"` // SNMP UDP port, 0 = 161
-	Community      string     `json:"community"`
-	SNMPVersion    string     `json:"snmp_version,omitempty"` // "v2c" (default) or "v3"
-	V3User         string     `json:"v3_user,omitempty"`
-	V3AuthProto    string     `json:"v3_auth_proto,omitempty"`
-	V3AuthPass     string     `json:"v3_auth_pass,omitempty"`
-	V3PrivProto    string     `json:"v3_priv_proto,omitempty"`
-	V3PrivPass     string     `json:"v3_priv_pass,omitempty"`
-	Enabled        bool       `json:"enabled"`
-	IntervalSec    int        `json:"interval_sec"`
-	Confirm        int        `json:"confirm"`
-	DefaultMin     float64    `json:"default_min_mbps"`
-	DefaultUp      float64    `json:"default_up_pct"`
-	DefaultDown    float64    `json:"default_down_pct"`
-	DefaultAbsUp   float64    `json:"default_abs_up_mbps"`
-	DefaultAbsDown float64    `json:"default_abs_down_mbps"`
-	Ports          []PortRule `json:"ports"`
+	ID             string  `json:"id"`
+	Name           string  `json:"name"`
+	Addr           string  `json:"addr"`           // switch IP or host; the UDP port is Port
+	Port           int     `json:"port,omitempty"` // SNMP UDP port, 0 = 161
+	Community      string  `json:"community"`
+	SNMPVersion    string  `json:"snmp_version,omitempty"` // "v2c" (default) or "v3"
+	V3User         string  `json:"v3_user,omitempty"`
+	V3AuthProto    string  `json:"v3_auth_proto,omitempty"`
+	V3AuthPass     string  `json:"v3_auth_pass,omitempty"`
+	V3PrivProto    string  `json:"v3_priv_proto,omitempty"`
+	V3PrivPass     string  `json:"v3_priv_pass,omitempty"`
+	Enabled        bool    `json:"enabled"`
+	IntervalSec    int     `json:"interval_sec"`
+	Confirm        int     `json:"confirm"`
+	DefaultMin     float64 `json:"default_min_mbps"`
+	DefaultUp      float64 `json:"default_up_pct"`
+	DefaultDown    float64 `json:"default_down_pct"`
+	DefaultAbsUp   float64 `json:"default_abs_up_mbps"`
+	DefaultAbsDown float64 `json:"default_abs_down_mbps"`
+	// DefaultMatchMode is "any" (ratio OR absolute, also the empty
+	// value) or "all" (every enabled ratio and absolute threshold).
+	DefaultMatchMode string     `json:"default_match_mode,omitempty"`
+	Ports            []PortRule `json:"ports"`
 }
 
 // Credentials returns the SNMP credentials for this device.
@@ -363,7 +369,34 @@ func normalizeDevice(d *DeviceConfig) {
 		if d.Ports[i].AbsDown < 0 {
 			d.Ports[i].AbsDown = 0
 		}
+		d.Ports[i].MatchMode = normalizeMatchMode(d.Ports[i].MatchMode)
 	}
+	d.DefaultMatchMode = normalizeMatchMode(d.DefaultMatchMode)
+}
+
+// normalizeMatchMode canonicalizes a match mode. An explicit "any" is
+// kept, not folded into "": on a port "" inherits the device default,
+// so folding would make it impossible to override a device-wide "all".
+// Unknown values are lower-cased and left for validateDevices to reject.
+func normalizeMatchMode(m string) string {
+	return strings.ToLower(strings.TrimSpace(m))
+}
+
+func validMatchMode(m string) bool {
+	switch strings.ToLower(strings.TrimSpace(m)) {
+	case "", "any", "all":
+		return true
+	}
+	return false
+}
+
+// matchAll reports whether the enabled ratio and absolute thresholds
+// must all hit. A port mode wins over the device default.
+func matchAll(d DeviceConfig, rule PortRule) bool {
+	if rule.MatchMode != "" {
+		return rule.MatchMode == "all"
+	}
+	return d.DefaultMatchMode == "all"
 }
 
 const (
@@ -405,6 +438,9 @@ func validateDevices(devs []DeviceConfig) error {
 				return errors.New("invalid default threshold (must be a finite non-negative number)")
 			}
 		}
+		if !validMatchMode(d.DefaultMatchMode) {
+			return fmt.Errorf("invalid default_match_mode %q (must be any or all)", d.DefaultMatchMode)
+		}
 		if len(d.Ports) > maxPortsPerDev {
 			return fmt.Errorf("too many ports on one device (at most %d)", maxPortsPerDev)
 		}
@@ -424,6 +460,9 @@ func validateDevices(devs []DeviceConfig) error {
 				if !finiteNonNeg(v) {
 					return errors.New("invalid port threshold (must be a finite non-negative number)")
 				}
+			}
+			if !validMatchMode(pr.MatchMode) {
+				return fmt.Errorf("invalid match_mode %q on port %d (must be any or all)", pr.MatchMode, pr.Index)
 			}
 		}
 	}
@@ -993,21 +1032,39 @@ func evalDirection(d DeviceConfig, rule PortRule, info PortInfo, dir string, st 
 		} else if cur >= minMbps && minMbps > 0 {
 			pct = 100
 		}
-		if upPct > 0 && pct >= upPct {
-			isSpike = true
+		upPctHit := upPct > 0 && pct >= upPct
+		absUpHit := absUp > 0 && delta >= absUp
+		if upPctHit {
 			hitUp = append(hitUp, fmt.Sprintf("ratio +%.0f%%", upPct))
 		}
-		if absUp > 0 && delta >= absUp {
-			isSpike = true
+		if absUpHit {
 			hitUp = append(hitUp, fmt.Sprintf("absolute +%.1f Mbps", absUp))
 		}
-		if downPct > 0 && pct <= -downPct {
-			isDrop = true
+		if matchAll(d, rule) {
+			// Every enabled threshold must hit; with only one enabled
+			// this degenerates to that threshold alone.
+			isSpike = (upPct > 0 || absUp > 0) && (upPct <= 0 || upPctHit) && (absUp <= 0 || absUpHit)
+		} else {
+			isSpike = upPctHit || absUpHit
+		}
+		if !isSpike {
+			hitUp = nil
+		}
+		downPctHit := downPct > 0 && pct <= -downPct
+		absDownHit := absDown > 0 && delta <= -absDown
+		if downPctHit {
 			hitDown = append(hitDown, fmt.Sprintf("ratio -%.0f%%", downPct))
 		}
-		if absDown > 0 && delta <= -absDown {
-			isDrop = true
+		if absDownHit {
 			hitDown = append(hitDown, fmt.Sprintf("absolute -%.1f Mbps", absDown))
+		}
+		if matchAll(d, rule) {
+			isDrop = (downPct > 0 || absDown > 0) && (downPct <= 0 || downPctHit) && (absDown <= 0 || absDownHit)
+		} else {
+			isDrop = downPctHit || absDownHit
+		}
+		if !isDrop {
+			hitDown = nil
 		}
 	}
 

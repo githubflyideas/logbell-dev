@@ -1254,5 +1254,12 @@ LB_PACK("zh",{
 "Value":"值",
 "Save this port to the configuration":"将此端口保存到配置",
 "Filter by ticked state":"按勾选状态筛选",
-"Remove the ticked ports from the saved configuration":"从已保存配置中移除所选端口"
+"Remove the ticked ports from the saved configuration":"从已保存配置中移除所选端口",
+"Match mode":"匹配模式",
+"Any threshold":"任一阈值",
+"All thresholds":"全部阈值",
+"Unchanged":"保持不变",
+"Inherit":"继承",
+"Default match mode":"默认匹配模式",
+"Any threshold: ratio OR absolute; All thresholds: require both":"任一阈值：比例或绝对值；全部阈值：两者都满足"
 });
