@@ -56,9 +56,16 @@ func renameLegacySeedRules(rs []rules.Rule) bool {
 			continue
 		}
 		seed, ok := seeds[en]
-		if !ok || !sameRuleShape(rs[i], seed) {
+		if !ok {
 			continue
 		}
+		// Old seeds matched by regex, current seeds by event: the shape
+		// never equals across that change, so an exact legacy name plus
+		// any matcher (event or regex) is a seed, however retuned.
+		if len(rs[i].Events) == 0 && rs[i].Match == "" {
+			continue
+		}
+		_ = seed
 		delete(taken, rs[i].Name)
 		rs[i].Name = en
 		taken[en] = true

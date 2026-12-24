@@ -343,7 +343,7 @@ function renderRules(){
   return c*RULE_SORT.dir});
  $('ruleTbl').innerHTML='<tr>'+th('seq','No.','width:52px')+th('enabled','Enabled','width:50px')+th('name','Name')+th('mode','Mode')+th('severity','Level')+th('cond','Conditions')+th('trig','Trigger')+th('cooldown','Cooldown')+th('health','Health (7d)')+'<th style="width:110px"></th></tr>'+
  rows.map(({x,i})=>`<tr class="${x.enabled?'':'row-off'}"><td><span class="rule-idx">#${i+1}</span></td><td><input type="checkbox" ${x.enabled?'checked':''} data-change="toggleRule" data-arg="${i}" data-checked></td>
- <td>${esc(x.name)}</td><td><span class="tag mode-${ruleModeOf(x)}">${MODE_SHORT[ruleModeOf(x)]}</span></td><td>${x.mode==='drop'?'-':`<span class="lv sv-${esc(x.severity||'warning')}">${SVN[x.severity||'warning']}</span>`}</td><td>${condHtml(x)}</td><td>${x.mode==='drop'?'Drop on match':trig(x)}</td><td>${x.mode==='drop'?'-':(!x.cooldown||x.cooldown==='0s'?'<span class="hint">No silence</span>':esc(x.cooldown))}</td><td>${healthCell(RULE_HEALTH[x.name])}</td>
+ <td>${esc(LB.tr(x.name))}</td><td><span class="tag mode-${ruleModeOf(x)}">${MODE_SHORT[ruleModeOf(x)]}</span></td><td>${x.mode==='drop'?'-':`<span class="lv sv-${esc(x.severity||'warning')}">${SVN[x.severity||'warning']}</span>`}</td><td>${condHtml(x)}</td><td>${x.mode==='drop'?'Drop on match':trig(x)}</td><td>${x.mode==='drop'?'-':(!x.cooldown||x.cooldown==='0s'?'<span class="hint">No silence</span>':esc(x.cooldown))}</td><td>${healthCell(RULE_HEALTH[x.name])}</td>
  <td><button data-click="editRule" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delRule" data-arg="${i}">Delete</button></td></tr>`).join('')}
 async function loadRules(){await catalog();RULES=await get('/api/v1/rules');RULE_HEALTH={};try{for(const h of await get('/api/v1/rules/health'))RULE_HEALTH[h.rule]=h}catch(e){}renderRules()}
 let TPL=null;
@@ -589,7 +589,7 @@ function volumeRow(label,v){
 }
 function srcThresholdOptions(x){const cur=x.threshold_min>0?x.threshold_min:0;const opts=[[0,'Off (default)'],[10,'10 minutes'],[30,'30 minutes'],[60,'1 hour'],[360,'6 hours']];if(cur&&!opts.some(o=>o[0]===cur))opts.push([cur,cur+' min']);return opts.map(([v,n])=>`<option value="${v}" ${cur===v?'selected':''}>${n}</option>`).join('')}
 async function loadSys(){
- get('/api/v1/version').then(v=>{const h=$('hdrVersion');if(h)h.textContent=v.version||''}).catch(()=>{});
+ get('/api/v1/version').then(v=>{const h=$('hdrVersion');if(h)h.innerHTML=verHtml(v.version||'')}).catch(()=>{});
  renderInputs(await get('/api/v1/inputs'))
  try{const a=await get('/api/v1/archive');$('archDir').textContent=a.dir;
   $('archTbl').innerHTML=`<tr><th>Covers</th><td>${a.days?LBF('{1} days (oldest {2})',a.days,esc(a.oldest)):'None yet'}, ${LBF('{1} devices',a.hosts)}</td></tr>`+
@@ -709,12 +709,13 @@ async function loadAudit(){const a=await get('/api/v1/audit');
  <td>${e.result==='ok'?'<span class="ok">Sent</span>':'<span class="bad">Failed</span>'}</td><td style="max-width:520px">${auditDetail(e.detail)}</td></tr>`).join('')}
 async function verifyAudit(){const r=await get('/api/v1/audit/verify');$('auditMsg').innerHTML=r.ok?'<span class="ok">✓ '+esc(r.message)+'</span> <span class="hint">'+LB.tr('Last hash')+' '+esc((r.last_hash||'').slice(0,16))+'…</span>':'<span class="bad">✗ '+esc(r.message)+'</span>'}
 
-get('/api/v1/version').then(v=>{const h=$('hdrVersion');if(h)h.textContent=v.version||''}).catch(()=>{});
+get('/api/v1/version').then(v=>{const h=$('hdrVersion');if(h)h.innerHTML=verHtml(v.version||'')}).catch(()=>{});
 (async()=>{ME=await get('/api/v1/me');CSRF=ME.csrf;$('who').innerHTML='';$('who').append(ME.user+' (',Object.assign(document.createElement('span'),{textContent:LB.tr(ME.role_name)}),')');
  if(ME.role!=='admin')document.querySelectorAll('.adm').forEach(e=>e.style.display='none');
  if(ME.must_change){$('pwTitle').textContent='First sign-in: please change your password';$('pwCancel').style.display='none';document.body.classList.add('forcepw');dlgPw.show();return}
  route();loadLogs();refresh();connect();setInterval(refresh,5000)})();
 
+function verHtml(v){return String(v).split('').map((c,i)=>'<span class="vc'+(i%4)+'">'+esc(c)+'</span>').join('')}
 // ---- Event delegation: pages use no inline event handlers, so the CSP can forbid inline scripts ----
 // data-click / data-change / data-input = global function name; data-arg = argument (pure numbers passed as numbers); data-checked = append the checked state
 const ACT={
@@ -837,7 +838,7 @@ function pmSortBy(k){
  else PM_SORT={k,dir:1};
  renderPortMon();
 }
-function pmHasDesc(p){return !!(p.alias&&String(p.alias).trim())}
+function pmHasDesc(p){const a=String(p.alias||'').trim();return !!a&&a!=='-'&&a.toLowerCase()!==String(p.name||'').trim().toLowerCase()}
 function pmHasDescMix(d){
  const ports=d.ports||[];
  const withDesc=ports.some(pmHasDesc);
@@ -853,7 +854,7 @@ function pmSetShowUndesc(di,el){
  renderPortMon();
 }
 function pmVisible(d,p){
- if(pmHasDescMix(d)&&!pmShowUndesc.get(d)&&!pmHasDesc(p))return false;
+ if(!pmShowUndesc.get(d)&&pmHasDescMix(d)&&!pmHasDesc(p))return false;
  const q=(pmQueries.get(d)||'').trim().toLowerCase();
  if(q&&!((p.name||'')+' '+(p.alias||'')).toLowerCase().includes(q))return false;
  switch(pmFilters.get(d)){
@@ -1033,7 +1034,7 @@ function renderPortMon(){
    ${d.last_error?'<p class="bad">'+esc(LBF('SNMP polling failed; traffic data is not updating: {1}',d.last_error))+'</p>':''}
    <div class="toolbar pm-bulk">
     <input type="search" id="pmQ${di}" data-pmq="${di}" value="${esc(pmQueries.get(d)||'')}" placeholder="${esc(LB.tr('Search port or description'))}" aria-label="${esc(LB.tr('Search port or description'))}" style="width:200px">
-    <label><input type="checkbox" data-change="pmSetShowUndesc" data-arg="${di}"${pmShowUndesc.get(d)?' checked':''}> ${LB.tr('Show undescribed')}</label>
+    <label class="switch"><input type="checkbox" role="switch" data-change="pmSetShowUndesc" data-arg="${di}"${pmShowUndesc.get(d)?' checked':''}><span class="sw-track"></span> ${LB.tr('Show undescribed')}</label>
     <label><input id="pmAll${di}" type="checkbox" data-change="pmToggleAll" data-arg="${di}"> ${LB.tr('Select all visible')}</label>
     <button data-click="pmInvert" data-arg="${di}">${LB.tr('Invert selection')}</button>
     <span class="hint" id="pmStats${di}"></span>
@@ -1068,7 +1069,7 @@ async function pmPersist(mode,target,indices=new Set()){
   for(const p of selected)ports.set(p.index,mode==='one'?{...p,enabled:true}:p);
   count+=selected.length;
   const useDraft=mode==='all'||mode==='save'||selected.length>0;
-  const config=pmConfig(useDraft?d:old.device,[...ports.values()]);
+  const cfgDev=useDraft?d:old.device; const config=pmConfig((mode==='save'||mode==='save-selected')&&selected.length?{...cfgDev,enabled:true}:cfgDev,[...ports.values()]);
   plan.push({d,config,selected:new Set(selected.map(p=>p.index)),useDraft});
  }
  if(!count&&mode!=='device'&&mode!=='remove'&&mode!=='save'&&(mode!=='all'||!PM.some(d=>pmBase.has(d)))){

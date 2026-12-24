@@ -4,6 +4,28 @@ All notable changes to LogBell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [3.5.0] - 2026-12-24
+
+### Fixed
+
+- "Show undescribed" is now a switch and actually filters: a port
+  whose description is empty, a dash, or just its own name counts as
+  undescribed, so devices that echo the port name into the alias no
+  longer defeat the filter.
+- Saving selected ports enables the device. A discovered device could
+  stay disabled while its ports were saved as monitored, so the
+  Monitored ports page showed "Device disabled" and no traffic values
+  even though discovery worked.
+- Legacy Chinese seed rule names rename to the English seed name on
+  upgrade even when the rule was retuned or still matches by the old
+  regex instead of an event; rule names in the console follow the
+  interface language.
+
+### Changed
+
+- The logo is larger with the LogBell name to its right, and the
+  version in the top bar uses multi-colour digits.
+
 ## [3.4.1] - 2026-12-24
 
 ### Added

@@ -84,7 +84,7 @@ func TestUIBatchSurface(t *testing.T) {
 			t.Errorf("app.js missing %s", want)
 		}
 	}
-	for _, want := range []string{"scrollbar-gutter:stable", "padding:var(--s4) var(--page-inset)", ".brand-logo", "width:56px;height:56px"} {
+	for _, want := range []string{"scrollbar-gutter:stable", "padding:var(--s4) var(--page-inset)", ".brand-logo", "width:72px;height:72px"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("app.css missing %s", want)
 		}

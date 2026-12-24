@@ -8,7 +8,7 @@
 
 Switch and server logs come in, the important lines alert you at once, and every line is archived raw, per device and per day. All setup in the web console (17 languages); no config files, no separate database.
 
-> Status: v3.4.1, not yet accepted on real switches or a production network. [Changelog](CHANGELOG.md)
+> Status: v3.5.0, not yet accepted on real switches or a production network. [Changelog](CHANGELOG.md)
 
 ## Run
 

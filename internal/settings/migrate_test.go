@@ -48,12 +48,12 @@ func TestLegacyChineseSeedNamesRename(t *testing.T) {
 
 func TestLegacyRenameLeavesUserRulesAlone(t *testing.T) {
 	rs := legacySeeds()
-	rs[1].Cooldown = rules.Duration(time.Hour)      // retuned seed keeps its name
+	rs[1].Cooldown = rules.Duration(time.Hour)      // retuned seed still renames: exact legacy name
 	rs[2].Name = "端口抖动（10 分钟内 up/down ≥ 4 次）- mine" // renamed seed
 	rs = append(rs, rules.Rule{Name: "Device restart", Enabled: true, Events: []string{"reboot"}})
 	renameLegacySeedRules(rs)
-	if rs[1].Name != "端口 down" {
-		t.Errorf("retuned rule renamed: %q", rs[1].Name)
+	if rs[1].Name != "Port down" {
+		t.Errorf("retuned legacy seed not renamed: %q", rs[1].Name)
 	}
 	if !strings.HasSuffix(rs[2].Name, "- mine") {
 		t.Errorf("user-renamed rule touched: %q", rs[2].Name)

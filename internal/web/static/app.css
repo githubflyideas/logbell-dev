@@ -58,11 +58,11 @@ p{margin:var(--s2) 0}
 header{position:sticky;top:0;z-index:30;display:grid;grid-template-columns:132px minmax(0,1fr) auto;align-items:center;gap:var(--s3);padding:10px var(--page-inset);background:var(--card);border-bottom:1px solid var(--line)}
 header>*{white-space:nowrap}
 /* Two lines, enlarged: the icon on one line, LogBell under it. No subtitle. */
-.brand{display:flex;flex-direction:column;align-items:center;gap:2px;width:132px;color:var(--fg);text-decoration:none;font-weight:700;letter-spacing:-.01em}
-.brand-logo{display:inline-flex;flex:none;width:56px;height:56px;align-items:center;justify-content:center}
+.brand{display:flex;flex-direction:row;align-items:center;gap:8px;width:auto;color:var(--fg);text-decoration:none;font-weight:700;letter-spacing:-.01em}
+.brand-logo{display:inline-flex;flex:none;width:72px;height:72px;align-items:center;justify-content:center}
 .brand-logo svg{width:54px;height:54px;color:var(--bell)}
-.brand-logo img{max-width:56px;max-height:56px}
-.brand-name{font-size:22px;line-height:1.15}
+.brand-logo img{max-width:72px;max-height:72px}
+.brand-name{font-size:28px;line-height:1.15}
 .brand:hover{color:var(--fg)}
 .hdr-right{display:flex;align-items:center;gap:var(--s3);justify-content:flex-end}
 /* Version at the top right, left of the account. Colour copied from the
@@ -478,3 +478,13 @@ table button,.acard .aa button{min-height:28px}
 /* device names and log text keep their own reading direction on right-to-left pages */
 [dir=rtl] [translate=no],[dir=rtl] code,[dir=rtl] .raw{unicode-bidi:plaintext}
 [dir=rtl] .aw{direction:ltr;text-align:right}
+
+.switch{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.switch input{position:absolute;opacity:0;width:0;height:0}
+.sw-track{width:36px;height:20px;border-radius:10px;background:var(--line-2,#c9d2c0);position:relative;transition:background .15s;flex:none}
+.sw-track::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.switch input:checked+.sw-track{background:var(--acc,#476627)}
+.switch input:checked+.sw-track::after{left:18px}
+.switch input:focus-visible+.sw-track{outline:2px solid var(--acc,#476627);outline-offset:2px}
+.hdr-ver{font-weight:700;font-size:12.5px}
+.vc0{color:#476627}.vc1{color:#b7791f}.vc2{color:#2f6f8f}.vc3{color:#8f3b2f}
