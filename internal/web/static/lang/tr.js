@@ -1465,5 +1465,15 @@ LB_PACK("tr",{
 "Watch local log files:":"Watch local log files:",
 "Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.":"Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.",
 "Enter at least one directory or file path to enable file watching":"Enter at least one directory or file path to enable file watching",
-"Password changed. Please sign in again":"Password changed. Please sign in again"
+"Password changed. Please sign in again":"Password changed. Please sign in again",
+"Queued for digest":"Özet için kuyrukta",
+"Alert storm digest":"Uyarı fırtınası özeti",
+"Initial wait (s)":"İlk bekleme (sn)",
+"Ongoing interval (s)":"Sürekli aralık (sn)",
+"When enabled, bursts on the same device and rule wait briefly and merge into a single full-list summary (auto-paginated for large outages, never truncated). Turn off to push every hit immediately.":"Etkinleştirildiğinde aynı cihaz ve kuraldaki yoğun uyarılar kısa süre bekletilip tam listeli tek özette birleştirilir (büyük kesintilerde otomatik sayfalanır, kesilmez). Her uyarıyı anında göndermek için kapatın.",
+"Digest settings saved":"Özet ayarları kaydedildi",
+"Collapsed {1} of {2} alerts":"{2} uyarıdan {1} tanesi birleştirildi",
+"change alert digest settings":"uyarı özeti ayarlarını değiştir",
+"acknowledge incident":"olayı onayla",
+"resolve incident":"olayı çöz"
 });

@@ -1465,5 +1465,15 @@ LB_PACK("zh",{
 "Watch local log files:":"监听本地日志文件：",
 "Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.":"rsyslog 已经把设备日志写到本机文件了？Logbell 可以直接读这些文件，不用再收一遍 Syslog。这不会启动 rsyslog。支持 ** 通配符，跳过 .gz 归档，处理 logrotate。",
 "Enter at least one directory or file path to enable file watching":"启用文件监听前，至少填一个目录或文件路径",
-"Password changed. Please sign in again":"密码已修改，请重新登录"
+"Password changed. Please sign in again":"密码已修改，请重新登录",
+"Queued for digest":"已入摘要队列",
+"Alert storm digest":"告警风暴汇总",
+"Initial wait (s)":"首次等待 (秒)",
+"Ongoing interval (s)":"持续汇总间隔 (秒)",
+"When enabled, bursts on the same device and rule wait briefly and merge into a single full-list summary (auto-paginated for large outages, never truncated). Turn off to push every hit immediately.":"开启后，同一设备与规则的突发告警会短暂汇聚并合并为一条完整清单摘要（大规模故障自动分页，绝不截断）；关闭则每次触发立即推送。",
+"Digest settings saved":"汇总设置已保存",
+"Collapsed {1} of {2} alerts":"已折叠 {1} / {2} 条告警",
+"change alert digest settings":"修改告警汇总设置",
+"acknowledge incident":"确认事件",
+"resolve incident":"结单事件"
 });

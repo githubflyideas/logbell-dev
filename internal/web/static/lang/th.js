@@ -1465,5 +1465,15 @@ LB_PACK("th",{
 "Watch local log files:":"Watch local log files:",
 "Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.":"Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.",
 "Enter at least one directory or file path to enable file watching":"Enter at least one directory or file path to enable file watching",
-"Password changed. Please sign in again":"Password changed. Please sign in again"
+"Password changed. Please sign in again":"Password changed. Please sign in again",
+"Queued for digest":"รอรวมสรุปการแจ้งเตือน",
+"Alert storm digest":"สรุปพายุการแจ้งเตือน",
+"Initial wait (s)":"รอครั้งแรก (วินาที)",
+"Ongoing interval (s)":"ช่วงเวลาสรุปต่อเนื่อง (วินาที)",
+"When enabled, bursts on the same device and rule wait briefly and merge into a single full-list summary (auto-paginated for large outages, never truncated). Turn off to push every hit immediately.":"เมื่อเปิดใช้งาน การแจ้งเตือนถี่ๆ จากอุปกรณ์และกฎเดียวกันจะรอสักครู่แล้วรวมเป็นสรุปรายการครบถ้วน (แบ่งหน้าอัตโนมัติเมื่อเหตุขัดข้องใหญ่ ไม่ตัดทอน) ปิดเพื่อส่งทุกครั้งทันที",
+"Digest settings saved":"บันทึกการตั้งค่าสรุปแล้ว",
+"Collapsed {1} of {2} alerts":"รวมการแจ้งเตือน {1} จาก {2} รายการ",
+"change alert digest settings":"เปลี่ยนการตั้งค่าสรุปการแจ้งเตือน",
+"acknowledge incident":"รับทราบเหตุการณ์",
+"resolve incident":"ปิดเหตุการณ์"
 });

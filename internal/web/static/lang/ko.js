@@ -1465,5 +1465,15 @@ LB_PACK("ko",{
 "Watch local log files:":"Watch local log files:",
 "Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.":"Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.",
 "Enter at least one directory or file path to enable file watching":"Enter at least one directory or file path to enable file watching",
-"Password changed. Please sign in again":"Password changed. Please sign in again"
+"Password changed. Please sign in again":"Password changed. Please sign in again",
+"Queued for digest":"요약 대기 중",
+"Alert storm digest":"알림 폭주 요약",
+"Initial wait (s)":"초기 대기 (초)",
+"Ongoing interval (s)":"지속 간격 (초)",
+"When enabled, bursts on the same device and rule wait briefly and merge into a single full-list summary (auto-paginated for large outages, never truncated). Turn off to push every hit immediately.":"활성화하면 동일 장비 및 규칙의 연속 알림을 잠시 모은 뒤 전체 목록 요약으로 병합합니다(대규모 장애 시 자동 페이지 분할, 생략 없음). 끄면 모든 알림을 즉시 전송합니다.",
+"Digest settings saved":"요약 설정이 저장되었습니다",
+"Collapsed {1} of {2} alerts":"총 {2}건 중 {1}건 알림 병합됨",
+"change alert digest settings":"알림 요약 설정 변경",
+"acknowledge incident":"인시던트 확인",
+"resolve incident":"인시던트 해결"
 });

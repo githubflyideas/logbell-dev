@@ -1465,5 +1465,15 @@ LB_PACK("ur",{
 "Watch local log files:":"Watch local log files:",
 "Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.":"Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.",
 "Enter at least one directory or file path to enable file watching":"Enter at least one directory or file path to enable file watching",
-"Password changed. Please sign in again":"Password changed. Please sign in again"
+"Password changed. Please sign in again":"Password changed. Please sign in again",
+"Queued for digest":"خلاصے کے لیے قطار میں",
+"Alert storm digest":"الرٹ طوفان کا خلاصہ",
+"Initial wait (s)":"ابتدائی انتظار (سیکنڈ)",
+"Ongoing interval (s)":"مسلسل وقفہ (سیکنڈ)",
+"When enabled, bursts on the same device and rule wait briefly and merge into a single full-list summary (auto-paginated for large outages, never truncated). Turn off to push every hit immediately.":"فعال ہونے پر، ایک ہی ڈیوائس اور اصول کے اچانک الرٹس تھوڑی دیر رک کر مکمل فہرست کے خلاصے میں ضم ہو جاتے ہیں (بڑے خلل پر خودکار صفحات بنتے ہیں، کچھ کٹتا نہیں)۔ ہر الرٹ فوراً بھیجنے کے لیے بند کریں۔",
+"Digest settings saved":"خلاصہ کی ترتیبات محفوظ ہو گئیں",
+"Collapsed {1} of {2} alerts":"{2} میں سے {1} الرٹس ضم کیے گئے",
+"change alert digest settings":"الرٹ خلاصہ کی ترتیبات تبدیل کریں",
+"acknowledge incident":"واقعہ کی تصدیق کریں",
+"resolve incident":"واقعہ حل کریں"
 });

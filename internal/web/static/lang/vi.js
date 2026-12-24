@@ -1465,5 +1465,15 @@ LB_PACK("vi",{
 "Watch local log files:":"Watch local log files:",
 "Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.":"Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.",
 "Enter at least one directory or file path to enable file watching":"Enter at least one directory or file path to enable file watching",
-"Password changed. Please sign in again":"Password changed. Please sign in again"
+"Password changed. Please sign in again":"Password changed. Please sign in again",
+"Queued for digest":"Đang chờ gộp tóm tắt",
+"Alert storm digest":"Tóm tắt bão cảnh báo",
+"Initial wait (s)":"Chờ ban đầu (giây)",
+"Ongoing interval (s)":"Chu kỳ tiếp theo (giây)",
+"When enabled, bursts on the same device and rule wait briefly and merge into a single full-list summary (auto-paginated for large outages, never truncated). Turn off to push every hit immediately.":"Khi bật, các cảnh báo dồn dập trên cùng thiết bị và quy tắc sẽ chờ ngắn rồi gộp thành một bản tóm tắt đầy đủ danh sách (tự phân trang khi sự cố lớn, không cắt bớt). Tắt để gửi ngay mọi cảnh báo.",
+"Digest settings saved":"Đã lưu cài đặt tóm tắt",
+"Collapsed {1} of {2} alerts":"Đã gộp {1} / {2} cảnh báo",
+"change alert digest settings":"thay đổi cài đặt tóm tắt cảnh báo",
+"acknowledge incident":"xác nhận sự cố",
+"resolve incident":"đóng sự cố"
 });

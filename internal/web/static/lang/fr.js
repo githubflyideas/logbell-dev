@@ -1465,5 +1465,15 @@ LB_PACK("fr",{
 "Watch local log files:":"Watch local log files:",
 "Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.":"Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.",
 "Enter at least one directory or file path to enable file watching":"Enter at least one directory or file path to enable file watching",
-"Password changed. Please sign in again":"Password changed. Please sign in again"
+"Password changed. Please sign in again":"Password changed. Please sign in again",
+"Queued for digest":"En attente de regroupement",
+"Alert storm digest":"Regroupement des tempêtes d'alertes",
+"Initial wait (s)":"Attente initiale (s)",
+"Ongoing interval (s)":"Intervalle continu (s)",
+"When enabled, bursts on the same device and rule wait briefly and merge into a single full-list summary (auto-paginated for large outages, never truncated). Turn off to push every hit immediately.":"Lorsqu'il est activé, les rafales d'un même équipement et d'une même règle attendent brièvement puis fusionnent en un résumé complet (paginé automatiquement en cas de panne massive, sans troncature). Désactivez-le pour envoyer chaque alerte immédiatement.",
+"Digest settings saved":"Paramètres de regroupement enregistrés",
+"Collapsed {1} of {2} alerts":"{1} alertes sur {2} regroupées",
+"change alert digest settings":"modifier le regroupement des alertes",
+"acknowledge incident":"acquitter l'incident",
+"resolve incident":"résoudre l'incident"
 });

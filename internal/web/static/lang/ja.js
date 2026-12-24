@@ -1465,5 +1465,15 @@ LB_PACK("ja",{
 "Watch local log files:":"ローカルログファイルを監視：",
 "Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.":"rsyslog がこのマシンにログを書き出していますか？Logbell は Syslog を再受信せず、そのファイルを直接読めます。rsyslog を起動するものではありません。** ワイルドカード対応、.gz はスキップ、logrotate 対応。",
 "Enter at least one directory or file path to enable file watching":"ファイル監視を有効にするには、ディレクトリまたはファイルパスを1つ以上入力してください",
-"Password changed. Please sign in again":"パスワードを変更しました。再度ログインしてください"
+"Password changed. Please sign in again":"パスワードを変更しました。再度ログインしてください",
+"Queued for digest":"ダイジェスト待機中",
+"Alert storm digest":"アラートストーム要約",
+"Initial wait (s)":"初回待機 (秒)",
+"Ongoing interval (s)":"継続間隔 (秒)",
+"When enabled, bursts on the same device and rule wait briefly and merge into a single full-list summary (auto-paginated for large outages, never truncated). Turn off to push every hit immediately.":"有効にすると、同一機器・同一ルールのバーストを短時間待機して全件リストの要約に統合します（大規模障害は自動ページ分割し省略しません）。無効にすると発生ごとに即時通知します。",
+"Digest settings saved":"要約設定を保存しました",
+"Collapsed {1} of {2} alerts":"{2} 件中 {1} 件のアラートを集約済み",
+"change alert digest settings":"アラート要約設定を変更",
+"acknowledge incident":"インシデントを確認",
+"resolve incident":"インシデントを解決"
 });

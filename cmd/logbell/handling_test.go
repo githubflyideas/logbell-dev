@@ -34,7 +34,7 @@ func TestEmitAlertHandling(t *testing.T) {
 			Level: "warning", Severity: "warning", Message: "Gi0/1 down"}
 	}
 
-	emitAlert(st, targets, mk(now))
+	emitAlert(st, targets, nil, mk(now))
 	notify.Default.Wait()
 	if hits.Load() != 1 {
 		t.Fatalf("normal alert must notify, hits=%d", hits.Load())
@@ -44,7 +44,7 @@ func TestEmitAlertHandling(t *testing.T) {
 	if _, err := st.AckAlert("Port down", "sw1", "ops", "In progress", time.Time{}, now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	emitAlert(st, targets, mk(now.Add(11*time.Minute)))
+	emitAlert(st, targets, nil, mk(now.Add(11*time.Minute)))
 	notify.Default.Wait()
 	if hits.Load() != 2 {
 		t.Fatalf("default ack must not silence renotify, hits=%d", hits.Load())
@@ -56,7 +56,7 @@ func TestEmitAlertHandling(t *testing.T) {
 	if _, err := st.AckAlert("Port down", "sw1", "ops", "In progress", now.Add(30*time.Minute), now.Add(12*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	emitAlert(st, targets, mk(now.Add(20*time.Minute)))
+	emitAlert(st, targets, nil, mk(now.Add(20*time.Minute)))
 	notify.Default.Wait()
 	if hits.Load() != 2 {
 		t.Fatalf("silenced renotify must not notify, hits=%d", hits.Load())
@@ -71,7 +71,7 @@ func TestEmitAlertHandling(t *testing.T) {
 	if _, _, err := st.CreateMute(store.Mute{Host: "sw1", EndsAt: now.Add(2 * time.Hour), CreatedBy: "ops"}, now); err != nil {
 		t.Fatal(err)
 	}
-	emitAlert(st, targets, mk(now.Add(30*time.Minute)))
+	emitAlert(st, targets, nil, mk(now.Add(30*time.Minute)))
 	notify.Default.Wait()
 	if hits.Load() != 2 {
 		t.Fatalf("muted alert must not notify, hits=%d", hits.Load())
@@ -81,10 +81,10 @@ func TestEmitAlertHandling(t *testing.T) {
 	}
 
 	// notifications resume outside the window; an incident-marked alert notifies too (no fault merging)
-	emitAlert(st, targets, mk(now.Add(3*time.Hour)))
+	emitAlert(st, targets, nil, mk(now.Add(3*time.Hour)))
 	marked := mk(now.Add(3 * time.Hour))
 	marked.Merged = "sw1 Device restart"
-	emitAlert(st, targets, marked)
+	emitAlert(st, targets, nil, marked)
 	notify.Default.Wait()
 	if hits.Load() != 4 {
 		t.Fatalf("after mute expiry must notify, incident-marked must notify too, hits=%d", hits.Load())
@@ -110,7 +110,7 @@ func TestEmitAlertNoNotifyRecordOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	emitAlert(st, targets, rules.Alert{Time: time.Now(), Rule: "Source silent", Key: "10.0.0.1",
+	emitAlert(st, targets, nil, rules.Alert{Time: time.Now(), Rule: "Source silent", Key: "10.0.0.1",
 		Count: 1, Window: "-", Level: "info", Severity: "info", Source: "silence", NoNotify: true,
 		Message: "source 10.0.0.1 has sent no log for 40m0s"})
 	notify.Default.Wait()
@@ -136,12 +136,12 @@ func TestEmitAlertPushDetailNamesChannels(t *testing.T) {
 		{Type: "wecom", Name: "ops", URL: srv.URL, Enabled: true},
 		{Type: "smtp", Name: "mailbox", Enabled: false},
 	}
-	status, detail := emitAlert(st, targets, rules.Alert{Time: time.Now(), Rule: "r", Key: "k", Host: "h", Count: 1, Level: "warning", Severity: "warning", Message: "m"})
+	status, detail := emitAlert(st, targets, nil, rules.Alert{Time: time.Now(), Rule: "r", Key: "k", Host: "h", Count: 1, Level: "warning", Severity: "warning", Message: "m"})
 	notify.Default.Wait()
 	if status != "pushed" || detail != "Pushed to WeCom(ops)" {
 		t.Fatalf("detail must name enabled channels only, got %q %q", status, detail)
 	}
-	status, detail = emitAlert(st, []notify.Target{{Type: "smtp", Enabled: false}},
+	status, detail = emitAlert(st, []notify.Target{{Type: "smtp", Enabled: false}}, nil,
 		rules.Alert{Time: time.Now(), Rule: "r2", Key: "k2", Host: "h", Count: 1, Level: "warning", Severity: "warning", Message: "m"})
 	if status != "no_channel" || detail == "" {
 		t.Fatalf("no enabled channel must say so, got %q %q", status, detail)

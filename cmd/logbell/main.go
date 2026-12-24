@@ -507,8 +507,18 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 	}
 	var emitMu sync.Mutex
 	lastEmit := map[string]emitResult{}
+	aggCfg := digestConfigFromSettings(cfg.Get().Digest)
+	agg, err := correlate.NewDurableAggregator(aggCfg, st.DB(), func(a rules.Alert) {
+		notify.Send(cfg.Get().Notify, a)
+	})
+	if err != nil {
+		closeSyslog()
+		return err
+	}
+	agg.OnError = func(op string, err error) { log.Printf("Alert digest %s failed: %v", op, err) }
+	agg.RecoverPending()
 	smart := correlate.New(func(a rules.Alert) {
-		status, detail := emitAlert(st, cfg.Get().Notify, a)
+		status, detail := emitAlert(st, cfg.Get().Notify, agg, a)
 		emitMu.Lock()
 		if len(lastEmit) >= 8192 { // transient hand-off only; never grow without bound
 			clear(lastEmit)
@@ -551,6 +561,7 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 	}))
 	pipe.Drop = eng.ShouldDrop
 	defer notify.Default.Wait()  // wait for in-flight notification retries before exiting
+	defer agg.Close()            // flush any pending alert digests before waiting for delivery
 	defer pipe.Close()           // process queued logs before exiting
 	fatal := make(chan error, 1) // fatal errors from background goroutines: record them and shut the whole program down in order
 	if udpConn != nil && tcpLn != nil {
@@ -579,11 +590,11 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 	}()
 
 	pm := openPortMon(o.dataDir, time.Now())
-	pm.OnAlert = func(a rules.Alert) { emitAlert(st, cfg.Get().Notify, a) }
+	pm.OnAlert = func(a rules.Alert) { emitAlert(st, cfg.Get().Notify, agg, a) }
 	pm.Start(ctx)
 
 	ws := &web.Server{Store: st, Engine: eng, Settings: cfg, Ctx: ctx, PortMon: pm,
-		Auth: users, Audit: aud, AuditOK: auditOK, Version: version, TLS: webTLS.HTTPS(), WebTLS: webTLS, Pipeline: pipe, FileTailer: ft, Inputs: inputs, Archive: arch}
+		Auth: users, Audit: aud, AuditOK: auditOK, Version: version, DigestStats: func() any { return agg.Stats() }, OnDigestChange: func(d settings.DigestConfig) { agg.SetConfig(digestToAggregatorConfig(d)) }, TLS: webTLS.HTTPS(), WebTLS: webTLS, Pipeline: pipe, FileTailer: ft, Inputs: inputs, Archive: arch}
 	srv := &http.Server{Addr: o.httpAddr, ReadHeaderTimeout: 10 * time.Second, Handler: ws.Handler()}
 	go func() {
 		<-ctx.Done()
@@ -616,7 +627,7 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 // (status, detail) for the triggering log's rule match. An incident mark (Merged) never
 // suppresses: every hit notifies on its own, so there is no merged/held outcome. Shadow
 // alerts and no-notify info records (e.g. source silence) are recorded only, never pushed.
-func emitAlert(st *store.Store, targets []notify.Target, a rules.Alert) (string, string) {
+func emitAlert(st *store.Store, targets []notify.Target, agg *correlate.Aggregator, a rules.Alert) (string, string) {
 	shouldNotify := st.PrepareAlert(&a)
 	alertLog.Printf("ALERT [%s] %s: %s", a.Rule, a.Key, firstNonEmpty(a.Text, a.Message))
 	st.AddAlert(a)
@@ -659,6 +670,12 @@ func emitAlert(st *store.Store, targets []notify.Target, a rules.Alert) (string,
 	}
 	if len(chNames) == 0 {
 		return "no_channel", "Alert raised, but no notification channel is enabled (shown in the console only)"
+	}
+	if agg != nil {
+		if buffered := agg.Submit(a); buffered {
+			return "queued", "Queued for digest to " + strings.Join(chNames, ", ")
+		}
+		return "pushed", "Pushed to " + strings.Join(chNames, ", ")
 	}
 	notify.Send(targets, a)
 	return "pushed", "Pushed to " + strings.Join(chNames, ", ")
@@ -889,4 +906,39 @@ func openPortMon(dataDir string, now time.Time) *portmon.Monitor {
 		log.Printf("Warning: cannot read the SNMP probe configuration (feature disabled; log alerting is unaffected); the file is kept as %s: %v", aside, err)
 	}
 	return portmon.New(path)
+}
+
+func digestToAggregatorConfig(d settings.DigestConfig) correlate.AggregatorConfig {
+	cfg := correlate.DefaultAggregatorConfig()
+	if !d.Enabled {
+		cfg.GroupWait = 0
+	} else {
+		cfg.GroupWait = time.Duration(d.WaitSec) * time.Second
+	}
+	if d.IntervalSec > 0 {
+		cfg.GroupInterval = time.Duration(d.IntervalSec) * time.Second
+	}
+	return cfg
+}
+
+func digestConfigFromSettings(saved *settings.DigestConfig) correlate.AggregatorConfig {
+	if saved != nil {
+		return digestToAggregatorConfig(*saved)
+	}
+	return digestConfigFromEnv()
+}
+
+func digestConfigFromEnv() correlate.AggregatorConfig {
+	cfg := correlate.DefaultAggregatorConfig()
+	if raw := strings.TrimSpace(os.Getenv("LOGBELL_DIGEST_WAIT")); raw != "" {
+		if d, err := time.ParseDuration(raw); err == nil && d >= 0 {
+			cfg.GroupWait = d
+		}
+	}
+	if raw := strings.TrimSpace(os.Getenv("LOGBELL_DIGEST_INTERVAL")); raw != "" {
+		if d, err := time.ParseDuration(raw); err == nil && d > 0 {
+			cfg.GroupInterval = d
+		}
+	}
+	return cfg
 }

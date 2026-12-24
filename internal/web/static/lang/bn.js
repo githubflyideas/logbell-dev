@@ -1465,5 +1465,15 @@ LB_PACK("bn",{
 "Watch local log files:":"Watch local log files:",
 "Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.":"Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.",
 "Enter at least one directory or file path to enable file watching":"Enter at least one directory or file path to enable file watching",
-"Password changed. Please sign in again":"Password changed. Please sign in again"
+"Password changed. Please sign in again":"Password changed. Please sign in again",
+"Queued for digest":"সারাংশের জন্য সারিবদ্ধ",
+"Alert storm digest":"অ্যালার্ট স্টর্ম সারাংশ",
+"Initial wait (s)":"প্রাথমিক অপেক্ষা (সেকেন্ড)",
+"Ongoing interval (s)":"চলমান ব্যবধান (সেকেন্ড)",
+"When enabled, bursts on the same device and rule wait briefly and merge into a single full-list summary (auto-paginated for large outages, never truncated). Turn off to push every hit immediately.":"চালু থাকলে একই ডিভাইস ও নিয়মের হঠাৎ আসা অ্যালার্টগুলো অল্প অপেক্ষা করে একটি পূর্ণ তালিকার সারাংশে একত্রিত হয় (বড় বিভ্রাটে স্বয়ংক্রিয় পৃষ্ঠা বিভাজন হয়, কখনো কাটা পড়ে না)। প্রতিটি অ্যালার্ট সঙ্গে সঙ্গে পাঠাতে বন্ধ করুন।",
+"Digest settings saved":"সারাংশের সেটিংস সংরক্ষিত হয়েছে",
+"Collapsed {1} of {2} alerts":"{2}টি অ্যালার্টের মধ্যে {1}টি একত্রিত হয়েছে",
+"change alert digest settings":"অ্যালার্ট সারাংশ সেটিংস পরিবর্তন",
+"acknowledge incident":"ঘটনা নিশ্চিত করুন",
+"resolve incident":"ঘটনা সমাধান করুন"
 });

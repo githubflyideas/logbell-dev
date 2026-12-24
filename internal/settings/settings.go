@@ -24,6 +24,7 @@ type Settings struct {
 	SyslogTLS  *SyslogTLS      `json:"syslog_tls,omitempty"`
 	FileWatch  *FileWatch      `json:"file_watch,omitempty"`
 	WebTLS     *WebTLS         `json:"web_tls,omitempty"`
+	Digest     *DigestConfig   `json:"digest,omitempty"`
 }
 
 // FileWatch holds the local multi-directory rsyslog file-watching settings; saving takes effect immediately.
@@ -308,7 +309,7 @@ func Open(dir string) (*Store, error) {
 func (s *Store) Get() Settings {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return Settings{Rules: append([]rules.Rule{}, s.cur.Rules...), Notify: cloneNotify(s.cur.Notify), SyslogAddr: s.cur.SyslogAddr, SyslogTLS: cloneTLS(s.cur.SyslogTLS), FileWatch: cloneFileWatch(s.cur.FileWatch), WebTLS: cloneWebTLS(s.cur.WebTLS)}
+	return Settings{Rules: append([]rules.Rule{}, s.cur.Rules...), Notify: cloneNotify(s.cur.Notify), SyslogAddr: s.cur.SyslogAddr, SyslogTLS: cloneTLS(s.cur.SyslogTLS), FileWatch: cloneFileWatch(s.cur.FileWatch), WebTLS: cloneWebTLS(s.cur.WebTLS), Digest: cloneDigest(s.cur.Digest)}
 }
 
 // Replace swaps the current config for a whole config (e.g. backup restore); if validation fails, nothing changes.
@@ -419,6 +420,58 @@ func (s *Store) SetFileWatch(v FileWatch) error {
 	s.cur.FileWatch = cloneFileWatch(&v)
 	if err := s.save(); err != nil {
 		s.cur.FileWatch = old
+		return err
+	}
+	return nil
+}
+
+// DigestConfig holds the pre-notification storm-aggregation settings edited in the web console.
+// A nil Digest in settings.json uses defaults (Enabled=true, WaitSec=15, IntervalSec=60).
+type DigestConfig struct {
+	Enabled     bool `json:"enabled"`
+	WaitSec     int  `json:"wait_sec"`
+	IntervalSec int  `json:"interval_sec"`
+}
+
+// DefaultDigest returns the default storm-digest settings.
+func DefaultDigest() DigestConfig {
+	return DigestConfig{Enabled: true, WaitSec: 15, IntervalSec: 60}
+}
+
+func cloneDigest(d *DigestConfig) *DigestConfig {
+	if d == nil {
+		return nil
+	}
+	cp := *d
+	return &cp
+}
+
+// NormalizeDigest validates and normalizes alert digest settings.
+func NormalizeDigest(d DigestConfig) (DigestConfig, error) {
+	if d.WaitSec < 0 || d.WaitSec > 300 {
+		return d, fmt.Errorf("initial digest wait must be between 0 and 300 seconds")
+	}
+	if d.IntervalSec < 5 || d.IntervalSec > 3600 {
+		return d, fmt.Errorf("ongoing digest interval must be between 5 and 3600 seconds")
+	}
+	if d.Enabled && d.WaitSec == 0 {
+		d.WaitSec = 15
+	}
+	return d, nil
+}
+
+// SetDigest validates, persists, and saves the alert digest configuration.
+func (s *Store) SetDigest(v DigestConfig) error {
+	norm, err := NormalizeDigest(v)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old := s.cur.Digest
+	s.cur.Digest = cloneDigest(&norm)
+	if err := s.save(); err != nil {
+		s.cur.Digest = old
 		return err
 	}
 	return nil

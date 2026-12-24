@@ -100,8 +100,9 @@ type Store struct {
 
 	shDir  string // shard directory <data>/logs
 	shMu   sync.RWMutex
-	shards []*shard // old logs (main DB) first, then ascending by date
-	nextID int64    // most recently allocated log id; modified only by the writer goroutine (initialized at Open)
+	incMu  sync.Mutex // serializes incident/ack write transactions to prevent SQLITE_BUSY under concurrent bursts
+	shards []*shard   // old logs (main DB) first, then ascending by date
+	nextID int64      // most recently allocated log id; modified only by the writer goroutine (initialized at Open)
 
 	q      chan queued
 	qbytes *syslog.Budget // bytes of logs in the queue, see queueBytes
@@ -159,7 +160,7 @@ func Open(dir string, retentionDays int) (*Store, error) {
 	// now 16 MB, and connections idle for two minutes are closed, releasing their cache.
 	db.SetMaxOpenConns(4)
 	db.SetConnMaxIdleTime(2 * time.Minute)
-	if _, err := db.Exec(schema + healthSchema + silenceSchema + handlingSchema); err != nil {
+	if _, err := db.Exec(schema + healthSchema + silenceSchema + handlingSchema + incidentSchema); err != nil {
 		return nil, errors.Join(fmt.Errorf("cannot initialize the database: %w", err), db.Close())
 	}
 	// Backfill columns added after the tables first shipped; on a fresh database the
@@ -614,6 +615,7 @@ func (s *Store) PurgeOldestDayIf(now time.Time, loc *time.Location, check func(s
 // purgeBefore deletes logs and alerts received before cut (Unix milliseconds): fully expired shard days delete the file directly;
 // old logs in the main DB are deleted batched by id, one transaction per batch, never locking the DB for long.
 func (s *Store) purgeBefore(cut int64) {
+	s.purgeIncidentsBefore(cut)
 	s.dropShardsBefore(cut)
 	// The week straddling the cutoff (at most one file): delete its pre-cut rows in batches, keeping retention exact instead of holding up to 6 extra days.
 	for _, sh := range s.shardsFor(0, cut, 0) {

@@ -1465,5 +1465,15 @@ LB_PACK("id",{
 "Watch local log files:":"Watch local log files:",
 "Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.":"Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.",
 "Enter at least one directory or file path to enable file watching":"Enter at least one directory or file path to enable file watching",
-"Password changed. Please sign in again":"Password changed. Please sign in again"
+"Password changed. Please sign in again":"Password changed. Please sign in again",
+"Queued for digest":"Antre untuk ringkasan",
+"Alert storm digest":"Ringkasan badai peringatan",
+"Initial wait (s)":"Tunggu awal (d)",
+"Ongoing interval (s)":"Interval lanjutan (d)",
+"When enabled, bursts on the same device and rule wait briefly and merge into a single full-list summary (auto-paginated for large outages, never truncated). Turn off to push every hit immediately.":"Saat diaktifkan, lonjakan peringatan pada perangkat dan aturan yang sama menunggu sejenak lalu digabung menjadi satu ringkasan lengkap (dipaginasi otomatis untuk gangguan besar, tanpa terpotong). Matikan untuk mengirim setiap peringatan langsung.",
+"Digest settings saved":"Pengaturan ringkasan disimpan",
+"Collapsed {1} of {2} alerts":"{1} dari {2} peringatan digabungkan",
+"change alert digest settings":"ubah pengaturan ringkasan peringatan",
+"acknowledge incident":"konfirmasi insiden",
+"resolve incident":"selesaikan insiden"
 });

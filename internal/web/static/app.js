@@ -21,7 +21,7 @@ const get=u=>api('GET',u);
 const sevOf={emerg:0,alert:1,crit:2,error:3,warning:4,notice:5,info:6,debug:7};
 // Rule-hit badge on a log row: which rule matched and whether that hit was pushed.
 // Every server string goes through esc(); the label itself is picked from a fixed table.
-const PS={pushed:['Pushed','ps-push'],shadow:['Shadow','ps-shd'],no_channel:['No channel','ps-warn'],
+const PS={pushed:['Pushed','ps-push'],queued:['Queued for digest','ps-shd'],shadow:['Shadow','ps-shd'],no_channel:['No channel','ps-warn'],
  muted:['Muted, not pushed','ps-sup'],acked:['Acknowledged, not pushed','ps-sup'],cooldown:['Cooling down, not pushed','ps-sup'],
  threshold:['Below threshold','ps-sup'],suppressed:['Suppressed, not pushed','ps-sup'],absent_reset:['Absence timer reset','ps-sup']};
 function pushBadge(x){if(!x)return '';
@@ -500,7 +500,7 @@ async function tryLine(){await catalog();try{const d=await send('POST','/api/v1/
 
 // ---------- Notification channels ----------
 let TARGETS=[],editingT=-1,NTYPES=null,NTYPES_P=null;const TN={dingtalk:'DingTalk',feishu:'Feishu',wecom:'WeCom',webhook:'Webhook',mail:'Email (local)',smtp:'Email (SMTP)'};
-async function loadTargets(){loadNtypes();TARGETS=await get('/api/v1/notify');
+async function loadTargets(){loadNtypes();loadDigest();TARGETS=await get('/api/v1/notify');
  $('ntTbl').innerHTML=TARGETS.length?'<tr><th style="width:50px">Enabled</th><th>Name</th><th>Type</th><th>Address</th><th style="width:110px"></th></tr>'+
  TARGETS.map((x,i)=>`<tr class="${x.enabled?'':'row-off'}"><td><input type="checkbox" ${x.enabled?'checked':''} data-change="toggleT" data-arg="${i}" data-checked></td><td>${esc(x.name)}${x.mode==='shadow'?' <span class="tag">Shadow</span>':''}</td><td>${TN[x.type]||esc(x.type)}</td>
  <td class="raw">${esc(ntAddr(x))}</td><td><button data-click="editTarget" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delT" data-arg="${i}">Delete</button></td></tr>`).join('')
@@ -1495,3 +1495,12 @@ document.addEventListener('keydown',e=>{
 window.alert=m=>toast(String(m),'bad');
 (()=>{const ok=/sent|saved|applied|restored|cleared|effective|created|complete/i;document.querySelectorAll('#p-system .hint[id$="Msg"]').forEach(el=>{
  new MutationObserver(()=>{const t=el.textContent.trim(),src=window.LB?LB.source(el):t;if(t)toast(t,ok.test(src)?'':'bad')}).observe(el,{childList:true,characterData:true,subtree:true})})})();
+
+async function loadDigest(){try{const d=await get('/api/v1/notify/digest');
+ if($('dg_on'))$('dg_on').checked=!!d.enabled;
+ if($('dg_wait'))$('dg_wait').value=d.wait_sec??15;
+ if($('dg_int'))$('dg_int').value=d.interval_sec??60;
+ if($('dg_st')&&d.stats)$('dg_st').textContent=d.stats.received?LBF('Collapsed {1} of {2} alerts',d.stats.collapsed,d.stats.received):''}catch(e){}}
+async function saveDigest(){try{
+ const body={enabled:!!$('dg_on').checked,wait_sec:+$('dg_wait').value||0,interval_sec:+$('dg_int').value||60};
+ await send('PUT','/api/v1/notify/digest',body);toast('Digest settings saved');loadDigest()}catch(e){toast(e.message,'bad')}}

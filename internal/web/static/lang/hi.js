@@ -1465,5 +1465,15 @@ LB_PACK("hi",{
 "Watch local log files:":"Watch local log files:",
 "Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.":"Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.",
 "Enter at least one directory or file path to enable file watching":"Enter at least one directory or file path to enable file watching",
-"Password changed. Please sign in again":"Password changed. Please sign in again"
+"Password changed. Please sign in again":"Password changed. Please sign in again",
+"Queued for digest":"सारांश के लिए कतार में",
+"Alert storm digest":"अलर्ट स्टॉर्म सारांश",
+"Initial wait (s)":"प्रारंभिक प्रतीक्षा (सेकंड)",
+"Ongoing interval (s)":"निरंतर अंतराल (सेकंड)",
+"When enabled, bursts on the same device and rule wait briefly and merge into a single full-list summary (auto-paginated for large outages, never truncated). Turn off to push every hit immediately.":"सक्रिय होने पर, एक ही डिवाइस और नियम के अचानक आने वाले अलर्ट थोड़ी देर रुककर एक पूर्ण सूची सारांश में जुड़ जाते हैं (बड़ी खराबी पर स्वचालित पेजिंग होती है, कुछ कटता नहीं)। हर अलर्ट तुरंत भेजने के लिए इसे बंद करें।",
+"Digest settings saved":"सारांश सेटिंग्स सहेजी गईं",
+"Collapsed {1} of {2} alerts":"{2} में से {1} अलर्ट समेकित किए गए",
+"change alert digest settings":"अलर्ट सारांश सेटिंग्स बदलें",
+"acknowledge incident":"घटना स्वीकार करें",
+"resolve incident":"घटना हल करें"
 });

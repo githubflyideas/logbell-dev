@@ -29,21 +29,23 @@ import (
 var static embed.FS
 
 type Server struct {
-	Store      *store.Store
-	Engine     *rules.Engine
-	Settings   *settings.Store
-	Ctx        context.Context // lifetime of the polling loops
-	Auth       *auth.Store
-	Audit      *audit.Log
-	TLS        bool           // whether the web UI uses HTTPS (legacy behaviour without a WebTLS manager: decides cookie Secure and HSTS)
-	WebTLS     *WebTLSManager // Web HTTPS mode manager (hot-switchable); when non-nil it wins
-	AuditOK    bool           // whether the audit log hash chain verified at startup
-	Pipeline   *syslog.Pipeline
-	FileTailer *syslog.FileTailer
-	Inputs     *Inputs
-	PortMon    *portmon.Monitor // SNMP port traffic monitor; nil in tests that do not use it
-	Archive    *archive.Writer  // raw-text file archive; not shown when nil (tests)
-	Version    string           // program version, returned by /api/v1/version
+	Store          *store.Store
+	Engine         *rules.Engine
+	Settings       *settings.Store
+	Ctx            context.Context // lifetime of the polling loops
+	Auth           *auth.Store
+	Audit          *audit.Log
+	TLS            bool           // whether the web UI uses HTTPS (legacy behaviour without a WebTLS manager: decides cookie Secure and HSTS)
+	WebTLS         *WebTLSManager // Web HTTPS mode manager (hot-switchable); when non-nil it wins
+	AuditOK        bool           // whether the audit log hash chain verified at startup
+	Pipeline       *syslog.Pipeline
+	FileTailer     *syslog.FileTailer
+	Inputs         *Inputs
+	PortMon        *portmon.Monitor            // SNMP port traffic monitor; nil in tests that do not use it
+	Archive        *archive.Writer             // raw-text file archive; not shown when nil (tests)
+	Version        string                      // program version, returned by /api/v1/version
+	DigestStats    func() any                  // optional pre-notify aggregator telemetry
+	OnDigestChange func(settings.DigestConfig) // hot-applies alert digest toggle/windows
 }
 
 func diskCheck(name string, a archive.Volume) health.Check {
@@ -122,6 +124,9 @@ func (s *Server) Handler() http.Handler {
 			"filtered": syslog.Stats.Filtered.Load(), "unrecognized": syslog.Stats.Unrecognized.Load()}})
 	})
 	mux.HandleFunc("GET /api/v1/alerts", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Store.Alerts()) })
+	mux.HandleFunc("GET /api/v1/incidents", s.listIncidents)
+	mux.HandleFunc("POST /api/v1/incidents/{id}/ack", s.ackIncident)
+	mux.HandleFunc("POST /api/v1/incidents/{id}/resolve", s.resolveIncident)
 	mux.HandleFunc("GET /api/v1/handling", s.handling)
 	mux.HandleFunc("POST /api/v1/alerts/ack", s.ackAlert)
 	mux.HandleFunc("POST /api/v1/alerts/ack/batch", s.ackAlertBatch)
@@ -222,6 +227,8 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/v1/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Health()) })
 	mux.HandleFunc("GET /api/v1/notify/status", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, notify.Default.Statuses()) })
+	mux.HandleFunc("GET /api/v1/notify/digest", s.getDigest)
+	mux.HandleFunc("PUT /api/v1/notify/digest", s.putDigest)
 	mux.HandleFunc("POST /api/v1/login", s.login)
 	mux.HandleFunc("POST /api/v1/logout", s.logout)
 	mux.HandleFunc("GET /api/v1/me", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.me(sessionOf(r))) })

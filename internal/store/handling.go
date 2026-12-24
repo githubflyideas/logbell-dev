@@ -135,11 +135,23 @@ func (s *Store) AckAlertAt(rule, key, by, comment string, until, now time.Time, 
 	if permanent {
 		permInt = 1
 	}
-	_, err := s.db.Exec(`INSERT INTO alert_acks(rule,key,acked_by,comment,since,created_at,until,permanent) VALUES(?,?,?,?,?,?,?,?)
+	s.incMu.Lock()
+	defer s.incMu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Ack{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err = tx.Exec(`INSERT INTO alert_acks(rule,key,acked_by,comment,since,created_at,until,permanent) VALUES(?,?,?,?,?,?,?,?)
 		ON CONFLICT(rule,key) DO UPDATE SET acked_by=excluded.acked_by, comment=excluded.comment,
 			since=excluded.since, created_at=excluded.created_at, until=excluded.until, permanent=excluded.permanent`,
-		rule, key, by, comment, ms(since), ms(now), untilMs, permInt)
-	if err != nil {
+		rule, key, by, comment, ms(since), ms(now), untilMs, permInt); err != nil {
+		return Ack{}, err
+	}
+	if err = syncIncidentOnAckTx(tx, rule, key, by, comment, since, until, now, permanent); err != nil {
+		return Ack{}, err
+	}
+	if err = tx.Commit(); err != nil {
 		return Ack{}, err
 	}
 	a := Ack{Rule: rule, Key: key, AckedBy: by, Comment: comment, Since: since, CreatedAt: now, Permanent: permanent}
@@ -151,13 +163,32 @@ func (s *Store) AckAlertAt(rule, key, by, comment string, until, now time.Time, 
 
 // Unack cancels an acknowledgement; returns whether one existed.
 func (s *Store) Unack(rule, key string) bool {
-	res, err := s.db.Exec(`DELETE FROM alert_acks WHERE rule=? AND key=?`, strings.TrimSpace(rule), strings.TrimSpace(key))
+	s.incMu.Lock()
+	defer s.incMu.Unlock()
+	rule, key = strings.TrimSpace(rule), strings.TrimSpace(key)
+	tx, err := s.db.Begin()
+	if err != nil {
+		s.note("cancel acknowledgement", err)
+		return false
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.Exec(`DELETE FROM alert_acks WHERE rule=? AND key=?`, rule, key)
 	if err != nil {
 		s.note("cancel acknowledgement", err)
 		return false
 	}
 	n, err := res.RowsAffected()
 	s.note("cancel acknowledgement", err)
+	if n > 0 {
+		if err := syncIncidentOnUnackTx(tx, rule, key); err != nil {
+			s.note("cancel incident acknowledgement", err)
+			return false
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		s.note("cancel acknowledgement commit", err)
+		return false
+	}
 	return n > 0
 }
 
@@ -336,6 +367,7 @@ func (s *Store) PrepareAlert(a *rules.Alert) bool {
 			s.clearAckSilence(a.Rule, a.Key)
 		}
 	}
+	s.syncIncidentOnAlert(a, silenced)
 	return !a.Muted && !silenced
 }
 

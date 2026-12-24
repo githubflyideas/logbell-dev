@@ -1465,5 +1465,15 @@ LB_PACK("ar",{
 "Watch local log files:":"Watch local log files:",
 "Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.":"Already have rsyslog writing device logs to files on this machine? Logbell can read those files directly instead of receiving Syslog again. This does not start rsyslog. The ** wildcard is supported, .gz archives are skipped, and logrotate is handled.",
 "Enter at least one directory or file path to enable file watching":"Enter at least one directory or file path to enable file watching",
-"Password changed. Please sign in again":"Password changed. Please sign in again"
+"Password changed. Please sign in again":"Password changed. Please sign in again",
+"Queued for digest":"في قائمة انتظار الملخص",
+"Alert storm digest":"ملخص عاصفة التنبيهات",
+"Initial wait (s)":"الانتظار الأولي (ث)",
+"Ongoing interval (s)":"فاصل الملخص المستمر (ث)",
+"When enabled, bursts on the same device and rule wait briefly and merge into a single full-list summary (auto-paginated for large outages, never truncated). Turn off to push every hit immediately.":"عند التفعيل، تنتظر الدفعات المتكررة على نفس الجهاز والقاعدة قليلاً وتُدمج في ملخص واحد بقائمة كاملة (يُقسّم تلقائياً عند الأعطال الكبيرة دون اقتطاع). أوقفه لإرسال كل تنبيه فوراً.",
+"Digest settings saved":"تم حفظ إعدادات الملخص",
+"Collapsed {1} of {2} alerts":"تم دمج {1} من أصل {2} تنبيه",
+"change alert digest settings":"تغيير إعدادات ملخص التنبيهات",
+"acknowledge incident":"تأكيد الحادثة",
+"resolve incident":"إغلاق الحادثة"
 });

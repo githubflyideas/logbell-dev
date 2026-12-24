@@ -4,6 +4,20 @@ All notable changes to Logbell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [3.7.0] - 2026-12-24
+
+### Added
+
+- Alert digest: alerts from the same device and rule are collected
+  for 15 seconds and sent as one summary notification; during a
+  continuing storm a digest goes out every 60 seconds. Targets are
+  listed in full (paged), pending digests survive a restart, and a
+  persistence failure sends immediately instead of holding the alert.
+  The digest can be switched off and retimed on the notification
+  channels page.
+- Incidents view of grouped alerts with acknowledge and resolve,
+  covered by the permission matrix and OpenAPI.
+
 ## [3.6.0] - 2026-12-24
 
 ### Changed

@@ -61,6 +61,11 @@ func need(r *http.Request) string {
 		return auth.Admin // notification channels contain webhook tokens
 	case p == "/api/v1/password" || p == "/api/v1/logout" || p == "/api/v1/me" || (p == "/api/v1/rules/test" && r.Method == http.MethodPost): // rule test is read-only; viewers expanding a log need it
 		return auth.Viewer // any logged-in user can change their own password and log out
+	case strings.HasPrefix(p, "/api/v1/incidents"):
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			return auth.Viewer
+		}
+		return auth.Operator // ack/resolve require operator or admin
 	case r.Method != http.MethodGet && r.Method != http.MethodHead:
 		return auth.Operator
 	}
@@ -133,10 +138,11 @@ func auditDetail(body []byte) string {
 
 // Operation names used in the audit log.
 var actions = map[string]string{
-	"PUT /api/v1/rules": "change log rules", "PUT /api/v1/notify": "change notification channels", "POST /api/v1/notify/test": "send test notification",
+	"PUT /api/v1/rules": "change log rules", "PUT /api/v1/notify": "change notification channels", "PUT /api/v1/notify/digest": "change alert digest settings", "POST /api/v1/notify/test": "send test notification",
 	"POST /api/v1/users": "create account", "PUT /api/v1/users": "change account", "DELETE /api/v1/users": "delete account",
 	"POST /api/v1/password": "change own password", "POST /api/v1/rules/test": "test rule", "POST /api/v1/rules/summary": "view rule description", "POST /api/v1/rules/suggest": "suggest conditions from a log",
 	"PUT /api/v1/syslog-addr": "change syslog listen address", "PUT /api/v1/web-tls": "change web HTTPS settings", "PUT /api/v1/syslog-tls": "change syslog TLS settings", "PUT /api/v1/file-watch": "change local log file watching", "POST /api/v1/restore": "restore configuration backup", "DELETE /api/v1/unrecognized": "clear unrecognized log statistics",
+	"POST /api/v1/incidents/{id}/ack": "acknowledge incident", "POST /api/v1/incidents/{id}/resolve": "resolve incident",
 	"POST /api/v1/alerts/ack": "acknowledge alert", "POST /api/v1/alerts/ack/batch": "acknowledge alerts", "DELETE /api/v1/alerts/ack": "cancel alert acknowledgement", "POST /api/v1/mutes": "create maintenance window", "DELETE /api/v1/mutes": "end maintenance window",
 	"PUT /api/v1/sources": "change log source settings", "PUT /api/v1/portmon": "change port traffic monitoring", "POST /api/v1/portmon/discover": "discover switch ports over SNMP", "POST /api/v1/rules/backtest": "backtest rule on log history",
 }
@@ -188,6 +194,14 @@ func (s *Server) protect(next http.Handler) http.Handler {
 			return
 		}
 		act := actions[r.Method+" "+p]
+		if act == "" && r.Method == http.MethodPost && strings.HasPrefix(p, "/api/v1/incidents/") {
+			switch {
+			case strings.HasSuffix(p, "/ack"):
+				act = "acknowledge incident"
+			case strings.HasSuffix(p, "/resolve"):
+				act = "resolve incident"
+			}
+		}
 		if act == "" {
 			act = r.Method + " " + p
 		}
