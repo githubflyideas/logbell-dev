@@ -4,6 +4,21 @@ All notable changes to LogBell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [3.5.1] - 2026-12-24
+
+### Fixed
+
+- Discovering an unreachable device fails in about three seconds with
+  a short message instead of appearing to hang for twelve.
+- The "Configuration changed or saved" seed rule renames from its
+  legacy Chinese name on upgrade like the other seeds.
+- Last poll never shows a future time when the server clock is ahead.
+- The version digits use saturated multi-colour styling.
+
+### Added
+
+- The SNMP device list has an enable/disable switch per device.
+
 ## [3.5.0] - 2026-12-24
 
 ### Fixed

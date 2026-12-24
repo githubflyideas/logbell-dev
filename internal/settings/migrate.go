@@ -28,6 +28,7 @@ var legacySeedNames = map[string]string{
 	"电源 / 风扇 / 温度 / UPS 故障":      "Power / fan / temperature / UPS fault",
 	"CPU / 内存过高":                 "High CPU or memory usage",
 	"配置被修改":                      "Configuration changed",
+	"配置被修改 / 保存":                 "Configuration changed or saved",
 	"收到 emergency / alert 级别日志":  "Emergency or alert severity log",
 	"error 日志刷屏（5 分钟 ≥ 100 条）":   "Error log flood (100 or more in 5 minutes)",
 	"设备登录成功":                     "Successful device login",

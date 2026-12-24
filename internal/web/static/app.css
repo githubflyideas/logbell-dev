@@ -487,4 +487,4 @@ table button,.acard .aa button{min-height:28px}
 .switch input:checked+.sw-track::after{left:18px}
 .switch input:focus-visible+.sw-track{outline:2px solid var(--acc,#476627);outline-offset:2px}
 .hdr-ver{font-weight:700;font-size:12.5px}
-.vc0{color:#476627}.vc1{color:#b7791f}.vc2{color:#2f6f8f}.vc3{color:#8f3b2f}
+.vc0{color:#16793f}.vc1{color:#1559c7}.vc2{color:#5b9bff}.vc3{color:#3d8bff}.vc4{color:#4096ff}#hdrVersion{font-weight:700;font-size:15px}

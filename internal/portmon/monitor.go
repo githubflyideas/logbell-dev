@@ -703,6 +703,9 @@ func (m *Monitor) Snapshot() []DeviceStatus {
 		if dr := m.rt[d.ID]; dr != nil {
 			if !dr.lastPoll.IsZero() {
 				lp := dr.lastPoll.UTC() // serialize in UTC; the console converts to browser local time
+				if now := time.Now().UTC(); lp.After(now.Add(2 * time.Minute)) {
+					lp = now // server clock ahead: never show a future poll time
+				}
 				ds.LastPoll = &lp
 			}
 			ds.LastError = dr.lastError

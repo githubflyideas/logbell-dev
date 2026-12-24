@@ -715,7 +715,7 @@ get('/api/v1/version').then(v=>{const h=$('hdrVersion');if(h)h.innerHTML=verHtml
  if(ME.must_change){$('pwTitle').textContent='First sign-in: please change your password';$('pwCancel').style.display='none';document.body.classList.add('forcepw');dlgPw.show();return}
  route();loadLogs();refresh();connect();setInterval(refresh,5000)})();
 
-function verHtml(v){return String(v).split('').map((c,i)=>'<span class="vc'+(i%4)+'">'+esc(c)+'</span>').join('')}
+function verHtml(v){return String(v).split('').map((c,i)=>'<span class="vc'+(i%5)+'">'+esc(c)+'</span>').join('')}
 // ---- Event delegation: pages use no inline event handlers, so the CSP can forbid inline scripts ----
 // data-click / data-change / data-input = global function name; data-arg = argument (pure numbers passed as numbers); data-checked = append the checked state
 const ACT={
@@ -959,13 +959,14 @@ function pmListHtml(){
   const saved=pmBase.get(d)?.device;
   const mon=(saved?.ports||d.ports||[]).filter(x=>x.enabled).length;
   const state=!saved?'Not saved':d.enabled?'Enabled':'Disabled';
-  return `<tr><td><b>${esc(d.name)}</b>${d.name!==pmAddrShow(d)?'<br><span class="hint">'+pmAddrShow(d)+'</span>':''}</td><td>${state}</td>`+
+  return `<tr><td><b>${esc(d.name)}</b>${d.name!==pmAddrShow(d)?'<br><span class="hint">'+pmAddrShow(d)+'</span>':''}</td><td><label class="switch"><input type="checkbox" data-change="pmToggleDev" data-arg="${di}" data-checked${d.enabled?' checked':''}><span></span></label> ${state}</td>`+
   `<td>${(saved?.ports||d.ports||[]).length}</td><td>${mon}</td>`+
   `<td>${(d.last_poll&&t(d.last_poll)!=='-'?esc(t(d.last_poll)):'Never polled')+(d.last_error?'<br><span class="bad" title="'+esc(d.last_error)+'">Poll failed</span>':'')}</td>`+
   `<td style="white-space:nowrap"><button data-click="pmEditDev" data-arg="${di}">Edit ports</button> <button data-click="discoverPortDev" data-arg="${di}">Rediscover</button> <button class="btn-d" data-click="delPortDev" data-arg="${di}">Delete device</button></td></tr>`}).join('');
  return '<div class="pm-scroll"><table><tr><th>Devices</th><th>Status</th><th>Saved ports</th><th>Monitored</th><th>Last poll</th><th>Action</th></tr>'+rows+'</table></div>';
 }
 function pmEditDev(di){PM_EDIT=PM[di];renderPortMon()}
+async function pmToggleDev(di,on){const d=PM[Number(di)];if(!d)return;try{const devs=await get('/api/v1/portmon');const plan=devs.map(x=>{const{has_community,has_v3_auth,has_v3_priv,last_poll,last_error,live,...cfg}=x;if(x.id===d.id||x.addr===d.addr)cfg.enabled=!!on;return cfg});await api('PUT','/api/v1/portmon',plan);d.enabled=!!on;renderPortMon()}catch(e){pmMessage(e.message,true);loadPortMon()}}
 function pmCancelEdit(){
  const d=PM_EDIT;if(!d)return;
  const saved=pmBase.get(d)?.device;

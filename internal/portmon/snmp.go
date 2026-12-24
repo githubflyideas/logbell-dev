@@ -759,6 +759,28 @@ func discoverWithClient(ctx context.Context, client *snmpClient, addr string, ti
 		return out
 	}
 
+	// Fast liveness probe: a dead device or wrong community otherwise
+	// burns bulk timeout + retry + GETNEXT timeout + retry (~12s) before
+	// the first error, which reads as the program hanging. One GET with
+	// one retry settles it in about two seconds.
+	probeOID := oidIfDescr
+	alive := false
+	for attempt := 0; attempt < 3 && !alive; attempt++ {
+		_, vbs, err := client.exchange(ctx, tagGetNext, int32(0x1000+attempt), 0, []string{probeOID}, time.Second)
+		if err == nil && len(vbs) > 0 {
+			alive = true
+		}
+		if err != nil && strings.Contains(err.Error(), "SNMPv3") {
+			return nil, err // plain auth/user failure, retrying will not help
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+	if !alive {
+		return nil, fmt.Errorf("cannot reach %s over SNMP: no reply (check the address, UDP port and the community or v3 credentials)", addr)
+	}
+
 	// ifDescr is the baseline table; fail early if unreachable. A partial
 	// descr walk still proceeds: the other tables name the rest.
 	descrVBs, err := walkClient(ctx, client, oidIfDescr, timeout)
@@ -767,7 +789,7 @@ func discoverWithClient(ctx context.Context, client *snmpClient, addr string, ti
 			// A wrong community looks exactly like a dead device: the
 			// agent silently drops the request. Say so instead of
 			// leaving a bare i/o timeout to guess from.
-			return nil, fmt.Errorf("cannot reach %s over SNMP: %w (check the address, UDP 161 reachability and the community or v3 credentials; devices usually do not reply to wrong credentials)", addr, err)
+			return nil, fmt.Errorf("cannot reach %s over SNMP: %w", addr, err)
 		}
 		return nil, fmt.Errorf("SNMP returned no ports (check address %s and the community or v3 credentials)", addr)
 	}
