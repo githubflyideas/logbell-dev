@@ -1,6 +1,7 @@
 package kb
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -110,4 +111,19 @@ func contains(s []string, x string) bool {
 		}
 	}
 	return false
+}
+
+// KB notes are shown in the console and in alert details in every language,
+// so the source note is English like the rest of the interface text.
+func TestKBNotesAreEnglish(t *testing.T) {
+	k, err := Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	han := regexp.MustCompile(`[\x{4e00}-\x{9fff}]`)
+	for _, m := range k.Messages {
+		if han.MatchString(m.Note) {
+			t.Errorf("%s/%s note is not English: %q", m.Vendor, m.Mnemonic, m.Note)
+		}
+	}
 }

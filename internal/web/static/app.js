@@ -380,7 +380,7 @@ async function editRule(i,preset){await catalog();editing=i;const x=preset||(i<0
  $('r_hosts').value=(x.hosts||[]).join(', ');document.querySelector('details.adv').open=!!(x.match||x.exclude||x.module||x.mnemonic||x.max_severity!=null||(x.hosts&&x.hosts.length));
  $('r_window').value=x.window||'5m';$('r_count').value=x.count||1;
  $('r_mode').value=x.ratio_pct>0?'ratio':'count';$('r_pct').value=x.ratio_pct||5;$('r_rmin').value=x.ratio_min||20;
- $('r_base').innerHTML='<option value="">All logs in group</option>'+CAT.events.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`).join('');
+ $('r_base').innerHTML='<option value="">All logs in group</option>'+CAT.events.map(e=>`<option value="${e.id}" >${esc(LB.tr(e.name))}</option>`).join('');
  $('r_base').value=(x.ratio_base||[])[0]||'';modeVis();stateVis();
  $('r_group').value=x.group_by||'host';$('r_gf').value=(x.group_fields||[]).join(', ');$('r_cool').value=x.cooldown||'0s';$('r_absent').value=x.absent||'';dlgRule.showModal();refreshSummary()}
 async function refreshSummary(){try{const r=ruleFromEditor();r.name=r.name||'Rule';const d=await send('POST','/api/v1/rules/summary',{rule:r});$('r_summary').textContent=d.summary}catch(e){$('r_summary').textContent=''}}
@@ -511,7 +511,7 @@ function ntSetCatalog(r){NTYPES={groups:r.groups,list:r.types,by:{}};
 function ntRenderTypes(){if(!NTYPES)return;const cur=$('n_type').value,q=($('n_search').value||'').trim().toLowerCase();
  const hit=t=>t.id===cur||!q||(t.name+' '+t.id).toLowerCase().includes(q);
  $('n_type').innerHTML=NTYPES.groups.map(g=>{const ts=NTYPES.list.filter(t=>t.group===g[0]&&hit(t));
-  return ts.length?`<optgroup label="${esc(g[1])}">`+ts.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')+'</optgroup>':''}).join('')
+  return ts.length?`<optgroup label="${esc(LB.tr(g[1]))}">`+ts.map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')+'</optgroup>':''}).join('')
   ||`<option value="${esc(cur)}">${esc(TN[cur]||cur)}</option>`;
  if(cur)$('n_type').value=cur}
 function ntSearch(){ntRenderTypes()}
@@ -534,10 +534,10 @@ function ntBodyType(){Object.assign(ntVals,ntCollect());ntFields($('n_type').val
 function ntExample(a,el){const t=NTYPES.by[$('n_type').value],f=(t.fields||[]).find(x=>x.examples);if(!f||el.value==='')return;const cur=$('np_'+f.key);cur.value=f.examples[+el.value].body;el.value=''}
 function ntFields(ty){const t=NTYPES.by[ty],custom=(ntVals.body_type||'json')==='custom';
  $('n_dyn').innerHTML=(t.fields||[]).filter(f=>custom||(f.key!=='body'&&f.key!=='content-type')).map(f=>{const id='np_'+f.key,v=ntVals[f.key]??f.default??'';
-  const lbl=`<label for="${id}">${esc(f.label)}${f.required?' *':''}</label>`;
+  const lbl=`<label for="${id}">${esc(LB.tr(f.label))}${f.required?' *':''}</label>`;
   const hint=f.help?`<div class="hint" style="grid-column:2">${esc(f.help)}</div>`:'';
-  if(f.options&&f.options.length)return lbl+`<select id="${id}" data-np="${esc(f.key)}"${f.key==='body_type'?' data-change="ntBodyType"':''}>`+f.options.map((o,i)=>`<option value="${esc(o)}"${o===v?' selected':''}>${esc((f.option_names||[])[i]||o)}</option>`).join('')+'</select>'+hint;
-  if(f.key==='headers'||f.key==='body')return lbl+(f.examples?`<select data-change="ntExample" style="grid-column:2"><option value="">Fill in an example for the receiving API…</option>`+f.examples.map((e,i)=>`<option value="${i}">${esc(e.name)}</option>`).join('')+'</select>':'')+`<textarea id="${id}" data-np="${esc(f.key)}" style="grid-column:2" rows="${f.key==='body'?5:2}" placeholder="${esc(f.placeholder||'')}">${esc(v)}</textarea>`+hint;
+  if(f.options&&f.options.length)return lbl+`<select id="${id}" data-np="${esc(f.key)}"${f.key==='body_type'?' data-change="ntBodyType"':''}>`+f.options.map((o,i)=>`<option value="${esc(o)}"${o===v?' selected':''}>${esc(LB.tr((f.option_names||[])[i]||o))}</option>`).join('')+'</select>'+hint;
+  if(f.key==='headers'||f.key==='body')return lbl+(f.examples?`<select data-change="ntExample" style="grid-column:2"><option value="">Fill in an example for the receiving API…</option>`+f.examples.map((e,i)=>`<option value="${i}" >${esc(LB.tr(e.name))}</option>`).join('')+'</select>':'')+`<textarea id="${id}" data-np="${esc(f.key)}" style="grid-column:2" rows="${f.key==='body'?5:2}" placeholder="${esc(f.placeholder||'')}">${esc(v)}</textarea>`+hint;
   return lbl+`<input id="${id}" data-np="${esc(f.key)}" type="${f.secret?'password':'text'}" autocomplete="off" value="${esc(v)}" placeholder="${esc(f.placeholder||'')}">`+hint}).join('')}
 function ntCollect(){const p={};for(const e of $('n_dyn').querySelectorAll('[data-np]')){const v=e.value.trim();if(v)p[e.dataset.np]=v}return p}
 function editTarget(i){editingT=i;const x=i<0?{enabled:true,type:'dingtalk'}:TARGETS[i];$('n_err').textContent='';$('n_search').value='';ntVals={...(x.params||{}),url:x.url||'',secret:x.secret||'',server:x.server||'',tls:x.tls||'',from:x.from||'',user:x.user||''};ntRenderTypes();
@@ -1342,7 +1342,7 @@ let H={last:0,inited:false};
 async function histInit(){if(H.inited)return;H.inited=true;
  const d=new Date(Date.now()-864e5),p=n=>String(n).padStart(2,'0');
  $('hFrom').value=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
- const c=await get('/api/v1/catalog');$('hEv').insertAdjacentHTML('beforeend',c.events.map(e=>`<option value="${esc(e.id)}">${esc(e.name)}</option>`).join(''));
+ const c=await get('/api/v1/catalog');$('hEv').insertAdjacentHTML('beforeend',c.events.map(e=>`<option value="${esc(e.id)}" >${esc(LB.tr(e.name))}</option>`).join(''));
  $('hKind').addEventListener('change',()=>{document.querySelectorAll('.hLog').forEach(x=>x.style.display=$('hKind').value==='logs'?'':'none');histSearch()});
  histSearch()}
 function histParams(){const p=new URLSearchParams({from:$('hFrom').value,to:$('hTo').value,host:$('hHost').value,q:$('hQ').value,limit:200});

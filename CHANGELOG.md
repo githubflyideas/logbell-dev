@@ -4,6 +4,20 @@ All notable changes to LogBell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [3.3.2] - 2026-12-24
+
+### Fixed
+
+- Mixed-language console text: rule names seeded by Chinese-era
+  versions are renamed to the English seed name on load (only when the
+  rule is otherwise untouched), so they follow the console language
+  instead of staying Chinese in every language. History keeps the old
+  name; user-renamed or retuned rules are left alone.
+- Vendor template names, descriptions and tuning notes, event hints,
+  channel group and field labels, audit actions and system alert names
+  now have translations in all 16 console languages.
+- Linux knowledge-base notes are in English like the other vendors.
+
 ## [3.3.1] - 2026-12-24
 
 ### Fixed

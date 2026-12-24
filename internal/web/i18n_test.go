@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/githubflyideas/logbell/internal/auth"
+	"github.com/githubflyideas/logbell/internal/settings"
 	"github.com/githubflyideas/logbell/internal/syslog"
 )
 
@@ -235,5 +236,32 @@ func TestGroupFieldNamesAreEscaped(t *testing.T) {
 	js := asset(t, "app.js")
 	if !strings.Contains(js, `x.group_fields.map(f=>esc(LB.tr(FIELDS[f]||f)))`) {
 		t.Error("group field names must be escaped before they are placed in markup")
+	}
+}
+
+// Template names, groups, descriptions and tuning notes are shown in the
+// rules page; the console translates them from the English source text.
+func TestEveryTemplateTextIsTranslated(t *testing.T) {
+	var keys []string
+	for _, tp := range settings.Templates() {
+		keys = append(keys, tp.Group, tp.Desc, tp.Tuning, tp.Rule.Name)
+	}
+	needKeys(t, "a template text", keys)
+}
+
+// The English console must not contain hardcoded Chinese: source text is
+// English and other languages come from the dictionaries. The language
+// names in the switch are the one exception.
+func TestNoHardcodedChineseInConsole(t *testing.T) {
+	han := regexp.MustCompile(`[\x{4e00}-\x{9fff}]`)
+	for _, page := range []string{"index.html", "login.html", "app.js", "login.js"} {
+		if m := han.FindString(asset(t, page)); m != "" {
+			t.Errorf("%s contains hardcoded Chinese %q", page, m)
+		}
+	}
+	js := asset(t, "i18n.js")
+	js = regexp.MustCompile(`const LANGS=\{[^}]*\}`).ReplaceAllString(js, "")
+	if m := han.FindString(js); m != "" {
+		t.Errorf("i18n.js contains hardcoded Chinese %q outside the language names", m)
 	}
 }

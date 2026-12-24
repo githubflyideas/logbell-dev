@@ -295,10 +295,11 @@ func Open(dir string) (*Store, error) {
 	}); err != nil {
 		return nil, err
 	}
+	renamed := renameLegacySeedRules(s.cur.Rules)
 	if err := s.cur.fill(); err != nil {
 		return nil, err
 	}
-	if plain {
+	if plain || renamed {
 		return s, s.save()
 	}
 	return s, nil
@@ -312,6 +313,7 @@ func (s *Store) Get() Settings {
 
 // Replace swaps the current config for a whole config (e.g. backup restore); if validation fails, nothing changes.
 func (s *Store) Replace(n Settings) (Settings, error) {
+	renameLegacySeedRules(n.Rules)
 	if err := n.fill(); err != nil {
 		return Settings{}, err
 	}
