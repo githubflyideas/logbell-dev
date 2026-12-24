@@ -40,7 +40,7 @@ func TestEmitAlertHandling(t *testing.T) {
 		t.Fatalf("normal alert must notify, hits=%d", hits.Load())
 	}
 
-	// default ack covers only the acked alert: the next firing still notifies
+	// default ack covers current same-group cards only: the next firing still notifies
 	if _, err := st.AckAlert("Port down", "sw1", "ops", "In progress", time.Time{}, now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestEmitAlertHandling(t *testing.T) {
 		t.Fatalf("default ack must not silence renotify, hits=%d", hits.Load())
 	}
 	if got := st.Alerts(); len(got) != 2 || got[0].AckedBy != "" || got[1].AckedBy != "ops" {
-		t.Fatalf("only the acked alert is marked: %+v", got)
+		t.Fatalf("acked card marked, later firing not: %+v", got)
 	}
 	// an explicitly chosen silence holds repeats inside the window, marked
 	if _, err := st.AckAlert("Port down", "sw1", "ops", "In progress", now.Add(30*time.Minute), now.Add(12*time.Minute)); err != nil {

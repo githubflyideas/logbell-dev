@@ -123,7 +123,7 @@ func TestPortMonDeleteReaddFrontend(t *testing.T) {
 // requires deleting the device. Monitored-port rows carry edit/delete.
 func TestPortMonListEditorFlowFrontend(t *testing.T) {
 	js := asset(t, "app.js")
-	for _, want := range []string{"pmListHtml", "pmEditDev", "pmCancelEdit", "Cancel (do not save)", "Save and back to list",
+	for _, want := range []string{"pmListHtml", "pmEditDev", "pmCancelEdit", "Cancel (do not save)", "Save selected and back",
 		"PM_EDIT=nd", "monEdit", "monDelPort", "Delete monitored port"} {
 		if !strings.Contains(js, want) {
 			t.Fatalf("app.js missing %q", want)

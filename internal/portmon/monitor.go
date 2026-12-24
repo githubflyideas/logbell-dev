@@ -676,7 +676,7 @@ func (m *Monitor) Snapshot() []DeviceStatus {
 		}
 		if dr := m.rt[d.ID]; dr != nil {
 			if !dr.lastPoll.IsZero() {
-				lp := dr.lastPoll
+				lp := dr.lastPoll.UTC() // serialize in UTC; the console converts to browser local time
 				ds.LastPoll = &lp
 			}
 			ds.LastError = dr.lastError
@@ -909,7 +909,7 @@ func (m *Monitor) ingestLocked(d DeviceConfig, dr *deviceRuntime, ports []PortIn
 		pr.status.Alias = info.Alias
 		pr.status.OperStatus = info.OperStatus
 		pr.status.SpeedMbps = info.SpeedMbps
-		updated := now
+		updated := now.UTC()
 		pr.status.UpdatedAt = &updated
 		pr.status.NoIn = info.NoIn
 		pr.status.NoOut = info.NoOut
@@ -1046,6 +1046,7 @@ func evalDirection(d DeviceConfig, rule PortRule, info PortInfo, dir string, st 
 	if info.Alias != "" {
 		attrs = append(attrs, "description: "+info.Alias)
 	}
+	attrs = append(attrs, "source: SNMP counter poll", "polled at: "+now.UTC().Format(time.RFC3339))
 	if info.SpeedMbps > 0 {
 		attrs = append(attrs, fmt.Sprintf("speed: %d Mbps", info.SpeedMbps))
 	}
@@ -1131,6 +1132,7 @@ func evalLink(d DeviceConfig, rule PortRule, info PortInfo, pr *portRuntime, now
 	if info.Alias != "" {
 		attrs = append(attrs, "description: "+info.Alias)
 	}
+	attrs = append(attrs, "source: SNMP operStatus poll", "polled at: "+now.UTC().Format(time.RFC3339), fmt.Sprintf("operStatus: %d", info.OperStatus))
 	key := fmt.Sprintf("%s/%s/link", d.Name, info.Name)
 	if info.OperStatus == 1 {
 		pr.downRun = 0

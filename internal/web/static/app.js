@@ -153,13 +153,14 @@ function alertCard(x,i){const rec=x.recovered;
  const tags=(x.merged?`<span class="tag">${LBF('Related incident: {1} (notified separately)',esc(x.merged))}</span>`:'')+(x.muted?'<span class="tag">Muted (maintenance window, not notified)</span>':'')+
   ackTag(x)+(x.shadow?'<span class="tag">Shadow (record only, not notified)</span>':'')+(x.no_notify?'<span class="tag">Info (recorded only, not pushed)</span>':'');
  const det=x.details&&x.details.length?`<div class="alert-details"><div class="hint">${LBF('Details {1}',x.details.length)}</div>${x.details.map(d=>'<div>'+esc(d)+'</div>').join('')}</div>`:'';
+ const portLink=x.source==='traffic'?`<a class="tag" href="#monitored">${LB.tr('SNMP port poll')} · ${LB.tr('View port')}</a>`:'';
  const who=x.host&&x.key&&x.key!==x.host?esc(x.key)+' '+alertHost(x.host,''):alertHost(x.key||x.host);
  const cnt=!SRC[x.source]&&x.count>1?`<span class="acnt">${x.count} / ${esc(x.window)}</span>`:'';
  const selable=canAckAlert(x),checked=selable&&ASEL.has(alertSelKey(x));
  const chk=selable?`<input type="checkbox" class="achk"${checked?' checked':''} data-change="toggleAlertSel" data-arg="${i}" aria-label="Select alert (batch acknowledge)" title="Select to acknowledge in batches">`:'';
- return `<div class="acard ${rec?'recovered':'s-'+esc(x.severity||'info')}${x.shadow?' dim':''}${checked?' checked':''}"><span class="ap">${pill}</span><b class="ar" title="${esc(x.rule)}">${esc(x.rule)}</b>
- <div class="am">${SRC[x.source]?'<span class="tag">'+SRC[x.source]+'</span> ':''}<span translate="no">${esc(cleanLine(x.text||x.message))}</span>${tags?' <span class="atags">'+tags+'</span>':''}</div>
- <span class="aw">${who}</span>${cnt||'<span></span>'}<time title="${t(x.time)}">${ago(x.time)}</time><span class="aa">${chk}${act}</span>${det?'<div class="ad">'+det+'</div>':''}</div>`}
+ return `<div class="acard ${rec?'recovered':'s-'+esc(x.severity||'info')}${x.shadow?' dim':''}${checked?' checked':''}"><span>${chk}</span><span class="ap">${pill}</span><b class="ar" title="${esc(x.rule)}">${esc(x.rule)}</b>
+ <div class="am">${SRC[x.source]?'<span class="tag">'+SRC[x.source]+'</span> ':''}${portLink?portLink+' ':''}<span translate="no">${esc(cleanLine(x.text||x.message))}</span>${tags?' <span class="atags">'+tags+'</span>':''}</div>
+ <span class="aw">${who}</span>${cnt||'<span></span>'}<time title="${t(x.time)}">${ago(x.time)}</time><span class="aa">${act}</span>${det?'<div class="ad">'+det+'</div>':''}</div>`}
 function updateBatchBar(){const wrap=$('aBatchWrap'),btn=$('aBatchBtn'),allChk=$('aSelAll');if(!wrap||!btn)return;
  if((location.hash||'#mon')!=='#mon'){wrap.style.display='none';btn.style.display='none';return}
  const selable=ASHOW.filter(([x])=>canAckAlert(x));
@@ -230,20 +231,20 @@ async function loadHandling(){loadMuteOptions();try{HANDLING=await get('/api/v1/
  $('muteTbl').innerHTML=HANDLING.mutes.length?'<tr><th>Scope</th><th>Starts</th><th>Ends</th><th>Status</th><th>Reason</th><th>Created by</th><th></th></tr>'+
   HANDLING.mutes.map(m=>`<tr><td>${esc(m.rule||'All rules')} / ${esc(m.host||'All devices')}</td><td>${t(m.starts_at)}</td><td>${t(m.ends_at)}</td><td>${m.active?'<span class="bad">Active</span>':'Not started'}</td><td>${esc(m.reason||'')}</td><td>${esc(m.created_by)}</td><td>${ME.role!=='viewer'?`<button class="btn-d" data-click="delMute" data-arg="${m.id}">End now</button>`:''}</td></tr>`).join('')
   :'<tr><td class="mut">No maintenance windows</td></tr>'}
-// Ack covers everything of this rule+key since the earliest still-unacked alert, so
-// repeated hits already on screen do not pop back as unconfirmed after acking one card.
-function earliestUnackedTime(rule,key,fallback){let minT=fallback;
- for(const a of ALERTS)if(a.rule===rule&&a.key===key&&isLive(a)&&!a.acked_by&&a.time&&(!minT||new Date(a.time)<new Date(minT)))minT=a.time;
- return minT}
+// Ack covers all cards of this rule+key at or before the latest unacked card on screen,
+// so repeated hits already present clear in one click while future firings still notify.
+function latestUnackedTime(rule,key,fallback){let maxT=fallback;
+ for(const a of ALERTS)if(a.rule===rule&&a.key===key&&isLive(a)&&!a.acked_by&&a.time&&(!maxT||new Date(a.time)>new Date(maxT)))maxT=a.time;
+ return maxT}
 const ACK_SILENCE=[[0,'No silence (default, keep sending)'],[10,'Hold for 10 minutes'],[30,'Hold for 30 minutes'],[60,'Hold for 1 hour'],[240,'Hold for 4 hours']];
 async function ackAlert(i){const x=ALERTS[i];if(!x)return;
- const r=await dlg({title:'Acknowledge this alert',body:'Only this alert is acknowledged. By default nothing is silenced and later alerts of the same event still notify; choose a silence period or tick "Never send this kind again" if needed.',field:'Note (optional)',select:{label:'Silence repeat notifications',options:ACK_SILENCE},check:'Never send this kind again (permanent, until manually unacknowledged)',sub:x.rule+' / '+x.key,ok:'Ack'});
- if(r===null)return;try{await api('POST','/api/v1/alerts/ack',{rule:x.rule,key:x.key,since:earliestUnackedTime(x.rule,x.key,x.time),comment:r.value,silence_minutes:+r.select,permanent:!!r.check});refresh();toast('Acknowledged')}catch(e){toast(e.message,'bad')}}
+ const r=await dlg({title:'Acknowledge this alert',body:'All current alerts of this same event (same rule and key) are acknowledged together. By default nothing is silenced and later alerts of the same event still notify; choose a silence period or tick "Never send this kind again" if needed.',field:'Note (optional)',select:{label:'Silence repeat notifications',options:ACK_SILENCE},check:'Never send this kind again (permanent, until manually unacknowledged)',sub:x.rule+' / '+x.key,ok:'Ack'});
+ if(r===null)return;try{await api('POST','/api/v1/alerts/ack',{rule:x.rule,key:x.key,since:latestUnackedTime(x.rule,x.key,x.time),comment:r.value,silence_minutes:+r.select,permanent:!!r.check});refresh();toast('Acknowledged')}catch(e){toast(e.message,'bad')}}
 async function batchAckAlerts(){const items=[],seen=new Set();
- // Several selected cards can share one rule+key; one item with the earliest since covers them all.
- for(const x of ALERTS)if(canAckAlert(x)&&ASEL.has(alertSelKey(x))&&!seen.has(x.rule+'\x00'+x.key)){seen.add(x.rule+'\x00'+x.key);items.push({rule:x.rule,key:x.key,since:earliestUnackedTime(x.rule,x.key,x.time)})}
+ // Several selected cards can share one rule+key; one item with the latest since covers them all.
+ for(const x of ALERTS)if(canAckAlert(x)&&ASEL.has(alertSelKey(x))&&!seen.has(x.rule+'\x00'+x.key)){seen.add(x.rule+'\x00'+x.key);items.push({rule:x.rule,key:x.key,since:latestUnackedTime(x.rule,x.key,x.time)})}
  if(!items.length){toast('Select the alerts to acknowledge first','bad');return}
- const r=await dlg({title:LBF('Batch acknowledge {1} alerts',items.length),body:'The selected alerts are acknowledged together. By default nothing is silenced and later alerts of the same events still notify; choose a silence period or tick "Never send this kind again" if needed.',field:'Note (optional)',select:{label:'Silence repeat notifications',options:ACK_SILENCE},check:'Never send this kind again (permanent, until manually unacknowledged)',ok:'Batch acknowledge'});
+ const r=await dlg({title:LBF('Batch acknowledge {1} alerts',items.length),body:'The selected alerts are acknowledged together, and each one also clears all current alerts of its same event (same rule and key). By default nothing is silenced and later alerts of the same events still notify; choose a silence period or tick "Never send this kind again" if needed.',field:'Note (optional)',select:{label:'Silence repeat notifications',options:ACK_SILENCE},check:'Never send this kind again (permanent, until manually unacknowledged)',ok:'Batch acknowledge'});
  if(r===null)return;try{await api('POST','/api/v1/alerts/ack/batch',{items,comment:r.value,silence_minutes:+r.select,permanent:!!r.check});
   ASEL.clear();refresh();toast(LBF('Acknowledged {1} alerts',items.length))}catch(e){toast(e.message,'bad')}}
 async function unackAlert(i){const x=ALERTS[i];try{await api('DELETE','/api/v1/alerts/ack?rule='+encodeURIComponent(x.rule)+'&key='+encodeURIComponent(x.key));refresh()}catch(e){toast(e.message,'bad')}}
@@ -582,7 +583,7 @@ function volumeRow(label,v){
 }
 function srcThresholdOptions(x){const cur=x.threshold_min>0?x.threshold_min:0;const opts=[[0,'Off (default)'],[10,'10 minutes'],[30,'30 minutes'],[60,'1 hour'],[360,'6 hours']];if(cur&&!opts.some(o=>o[0]===cur))opts.push([cur,cur+' min']);return opts.map(([v,n])=>`<option value="${v}" ${cur===v?'selected':''}>${n}</option>`).join('')}
 async function loadSys(){
- get('/api/v1/version').then(v=>{const e=$('sysVersion');if(e)e.textContent=v.version||'-'}).catch(()=>{});
+ get('/api/v1/version').then(v=>{const h=$('hdrVersion');if(h)h.textContent=v.version||''}).catch(()=>{});
  renderInputs(await get('/api/v1/inputs'))
  try{const a=await get('/api/v1/archive');$('archDir').textContent=a.dir;
   $('archTbl').innerHTML=`<tr><th>Covers</th><td>${a.days?LBF('{1} days (oldest {2})',a.days,esc(a.oldest)):'None yet'}, ${LBF('{1} devices',a.hosts)}</td></tr>`+
@@ -702,6 +703,7 @@ async function loadAudit(){const a=await get('/api/v1/audit');
  <td>${e.result==='ok'?'<span class="ok">Sent</span>':'<span class="bad">Failed</span>'}</td><td style="max-width:520px">${auditDetail(e.detail)}</td></tr>`).join('')}
 async function verifyAudit(){const r=await get('/api/v1/audit/verify');$('auditMsg').innerHTML=r.ok?'<span class="ok">✓ '+esc(r.message)+'</span> <span class="hint">'+LB.tr('Last hash')+' '+esc((r.last_hash||'').slice(0,16))+'…</span>':'<span class="bad">✗ '+esc(r.message)+'</span>'}
 
+get('/api/v1/version').then(v=>{const h=$('hdrVersion');if(h)h.textContent=v.version||''}).catch(()=>{});
 (async()=>{ME=await get('/api/v1/me');CSRF=ME.csrf;$('who').innerHTML='';$('who').append(ME.user+' (',Object.assign(document.createElement('span'),{textContent:LB.tr(ME.role_name)}),')');
  if(ME.role!=='admin')document.querySelectorAll('.adm').forEach(e=>e.style.display='none');
  if(ME.must_change){$('pwTitle').textContent='First sign-in: please change your password';$('pwCancel').style.display='none';document.body.classList.add('forcepw');dlgPw.show();return}
@@ -791,7 +793,7 @@ function pmLock(busy){
  $('p-ports').setAttribute('aria-busy',String(busy));
  // Visible double-submit guard: a slow discovery must not look like
  // nothing happened, or the operator clicks add again and duplicates it.
- document.querySelectorAll('[data-click=addPortDev],[data-click=savePortMon],[data-click=pmSaveSelected]').forEach(el=>{
+ document.querySelectorAll('[data-click=addPortDev],[data-click=pmSaveSelected]').forEach(el=>{
   el.disabled=busy||!PM_EDIT&&el.dataset.click!=='addPortDev';
   if(el.dataset.click==='addPortDev')el.textContent=busy?'Discovering ports…':'Add device & discover ports'});
 }
@@ -945,16 +947,16 @@ function pmAuthOpts(cur){return [['none','No auth'],['md5','MD5'],['sha1','SHA1'
 function pmPrivOpts(cur){return [['none','No priv'],['des','DES'],['aes128','AES128'],['aes192','AES192'],['aes256','AES256']]
  .map(([v,l])=>`<option value="${v}"${cur===v?' selected':''}>${l}</option>`).join('')}
 function pmListHtml(){
- if(!PM.length)return '<p class="hint">No devices yet. Enter a switch IP above; ports are discovered automatically. Tick the ports to monitor, set thresholds, save, and you land back on this list.</p>';
+ if(!PM.length)return '<p class="hint">No devices yet. Enter a device IP above; ports are discovered automatically. Tick the ports to monitor, set thresholds, save, and you land back on this list.</p>';
  const rows=PM.map((d,di)=>{
   const saved=pmBase.get(d)?.device;
   const mon=(saved?.ports||d.ports||[]).filter(x=>x.enabled).length;
   const state=!saved?'Not saved':d.enabled?'Enabled':'Disabled';
-  return `<tr><td><b>${esc(d.name)}</b></td><td>${pmAddrShow(d)}</td><td>${state}</td>`+
+  return `<tr><td><b>${esc(d.name)}</b>${d.name!==pmAddrShow(d)?'<br><span class="hint">'+pmAddrShow(d)+'</span>':''}</td><td>${state}</td>`+
   `<td>${(saved?.ports||d.ports||[]).length}</td><td>${mon}</td>`+
   `<td>${(d.last_poll&&t(d.last_poll)!=='-'?esc(t(d.last_poll)):'Never polled')+(d.last_error?'<br><span class="bad" title="'+esc(d.last_error)+'">Poll failed</span>':'')}</td>`+
   `<td style="white-space:nowrap"><button data-click="pmEditDev" data-arg="${di}">Edit ports</button> <button data-click="discoverPortDev" data-arg="${di}">Rediscover</button> <button class="btn-d" data-click="delPortDev" data-arg="${di}">Delete device</button></td></tr>`}).join('');
- return '<div class="pm-scroll"><table><tr><th>Devices</th><th>Address</th><th>Status</th><th>Saved ports</th><th>Monitored</th><th>Last poll</th><th>Action</th></tr>'+rows+'</table></div>';
+ return '<div class="pm-scroll"><table><tr><th>Devices</th><th>Status</th><th>Saved ports</th><th>Monitored</th><th>Last poll</th><th>Action</th></tr>'+rows+'</table></div>';
 }
 function pmEditDev(di){PM_EDIT=PM[di];renderPortMon()}
 function pmCancelEdit(){
@@ -972,7 +974,7 @@ function renderPortMon(){
  const v3Row=$('pm_v3');if(v3Row&&PM_EDIT)v3Row.style.display='none';
  if(!PM_EDIT){
   $('pmDevs').innerHTML=pmListHtml();
-  $('p-ports').querySelectorAll('[data-click=savePortMon],[data-click=pmSaveSelected]').forEach(el=>el.disabled=true);
+  $('p-ports').querySelectorAll('[data-click=pmSaveSelected]').forEach(el=>{el.disabled=true;el.style.display='none'});
   return;
  }
  $('pmDevs').innerHTML=PM.map((d,di)=>{if(d!==PM_EDIT)return '';
@@ -989,31 +991,31 @@ function renderPortMon(){
    <td>${(lv.oper_status||pr.oper_status)===1?'up':(lv.oper_status||pr.oper_status)?'down':'-'}</td>
    <td>${rateCell(lv,'in',pr.enabled,d.enabled,d.last_error)}</td>
    <td>${rateCell(lv,'out',pr.enabled,d.enabled,d.last_error)}</td>
-   <td><input size="7" style="width:84px" data-pm="${di}:${pi}:tag" value="${esc(pr.tag||'')}" placeholder="Tag"></td>
-   <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:min_mbps" value="${pmNum(pr.min_mbps)}"></td>
+   <td><span class="pm-tip" data-tip="${esc(LB.tr('Note: your own label for this port. It is shown with the port in alerts and lists; it does not change monitoring.'))}"><input size="7" style="width:84px" data-pm="${di}:${pi}:tag" value="${esc(pr.tag||'')}" placeholder="Note" aria-label="${esc(LB.tr('Note: your own label for this port. It is shown with the port in alerts and lists; it does not change monitoring.'))}"></span></td>
+   <td><span class="pm-tip" data-tip="${esc(LB.tr('Floor Mbps: spike and drop alerts only fire when the current rate or the baseline rate reaches this floor. Below the floor, changes do not alert. 0 means no floor.'))}"><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:min_mbps" value="${pmNum(pr.min_mbps)}" aria-label="${esc(LB.tr('Floor Mbps: spike and drop alerts only fire when the current rate or the baseline rate reaches this floor. Below the floor, changes do not alert. 0 means no floor.'))}"></span></td>
    <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:up_pct" value="${pmNum(pr.up_pct)}"></td>
    <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:down_pct" value="${pmNum(pr.down_pct)}"></td>
    <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:abs_up_mbps" value="${pmNum(pr.abs_up_mbps)}"></td>
    <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:abs_down_mbps" value="${pmNum(pr.abs_down_mbps)}"></td>
-   <td style="white-space:nowrap"><button data-click="pmSaveOnePort" data-arg="${di}:${pi}" title="Save this port to the configuration">Save port</button> <button class="btn-d" data-click="pmRemovePort" data-arg="${di}:${pi}">Delete</button></td></tr>`}).join('');
-  return `<div class="card" id="pmBox${di}" style="margin-top:12px"><div class="toolbar"><b>${esc(d.name)}</b><span class="hint">${pmAddrShow(d)}</span>
-   <label><input type="checkbox" data-pmd="${di}:enabled" ${d.enabled?'checked':''}> Enabled</label>
-   <label>Interval (s) <input size="4" type="number" min="10" max="3600" data-pmd="${di}:interval_sec" value="${d.interval_sec||60}"></label>
-   <label>Confirm count <input size="3" type="number" min="1" max="20" data-pmd="${di}:confirm" value="${d.confirm||2}"></label>
-   <label>community <input type="password" size="12" data-pmd="${di}:community" value="${esc(d.community||'')}" placeholder="public" title="community (optional, blank = public)" autocomplete="off"></label>
-   <label>Port <input type="number" min="1" max="65535" size="5" style="width:72px" data-pmd="${di}:port" value="${d.port||161}"></label>
-   <button data-click="pmDevAdv" data-arg="${di}">Advanced</button>
-   <span class="grow"></span><select data-change="pmSetFilt" data-arg="${di}" title="Filter by ticked state">
+   <td style="white-space:nowrap"><button class="btn-d" data-click="pmRemovePort" data-arg="${di}:${pi}">Delete</button></td></tr>`}).join('');
+  return `<div class="card" id="pmBox${di}" style="margin-top:12px"><div class="toolbar"><b>${esc(d.name)}</b>${d.name!==pmAddrShow(d)?'<span class="hint">'+pmAddrShow(d)+'</span>':''}
+   <label><input type="checkbox" data-pmd="${di}:enabled" ${d.enabled?'checked':''}> ${LB.tr('Enabled')}</label>
+   <label>${LB.tr('Interval (s)')} <input size="4" style="width:64px" type="number" min="10" max="3600" data-pmd="${di}:interval_sec" value="${d.interval_sec||60}"></label>
+   <label>${LB.tr('Confirm count')} <input size="3" style="width:56px" type="number" min="1" max="20" data-pmd="${di}:confirm" value="${d.confirm||2}"></label>
+   <label>${LB.tr('Community')} <input type="password" size="12" style="width:120px" data-pmd="${di}:community" value="${esc(d.community||'')}" placeholder="public" title="Community (optional, blank = public)" autocomplete="off"></label>
+   <label>${LB.tr('Port')} <input type="number" min="1" max="65535" size="5" style="width:72px" data-pmd="${di}:port" value="${d.port||161}"></label>
+   <button data-click="pmDevAdv" data-arg="${di}">${LB.tr('Advanced')}</button></div>
+   <div class="toolbar"><select data-change="pmSetFilt" data-arg="${di}" title="Filter by ticked state">
    <option value="all"${PM_FILT==='all'?' selected':''}>All</option>
    <option value="sel"${PM_FILT==='sel'?' selected':''}>Selected only</option>
    <option value="unsel"${PM_FILT==='unsel'?' selected':''}>Unselected only</option>
    <option value="saved"${PM_FILT==='saved'?' selected':''}>Saved</option>
    <option value="pending"${PM_FILT==='pending'?' selected':''}>New or modified</option></select>
-   <button class="btn-d" data-click="pmDelSelPorts" data-arg="${di}" title="Remove the ticked ports from the saved configuration">Delete selected ports</button>
-   <button data-click="discoverPortDev" data-arg="${di}">Rediscover ports</button>
-   <button data-click="pmCancelEdit">Cancel (do not save)</button>
-   <button class="btn-p" data-click="savePortMon">Save and back to list</button>
-   <button class="btn-d" data-click="delPortDev" data-arg="${di}">Delete device</button></div>
+   <button class="btn-d" data-click="pmDelSelPorts" data-arg="${di}" title="Remove the ticked ports from the saved configuration">${LB.tr('Delete selected ports')}</button>
+   <button data-click="discoverPortDev" data-arg="${di}">${LB.tr('Rediscover ports')}</button>
+   <span class="grow"></span>
+   <button data-click="pmCancelEdit">${LB.tr('Cancel (do not save)')}</button>
+</div>
    ${`<div class="toolbar" id="pmDevV3${di}" style="display:${d.v3_user?'flex':'none'}">
 
    <label>Username <span class="req" title="required">*</span> <input size="11" style="width:104px" data-pmd="${di}:v3_user" value="${esc(d.v3_user||'')}" placeholder="required" autocomplete="off"></label>
@@ -1025,16 +1027,15 @@ function renderPortMon(){
    ${d.last_error?'<p class="bad">'+esc(LBF('SNMP polling failed; traffic data is not updating: {1}',d.last_error))+'</p>':''}
    <div class="toolbar pm-bulk">
     <input type="search" id="pmQ${di}" data-pmq="${di}" value="${esc(pmQueries.get(d)||'')}" placeholder="${esc(LB.tr('Search port or description'))}" aria-label="${esc(LB.tr('Search port or description'))}" style="width:200px">
-    ${pmHasDescMix(d)?`<label><input type="checkbox" data-change="pmSetShowUndesc" data-arg="${di}"${pmShowUndesc.get(d)?' checked':''}> ${LB.tr('Show undescribed')}</label>`:''}
-    <label><input id="pmAll${di}" type="checkbox" data-change="pmToggleAll" data-arg="${di}"> Select all visible</label>
-    <button data-click="pmClear" data-arg="${di}">Clear selection</button>
-    <button data-click="pmInvert" data-arg="${di}">Invert selection</button>
+    <label><input type="checkbox" data-change="pmSetShowUndesc" data-arg="${di}"${pmShowUndesc.get(d)?' checked':''}> ${LB.tr('Show undescribed')}</label>
+    <label><input id="pmAll${di}" type="checkbox" data-change="pmToggleAll" data-arg="${di}"> ${LB.tr('Select all visible')}</label>
+    <button data-click="pmInvert" data-arg="${di}">${LB.tr('Invert selection')}</button>
     <span class="hint" id="pmStats${di}"></span>
    </div>
-   <div class="pm-scroll"><table><tr>${pth('enabled','Monitor')}${pth('name','Port')}${pth('alias','Description')}${pth('status','Status')}${pth('in','In Mbps / baseline')}${pth('out','Out Mbps / baseline')}${pth('tag','Tag')}${pth('min_mbps','Floor Mbps')}${pth('up_pct','Spike %')}${pth('down_pct','Drop %')}${pth('abs_up_mbps','Spike Mbps')}${pth('abs_down_mbps','Drop Mbps')}<th>Action</th></tr>${rows||'<tr><td colspan="13" class="hint">No ports match the filter, or none yet: click “Rediscover ports”</td></tr>'}</table></div></div>`}).join('')
+   <div class="pm-scroll"><table><tr>${pth('enabled','Monitor')}${pth('name','Port')}${pth('alias','Description')}${pth('status','Status')}${pth('in','In Mbps / baseline')}${pth('out','Out Mbps / baseline')}${pth('tag','Note')}${pth('min_mbps','Floor Mbps')}${pth('up_pct','Spike %')}${pth('down_pct','Drop %')}${pth('abs_up_mbps','Spike Mbps')}${pth('abs_down_mbps','Drop Mbps')}<th>Action</th></tr>${rows||'<tr><td colspan="13" class="hint">No ports match the filter, or none yet: click “Rediscover ports”</td></tr>'}</table></div></div>`}).join('')
   ;
  PM.forEach((d,i)=>{if(d===PM_EDIT)pmSummary(i)});
- $('p-ports').querySelectorAll('[data-click=savePortMon],[data-click=pmSaveSelected]').forEach(el=>el.disabled=false);
+ $('p-ports').querySelectorAll('[data-click=pmSaveSelected]').forEach(el=>{el.disabled=false;el.style.display=''});
 }
 // PUT replaces the entire inventory. Partial operations must merge by ifIndex
 // into the persisted snapshot, never splice or re-index the rendered draft.
@@ -1098,12 +1099,7 @@ async function pmPersist(mode,target,indices=new Set()){
  }catch(e){pmMessage(e.message,true);toast(e.message,'bad')}
  finally{pmLock(false)}
 }
-function savePortMon(){return PM_EDIT?pmPersist('save',PM_EDIT):pmPersist('all')}
 function pmSaveSelected(){return PM_EDIT?pmPersist('save-selected',PM_EDIT):pmPersist('selected')}
-function pmSaveOnePort(arg){
- const [di,pi]=arg.split(':'),d=PM[di];
- return pmPersist('one',d,new Set([d.ports[pi].index]));
-}
 async function pmRemovePort(arg){
  const [di,pi]=arg.split(':'),d=PM[di],p=d.ports[pi];
  if(await confirmD(T('Delete')+' '+d.name+' / '+p.name+'?'))return pmRemove(d,[p]);
@@ -1142,7 +1138,7 @@ async function pmDiscover(d){
  if(pmBusy||!pmReady)return;
  const addr=d?d.addr:$('pm_addr').value.trim();
  const port=d?(d.port||161):(Number($('pm_port').value)||161);
- if(!addr)return pmMessage('Enter the switch IP first',true);
+ if(!addr)return pmMessage('Enter the device IP first',true);
  if(port<1||port>65535)return pmMessage('Invalid SNMP port (1-65535)',true);
  if(!d){
   const dup=PM.find(x=>pmAddrKey(x.addr,x.port)===pmAddrKey(addr,port));
@@ -1179,7 +1175,7 @@ async function pmDiscover(d){
    // only it made delete-then-re-add silently send public and time out.
   }
   renderPortMon();
-  pmMessage(LBF('Found {1} ports.',ports.length)+(restored?' '+LBF('Restored {1} port settings saved before deletion.',restored):'')+' '+LBF('Tick ports and click “Save and back to list”, or cancel without saving.'));
+  pmMessage(LBF('Found {1} ports.',ports.length)+(restored?' '+LBF('Restored {1} port settings saved before deletion.',restored):'')+' '+LBF('Tick ports and click “Save selected and back”, or cancel without saving.'));
  }catch(e){pmMessage(e.message,true)}
  finally{pmLock(false)}
 }
@@ -1253,7 +1249,7 @@ function renderMonitored(){
  for(const id of['monBatchEdit','monBatchDel']){const b=$(id);if(b){b.style.display=adm?'':'none';b.disabled=!selN}}
  const sn=$('monSelN');if(sn)sn.textContent=adm&&selN?LBF('{1} selected',selN):'';
  const allSel=adm&&rows.length>0&&rows.every(x=>MON_SEL.has(monKey(x)));
- $('monTbl').innerHTML='<tr>'+(adm?'<th style="width:34px"><input type="checkbox" data-change="monToggleAllSel" aria-label="Select all visible" title="Select all visible"'+(allSel?' checked':'')+'></th>':'')+th('device','Devices')+th('port','Port')+th('status','Status')+th('in','In Mbps / baseline')+th('out','Out Mbps / baseline')+th('tag','Tag')+'<th>Threshold</th>'+(adm?'<th>Action</th>':'')+'</tr>'+
+ $('monTbl').innerHTML='<tr>'+(adm?'<th style="width:34px"><input type="checkbox" data-change="monToggleAllSel" aria-label="Select all visible" title="Select all visible"'+(allSel?' checked':'')+'></th>':'')+th('device','Devices')+th('port','Port')+th('status','Status')+th('in','In Mbps / baseline')+th('out','Out Mbps / baseline')+th('tag','Note')+'<th>Threshold</th>'+(adm?'<th>Action</th>':'')+'</tr>'+
  (rows.map(x=>{const known=!!x.live.updated_at,up=known&&x.live.oper_status===1;
   return '<tr>'+(adm?'<td><input type="checkbox" data-change="monToggleSel" data-arg="'+esc(monKey(x))+'" aria-label="Select port (batch actions)"'+(MON_SEL.has(monKey(x))?' checked':'')+'></td>':'')+'<td><b>'+esc(x.device)+'</b><br><span class="hint">'+esc(x.addr)+(x.devEnabled?'':' · '+LB.tr('Device disabled'))+'</span></td>'+
   '<td>'+esc(x.name||('#'+x.index))+(x.alias?'<br><span class="hint">'+esc(x.alias)+'</span>':'')+'</td>'+
@@ -1313,7 +1309,7 @@ async function monBatchDel(){
  try{await monBatchApply(()=>false);MON_SEL.clear();toast(LBF('Deleted {1} monitored ports',n));loadMonitored()}catch(e){toast(e.message,'bad')}}
 function monBatchEdit(){
  const n=MON_SEL.size;if(!n)return;
- const fields=[['tag','Tag','text'],['min_mbps','Floor Mbps','number'],['up_pct','Spike %','number'],['abs_up_mbps','Spike Mbps','number'],['down_pct','Drop %','number'],['abs_down_mbps','Drop Mbps','number']];
+ const fields=[['tag','Note','text'],['min_mbps','Floor Mbps','number'],['up_pct','Spike %','number'],['abs_up_mbps','Spike Mbps','number'],['down_pct','Drop %','number'],['abs_down_mbps','Drop Mbps','number']];
  const back=document.createElement('div');back.className='dlg-back';
  const box=document.createElement('div');box.className='dlg';box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');
  const h=document.createElement('h3');h.textContent=LBF('Batch edit {1} ports',n);box.append(h);

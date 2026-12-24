@@ -209,8 +209,8 @@ var vendorCases = []vendorCase{
 		sample: `<187>Dec 10 10:00:00 eos1 Bgp: %BGP-3-NOTIFICATION: Peer 198.51.100.1 (VRF default) Cease/maximum number of prefixes reached`,
 	},
 	{
-		name:   `Arista: EOS agent process crashed (ProcMgr)`,
-		sample: `<186>Dec 10 10:00:00 eos1 ProcMgr-worker: %PROCMGR-6-PROCESS_TERMINATED: Agent 'Bgp' (PID 3412) crashed and will be restarted`,
+		name:   `Arista: EOS agent process terminated (ProcMgr)`,
+		sample: `<186>Dec 10 10:00:00 eos1 ProcMgr-worker: %PROCMGR-6-PROCESS_TERMINATED: Agent 'Bgp' (PID 3412) terminated and will be restarted`,
 	},
 	{
 		name:   `Juniper: BGP prefix-limit warning or teardown`,

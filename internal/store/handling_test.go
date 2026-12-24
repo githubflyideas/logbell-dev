@@ -248,8 +248,8 @@ func TestAckUpdateAndOverlayScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := s.Alerts()
-	if len(got) != 2 || got[0].AckedBy != "alice" || got[1].AckedBy != "" {
-		t.Fatalf("overlay must only mark current incident: %+v", got)
+	if len(got) != 2 || got[0].AckedBy != "alice" || got[1].AckedBy != "alice" {
+		t.Fatalf("overlay must mark every same-group card up to the ack: %+v", got)
 	}
 	// re-acking updates acker and note, does not create two entries
 	if _, err := s.AckAlert("r", "k", "bob", "taken over", now.Add(4*time.Hour), now.Add(2*time.Minute)); err != nil {
@@ -261,7 +261,7 @@ func TestAckUpdateAndOverlayScope(t *testing.T) {
 	}
 	// history queries get the ack marker too
 	rows, err := s.QueryAlerts(t.Context(), AlertQuery{Limit: 10})
-	if err != nil || len(rows) != 2 || rows[0].AckedBy != "bob" || rows[1].AckedBy != "" {
+	if err != nil || len(rows) != 2 || rows[0].AckedBy != "bob" || rows[1].AckedBy != "bob" {
 		t.Fatalf("history overlay: %v %+v", err, rows)
 	}
 }
@@ -414,7 +414,7 @@ func TestHandlingListingsAndMergedMarking(t *testing.T) {
 	}
 }
 
-// Default ack covers only the acknowledged alert: the next firing of the
+// Default ack covers current same-group cards only: the next firing of the
 // same event still notifies and is not marked acknowledged, while the
 // acked one stays marked. An explicit 10-minute silence holds repeats
 // inside the window only.
@@ -462,15 +462,15 @@ func TestAckCoversTable(t *testing.T) {
 	}{
 		{"acked alert, no silence", Ack{Since: now}, now, true},
 		{"later firing, no silence", Ack{Since: now}, now.Add(time.Minute), false},
-		{"earlier alert, no silence", Ack{Since: now}, now.Add(-time.Minute), false},
+		{"earlier alert, no silence", Ack{Since: now}, now.Add(-time.Minute), true},
 		{"acked alert, silence", Ack{Since: now, Until: &until}, now, true},
 		{"inside silence", Ack{Since: now, Until: &until}, now.Add(5 * time.Minute), true},
 		{"at silence end", Ack{Since: now, Until: &until}, until, false},
 		{"after silence", Ack{Since: now, Until: &until}, now.Add(11 * time.Minute), false},
-		{"before acked alert, silence set", Ack{Since: now, Until: &until}, now.Add(-time.Minute), false},
+		{"before acked alert, silence set", Ack{Since: now, Until: &until}, now.Add(-time.Minute), true},
 		{"acked alert, permanent", Ack{Since: now, Permanent: true}, now, true},
 		{"later firing, permanent", Ack{Since: now, Permanent: true}, now.Add(24 * time.Hour), true},
-		{"earlier alert, permanent", Ack{Since: now, Permanent: true}, now.Add(-time.Minute), false},
+		{"earlier alert, permanent", Ack{Since: now, Permanent: true}, now.Add(-time.Minute), true},
 	}
 	for _, c := range cases {
 		if got := ackCovers(c.ack, c.at); got != c.want {
@@ -618,5 +618,33 @@ func TestPermanentAndMatchesMigrationFromOldSchema(t *testing.T) {
 	rows, err := s.QueryLogs(context.Background(), LogQuery{MaxSev: -1, Limit: 10})
 	if err != nil || len(rows) != 2 {
 		t.Fatalf("old main+shard logs must stay queryable: %v %+v", err, rows)
+	}
+}
+
+// Multiple unacked cards in the same (rule, key) group must all clear in one
+// ack up to the acknowledged timestamp, while later firings still notify.
+func TestAckGroupMultiCardsAllCleared(t *testing.T) {
+	s := open(t, 0)
+	t0 := time.Now().Add(-11 * time.Hour)
+	s.AddAlert(alertAt("Port traffic surge", "sw1/Eth1", "sw1", t0))
+	s.AddAlert(alertAt("Port traffic surge", "sw1/Eth1", "sw1", t0.Add(time.Hour)))
+	s.AddAlert(alertAt("Port traffic surge", "sw1/Eth1", "sw1", t0.Add(2*time.Hour)))
+	if _, err := s.AckAlertAt("Port traffic surge", "sw1/Eth1", "ops", "", time.Time{},
+		t0.Add(3*time.Hour), false, t0.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	got := s.Alerts()
+	if len(got) != 3 {
+		t.Fatalf("expected 3 alerts, got %d", len(got))
+	}
+	for i, a := range got {
+		if a.AckedBy != "ops" {
+			t.Fatalf("alert %d (%v) stayed unacked after group ack: %+v", i, a.Time, a)
+		}
+	}
+	// A new firing after the ack must still notify (default = no silence).
+	next := alertAt("Port traffic surge", "sw1/Eth1", "sw1", t0.Add(4*time.Hour))
+	if !s.PrepareAlert(&next) || next.AckedBy != "" {
+		t.Fatalf("firing after plain group ack must notify: %+v", next)
 	}
 }

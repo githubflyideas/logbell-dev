@@ -76,9 +76,11 @@ var (
 	reMikroTik = regexp.MustCompile(`^(system|interface|bgp|ospf|route|dhcp|firewall|ipsec|ppp|wireless|caps|certificate|critical|health|l2tp|ovpn|sstp|wireguard|vrrp|script|ups|ssld|ntp),(?:[a-z]+,){0,3}(?:info|warning|error|critical|debug|account|packet)\s+`)
 	// Dell iDRAC EEMI codes (TMP0120, PSU0003, PDR1001, MEM0001, BAT0002, etc.)
 	reDellEEMI = regexp.MustCompile(`^(?:TMP|PSU|FAN|MEM|CPU|PDR|VDR|BAT|RAC|SEC|STOR|NIC|SYS|VLT|PWR|SWC|AMP|HWC|CTL|ENC|ASR|PCI|BIOS|USR)\d{2,4}$`)
-	reIPMISEL  = regexp.MustCompile(`\|\s*(?:Asserted|Deasserted)\b`)
-	reHPEiLO   = regexp.MustCompile(`(?:Uncorrectable (?:Machine Check Exception|UPI Error|Memory Error)|System (?:Power Supply|Fan) \d+|System Overheating:|Physical Drive (?:Failed|Predictive Failure))`)
-	paloTypes  = map[string]bool{"SYSTEM": true, "THREAT": true, "TRAFFIC": true, "CONFIG": true, "GLOBALPROTECT": true, "HIPMATCH": true, "USERID": true, "CORRELATION": true}
+	// Lenovo XCC event codes: FQXS + 3 letters + 4 digits + 1 letter (e.g. FQXSPPW0006I)
+	reLenovoXCC = regexp.MustCompile(`\b(FQXS[A-Z]{3}\d{4}[A-Z])\b`)
+	reIPMISEL   = regexp.MustCompile(`\|\s*(?:Asserted|Deasserted)\b`)
+	reHPEiLO    = regexp.MustCompile(`(?:Uncorrectable (?:Machine Check Exception|UPI Error|Memory Error)|System (?:Power Supply|Fan) \d+|System Overheating:|Physical Drive (?:Failed|Predictive Failure))`)
+	paloTypes   = map[string]bool{"SYSTEM": true, "THREAT": true, "TRAFFIC": true, "CONFIG": true, "GLOBALPROTECT": true, "HIPMATCH": true, "USERID": true, "CORRELATION": true}
 	// timestamp residue: "123: *Dec  4 10:00:00.123:" at the start of a Cisco body
 	reLeadTS = regexp.MustCompile(`^(?:\d+: )?\*?[A-Z][a-z]{2} +\d{1,2} (?:\d{4} )?\d\d:\d\d:\d\d(?:\.\d+)?(?: [A-Z]{3,4})?: `)
 
@@ -228,7 +230,7 @@ func (m *Message) vendor(rest string) string {
 	if strings.HasPrefix(strings.TrimSpace(rest), "{") {
 		return rest // JSON is handled in extractFields
 	}
-	if strings.Contains(rest, "logid=") && strings.Contains(rest, "devname=") {
+	if strings.Contains(rest, "logid=") && (strings.Contains(rest, "devname=") || strings.Contains(rest, "type=")) {
 		m.Vendor, m.Known = "fortinet", true
 		return rest
 	}
@@ -271,13 +273,13 @@ func (m *Message) vendor(rest string) string {
 		modLow := strings.ToLower(m.Module)
 		switch {
 		case strings.HasPrefix(modLow, "hpe-") || strings.HasPrefix(modLow, "vsx-") ||
-			modLow == "intfd" || modLow == "arpmgrd" || modLow == "dhcp-snooping" ||
+			modLow == "intfd" || modLow == "arpmgrd" || modLow == "dhcp-snooping" || modLow == "vsfd" || modLow == "sapd" ||
 			modLow == "lacpd" || modLow == "loop-protectd" || modLow == "mstpd" || modLow == "vrrpd" ||
 			(modLow == "lldpd" && strings.Contains(rest, "1/1/")) ||
 			(m.Module == "FFI" && strings.Contains(rest, "port ")) ||
 			(modLow == "ports" && strings.Contains(rest, " is now ")) ||
 			(modLow == "stm" && strings.Contains(rest, "Aruba AP")) ||
-			(modLow == "wms" && strings.Contains(rest, "Rogue AP")) ||
+			(modLow == "wms" && (strings.Contains(rest, "Rogue AP") || strings.Contains(rest, "<124001>"))) ||
 			(modLow == "authmgr" && strings.Contains(rest, "ClearPass")):
 			m.Vendor, m.Known = "hp", true
 			return rest
@@ -289,6 +291,10 @@ func (m *Message) vendor(rest string) string {
 			m.Vendor, m.Known = "bmc", true
 			return rest
 		}
+	}
+	if v := submatchIf(strings.Contains(rest, "FQXS"), reLenovoXCC, rest); v != nil {
+		m.Vendor, m.Module, m.Mnemonic, m.Known = "bmc", "xcc", v[1], true
+		return rest
 	}
 	if strings.Contains(rest, "iLO ") || strings.Contains(rest, "iBMC") || strings.Contains(rest, "IPMI SEL") ||
 		submatchIf(strings.Contains(rest, "|"), reIPMISEL, rest) != nil ||

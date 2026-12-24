@@ -4,6 +4,27 @@ All notable changes to LogBell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [3.4.0] - 2026-12-24
+
+### Fixed
+
+- Acknowledging an alert now clears every unacknowledged card of the
+  same group up to the clicked card, in the console and the batch API;
+  acknowledged groups no longer reappear after a refresh. New alerts
+  after the acknowledgement still notify; no default silence.
+- Vendor knowledge-base entries corrected (Arista, Huawei, Juniper,
+  Ruijie, HPE, MikroTik, Palo Alto), event mapping kept, Lenovo XCC
+  code recognition tightened to the official FQXS format.
+- SNMP device list: duplicate device/address columns merged, the save
+  button only appears while editing ports, and last-poll times are
+  serialized in UTC so the console shows browser local time.
+- Console: subtitle removed, larger two-line logo, version at the top
+  right of the account, fixed navigation width, sub-navigation wraps
+  instead of cutting off, SNMP add row labelled Device IP / Community
+  with the add button on the right, port table spacing, Tag renamed to
+  Note in all languages with hover hints for Note and Floor, and the
+  show-undescribed switch always visible in the toolbar.
+
 ## [3.3.2] - 2026-12-24
 
 ### Fixed

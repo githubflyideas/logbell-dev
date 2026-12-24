@@ -54,3 +54,35 @@ func TestVendors(t *testing.T) {
 		t.Error("plain text must not be marked recognized")
 	}
 }
+
+// Lenovo XCC codes are FQXS + 3 letters + 4 digits + 1 letter; lookalikes
+// must not be claimed as BMC. Fortinet logs without devname and the HP
+// vsfd/sapd/wms daemons are recognised too.
+func TestVendorRecognitionAdditions(t *testing.T) {
+	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.Local)
+	positives := []struct{ name, line, vendor, module, mnemonic string }{
+		{"lenovo xcc", "<188>Dec  4 10:00:00 srv1-xcc FQXSPPW0006I : Power supply 1 has lost input.", "bmc", "xcc", "FQXSPPW0006I"},
+		{"lenovo xcc fan", "<186>Dec  4 10:00:00 srv1-xcc FQXSFAN0001M : Fan 2 failed.", "bmc", "xcc", "FQXSFAN0001M"},
+		{"fortinet no devname", `<186>Dec  4 10:00:00 fgt1 date=2026-12-04 time=10:00:00 logid="0100022011" type="event" subtype="system" level="critical" msg="Kernel enters memory conserve mode"`, "fortinet", "", ""},
+		{"hp vsfd", "<186>Dec  4 10:00:00 aruba1 vsfd[1350]: VSF link 1 is down", "hp", "vsfd", ""},
+		{"hp sapd", "<188>Dec  4 10:00:00 aruba1 sapd[2200]: <302006> AP AP-Floor3-05 is down", "hp", "sapd", ""},
+		{"hp wms rogue code", "<188>Dec  4 10:00:00 aruba1 wms[2200]: <124001> Rogue AP detected", "hp", "wms", ""},
+	}
+	for _, c := range positives {
+		m := Parse(c.line, "10.0.0.9", now)
+		if m.Vendor != c.vendor || (c.module != "" && m.Module != c.module) || (c.mnemonic != "" && m.Mnemonic != c.mnemonic) || !m.Known {
+			t.Errorf("%s: got vendor=%q module=%q mnemonic=%q known=%v, want %q/%q/%q",
+				c.name, m.Vendor, m.Module, m.Mnemonic, m.Known, c.vendor, c.module, c.mnemonic)
+		}
+	}
+	for _, line := range []string{
+		"<188>Dec  4 10:00:00 srv1 FQXS123456 : not a Lenovo code",
+		"<188>Dec  4 10:00:00 srv1 FQXSABC12345 : five digits, not a Lenovo code",
+		"<188>Dec  4 10:00:00 srv1 FQXSABCD0001I : four letters, not a Lenovo code",
+		"<188>Dec  4 10:00:00 srv1 FQXSPPW00061 : digit suffix, not a Lenovo code",
+	} {
+		if m := Parse(line, "10.0.0.9", now); m.Vendor == "bmc" {
+			t.Errorf("lookalike claimed as bmc: %q -> module=%q mnemonic=%q", line, m.Module, m.Mnemonic)
+		}
+	}
+}

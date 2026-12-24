@@ -13,7 +13,8 @@ import (
 // stored with a marker, only the notification is held; the state stays visible in the alert list and the handling page.
 //
 // An ack identifies the event by "rule + group key" (the same grouping as engine cooldown and correlation merging).
-// By default an ack covers only the acknowledged alert itself: later firings still notify. The acker may
+// By default an ack covers every current card of the same rule+key at or before its since
+// time, with no silence: later firings still notify. The acker may
 // explicitly choose a silence duration (until); only then are repeat firings held, until that time or recovery.
 // A permanent ack is a further explicit opt-in ("this kind no longer notifies"): every later firing is held
 // and recovery does not clear it; only a manual unack does.
@@ -25,9 +26,9 @@ CREATE TABLE IF NOT EXISTS alert_acks (
 	key        TEXT NOT NULL,
 	acked_by   TEXT NOT NULL,
 	comment    TEXT NOT NULL DEFAULT '',
-	since      INTEGER NOT NULL, -- time of the acknowledged alert; later alerts of the same event are marked acknowledged
+	since      INTEGER NOT NULL, -- ack covers same rule+key cards at or before this time
 	created_at INTEGER NOT NULL,
-	until      INTEGER NOT NULL DEFAULT 0, -- silence expiry; 0 = no silence, only this alert is acknowledged
+	until      INTEGER NOT NULL DEFAULT 0, -- silence expiry; 0 = no silence, later firings still notify
 	permanent  INTEGER NOT NULL DEFAULT 0, -- 1 = permanent: this kind no longer notifies, recovery does not clear it
 	PRIMARY KEY (rule, key)
 ) WITHOUT ROWID;
@@ -51,7 +52,7 @@ type Ack struct {
 	Comment   string     `json:"comment,omitempty"`
 	Since     time.Time  `json:"since"`
 	CreatedAt time.Time  `json:"created_at"`
-	Until     *time.Time `json:"until,omitempty"`     // silence expiry; empty = no silence, ack covers only the acknowledged alert
+	Until     *time.Time `json:"until,omitempty"`     // silence expiry; empty = no silence, later firings still notify
 	Permanent bool       `json:"permanent,omitempty"` // true = this kind no longer notifies; recovery does not clear it, only a manual unack does
 }
 
@@ -74,16 +75,16 @@ func unms(v int64) time.Time {
 }
 
 // AckAlert acknowledges one event (rule+group key). Re-acking updates the acker/note/expiry.
-// A zero until means no silence: only the acknowledged alert is marked, later firings still notify.
+// A zero until means no silence: current same-group cards are marked, later firings still notify.
 func (s *Store) AckAlert(rule, key, by, comment string, until, now time.Time) (Ack, error) {
 	return s.AckAlertAt(rule, key, by, comment, until, now, false, time.Time{})
 }
 
 // AckAlertAt acknowledges one event; permanent=true means "this kind no longer notifies"
 // (recovery does not clear it, and any until is dropped: permanent has no expiry).
-// A non-zero sinceOverride earlier than the event's most recent alert pins since to the
-// clicked card's time, so acking an older card marks that card (and, for permanent,
-// everything from it on) instead of only the newest firing.
+// A non-zero sinceOverride earlier than the event's most recent alert pins since to
+// that time, so the ack covers same-group cards at or before it instead of every
+// current card; the UI passes the latest unacked card time so one ack clears the group.
 func (s *Store) AckAlertAt(rule, key, by, comment string, until, now time.Time, permanent bool, sinceOverride time.Time) (Ack, error) {
 	rule, key, comment = strings.TrimSpace(rule), strings.TrimSpace(key), strings.TrimSpace(comment)
 	if rule == "" || key == "" {
@@ -95,7 +96,7 @@ func (s *Store) AckAlertAt(rule, key, by, comment string, until, now time.Time, 
 	if permanent {
 		until = time.Time{}
 	} else if !until.IsZero() && !until.After(now) {
-		return Ack{}, fmt.Errorf("the silence expiry must be in the future; omit it to acknowledge this alert only")
+		return Ack{}, fmt.Errorf("the silence expiry must be in the future; omit it for no silence")
 	}
 	// since takes the time of the event's most recent alert, so the acked one is marked acknowledged too;
 	// with no alert record yet it uses now (pre-ack, affecting only later firings).
@@ -108,10 +109,8 @@ func (s *Store) AckAlertAt(rule, key, by, comment string, until, now time.Time, 
 		since = sinceOverride
 	}
 	if permanent {
-		// Keep an earlier since from a previous ack of the same event, so cards already
-		// marked acknowledged do not fall back to unacknowledged. Only permanent may
-		// widen coverage this way: a plain or timed ack must mark exactly the acked
-		// alert (plus repeats inside its chosen silence), never older firings.
+		// Keep an earlier since from a previous ack of the same event, so the
+		// recorded coverage start does not move forward on a permanent re-ack.
 		var prevSince int64
 		if err := s.db.QueryRow(`SELECT since FROM alert_acks WHERE rule=? AND key=?`, rule, key).Scan(&prevSince); err == nil && prevSince > 0 {
 			if ps := unms(prevSince); ps.Before(since) {
@@ -299,8 +298,8 @@ func (s *Store) mutedAt(a *rules.Alert) bool {
 // PrepareAlert applies handling state before an alert is stored/notified: marks it muted/acked,
 // and returns whether to notify. Shadow and no-notify info records are unaffected by handling (they never notify, and get no handling marker).
 // Only an ack with a silence still in effect, or a permanent ack, holds a notification (and marks
-// repeat firings acknowledged); a plain ack covers the acknowledged alert only, so the next firing
-// notifies as usual. A recovery alert inside a silence is itself not sent (the acker already knows)
+// repeat firings acknowledged); a plain ack covers current same-group cards only, so the next
+// firing notifies as usual. A recovery alert inside a silence is itself not sent (the acker already knows)
 // and clears the ack; a permanent ack is not cleared by recovery, only by a manual unack.
 func (s *Store) PrepareAlert(a *rules.Alert) bool {
 	if a.Shadow || a.NoNotify {
@@ -320,23 +319,24 @@ func (s *Store) PrepareAlert(a *rules.Alert) bool {
 	return !a.Muted && !silenced
 }
 
-// ackCovers reports whether an ack marks an alert at time t: the acknowledged alert itself
-// (t == Since), a repeat firing inside an explicitly chosen silence window, or -- for a
-// permanent ack -- the acknowledged alert and every later firing.
+// ackCovers reports whether an ack marks an alert at time t: every card of the
+// same (rule, key) at or before Since (so acking a group clears all cards up to
+// the acknowledged time in one click without re-surfacing older ones), a repeat
+// firing inside an explicitly chosen silence window, or any firing under a
+// permanent ack. Later firings outside the silence still notify as usual.
 func ackCovers(ack Ack, t time.Time) bool {
 	if ack.Permanent {
-		return t.UnixMilli() >= ack.Since.UnixMilli() // Since is stored at millisecond precision
+		return true
 	}
-	if t.UnixMilli() == ack.Since.UnixMilli() {
+	if t.UnixMilli() <= ack.Since.UnixMilli() {
 		return true
 	}
 	return ack.Until != nil && t.UnixMilli() > ack.Since.UnixMilli() && t.Before(*ack.Until)
 }
 
-// overlayAcks adds ack state to an alert list: the acknowledged alert itself always shows acknowledged;
-// repeat firings show acknowledged only while an explicitly chosen silence covers them, or always
-// under a permanent ack. Earlier old events and later firings outside the silence must not
-// impersonate the ack. An alert already stored with an ack marker still gets the current
+// overlayAcks adds ack state to an alert list: every same-group card at or before the
+// ack's since shows acknowledged; repeat firings after it show acknowledged only while
+// an explicitly chosen silence covers them, or always under a permanent ack. An alert already stored with an ack marker still gets the current
 // permanent flag copied over when the ack covers it (e.g. upgraded to permanent afterwards).
 func (s *Store) overlayAcks(alerts []rules.Alert, now time.Time) {
 	acks := s.Acks(now)

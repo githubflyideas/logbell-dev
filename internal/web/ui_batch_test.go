@@ -6,7 +6,7 @@ import (
 )
 
 // The fyx UI batch: channel intro and delivery column gone, one page
-// column width, bigger logo slot with a plain Syslog tagline, no top
+// column width, two-line enlarged logo with no subtitle, no top
 // search/live pill or shortcut hint bar, monitored-port batch actions,
 // rule match test on the live page under maintenance, clear-filters,
 // maintenance dropdowns, and the version on the overview.
@@ -15,20 +15,20 @@ func TestUIBatchSurface(t *testing.T) {
 	for _, gone := range []string{
 		"alerts are pushed to every enabled channel",
 		"Delivery status", "Not sent yet", "Search or jump", `id="live"`, "hint kh",
-		"Syslog keyword alerting and archiving",
+		"Syslog keyword alerting and archiving", `<span class="tagline">`, "Save and back to list", "Save port",
 	} {
 		if strings.Contains(html, gone) || strings.Contains(js, gone) {
 			t.Errorf("removed UI text is back: %q", gone)
 		}
 	}
 	for _, want := range []string{
-		`class="brand-logo"`, `<img src="/logo.svg"`, `<link rel="icon" type="image/svg+xml" href="/logo.svg">`, `<span class="tagline">Syslog</span>`,
+		`class="brand-logo"`, `<img src="/logo.svg"`, `<link rel="icon" type="image/svg+xml" href="/logo.svg">`, `<span class="brand-name">LogBell</span>`, `id="hdrVersion"`,
 		`data-click="clearLogFilter"`, "Clear filters",
 		`<select id="m_rule"`, `<select id="m_host"`, "All rules", "All devices",
-		`id="sysVersion"`, "Version",
+		`id="hdrVersion"`,
 		`id="monBatchEdit"`, `id="monBatchDel"`, "Batch edit", "Batch delete",
 		`<a href="#monitored" class="adm">Monitored ports</a><a href="#ports" class="adm">SNMP probe</a>`,
-		`id="pm_addr" placeholder="Switch IP"`,
+		`id="pm_addr" placeholder="Device IP"`, `<label>Device IP`, `<label>Community`,
 		`id="pm_comm" type="password" placeholder="public"`,
 		`id="pm_port" type="number" min="1" max="65535" value="161"`,
 		`data-click="pmAdvToggle" id="pm_adv_btn"`, `>Advanced</button>`,
@@ -59,7 +59,7 @@ func TestUIBatchSurface(t *testing.T) {
 	if !strings.Contains(css, "input:focus::placeholder") {
 		t.Error("placeholder must disappear on click/focus")
 	}
-	for _, want := range []string{"function pmV3Marks", "function pmDevProtoChange", "function pmAdvToggle", "snmp_version:user?'v3':'v2c'", `placeholder="public" title="community (optional, blank = public)"`} {
+	for _, want := range []string{"function pmV3Marks", "function pmDevProtoChange", "function pmAdvToggle", "snmp_version:user?'v3':'v2c'", `placeholder="public" title="Community (optional, blank = public)"`} {
 		if !strings.Contains(js, want) {
 			t.Errorf("app.js missing %s", want)
 		}
@@ -84,7 +84,7 @@ func TestUIBatchSurface(t *testing.T) {
 			t.Errorf("app.js missing %s", want)
 		}
 	}
-	for _, want := range []string{"scrollbar-gutter:stable", "padding:var(--s4) var(--page-inset)", ".brand-logo", "width:36px;height:36px"} {
+	for _, want := range []string{"scrollbar-gutter:stable", "padding:var(--s4) var(--page-inset)", ".brand-logo", "width:56px;height:56px"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("app.css missing %s", want)
 		}

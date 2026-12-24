@@ -11,7 +11,7 @@ import (
 )
 
 // Regression tests for the transplanted batch ack: the item cap, silence
-// handling shared with the single ack, deduplication keeping the earliest
+// handling shared with the single ack, deduplication keeping the latest
 // since, and skipped invalid items.
 
 // ackUntil resolves silence the same way for single and batch acks.
@@ -145,10 +145,11 @@ func TestBatchAckPermanentIgnoresSilence(t *testing.T) {
 	}
 }
 
-// Duplicate items merge keeping the earliest since, so acking two cards of
-// the same event covers from the older card; whitespace is trimmed and
-// invalid items are skipped, with the count saying what was acked.
-func TestBatchAckDedupeEarliestSinceAndSkipsInvalid(t *testing.T) {
+// Duplicate items merge keeping the latest since (an omitted since means the
+// most recent alert), so acking two cards of the same event clears both;
+// whitespace is trimmed and invalid items are skipped, with the count saying
+// what was acked.
+func TestBatchAckDedupeLatestSinceAndSkipsInvalid(t *testing.T) {
 	e := newEnv(t)
 	op := e.userClient(auth.Operator)
 	now := time.Now()
@@ -168,7 +169,7 @@ func TestBatchAckDedupeEarliestSinceAndSkipsInvalid(t *testing.T) {
 	}
 	got := e.st.Alerts()
 	if len(got) != 2 || !got[0].AckPermanent || !got[1].AckPermanent {
-		t.Fatalf("earliest since must cover both cards: %+v", got)
+		t.Fatalf("latest since must cover both cards: %+v", got)
 	}
 	// A batch with no valid item at all is an error, not a silent no-op.
 	if code, m := op.do("POST", "/api/v1/alerts/ack/batch",
@@ -204,5 +205,40 @@ func TestSingleAckPermanentWithSince(t *testing.T) {
 	}
 	if ack, _ := acks[0].(map[string]any); ack["permanent"] != true {
 		t.Fatalf("handling list must expose permanent: %v", ack)
+	}
+}
+
+// Duplicate batch items with explicit since values merge to the latest one:
+// a plain (non-permanent) ack then clears both the older and the newer card,
+// while a later firing still notifies. Keeping the earliest since would
+// leave the newer card unacked.
+func TestBatchAckDuplicateItemsKeepLatestSince(t *testing.T) {
+	e := newEnv(t)
+	op := e.userClient(auth.Operator)
+	now := time.Now()
+	older := now.Add(-10 * time.Minute)
+	e.st.AddAlert(rules.Alert{Time: older, Rule: "r", Key: "sw1", Host: "sw1", Severity: "warning", Message: "down"})
+	e.st.AddAlert(rules.Alert{Time: now, Rule: "r", Key: "sw1", Host: "sw1", Severity: "warning", Message: "down again"})
+	body := fmt.Sprintf(`{"items":[
+		{"rule":"r","key":"sw1","since":%q},
+		{"rule":"r","key":"sw1","since":%q}
+	]}`, older.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano))
+	code, m := op.do("POST", "/api/v1/alerts/ack/batch", body)
+	if code != 200 || m["count"] != float64(1) {
+		t.Fatalf("duplicate items must collapse to one ack: %d %v", code, m)
+	}
+	acks, _ := m["acks"].([]any)
+	ack, _ := acks[0].(map[string]any)
+	since, err := time.Parse(time.RFC3339Nano, ack["since"].(string))
+	if err != nil || since.UnixMilli() != now.UnixMilli() {
+		t.Fatalf("merged ack must keep the latest since %v, got %v (%v)", now, ack["since"], err)
+	}
+	got := e.st.Alerts()
+	if len(got) != 2 || got[0].AckedBy == "" || got[1].AckedBy == "" {
+		t.Fatalf("both cards must be acked: %+v", got)
+	}
+	next := rules.Alert{Time: now.Add(time.Minute), Rule: "r", Key: "sw1", Host: "sw1", Severity: "warning", Message: "again"}
+	if !e.st.PrepareAlert(&next) || next.AckedBy != "" {
+		t.Fatalf("later firing after plain batch ack must notify: %+v", next)
 	}
 }

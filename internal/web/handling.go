@@ -20,7 +20,8 @@ func (s *Server) handling(w http.ResponseWriter, r *http.Request) {
 
 // ackUntil resolves the silence expiry shared by single and batch ack:
 // silence_minutes, hours, or an explicit until; none given means no silence
-// (the default: only the acknowledged alert is covered). A permanent ack has
+// (the default: all current cards of the same rule+key are covered, with no
+// silence for later firings). A permanent ack has
 // no expiry, so the silence fields are ignored for it. The second return is
 // a user-facing validation error, empty when the input is fine.
 func ackUntil(now time.Time, silenceMinutes, hours float64, until time.Time, permanent bool) (time.Time, string) {
@@ -46,10 +47,12 @@ func ackUntil(now time.Time, silenceMinutes, hours float64, until time.Time, per
 }
 
 // ackAlert acknowledges one event: {rule, key, comment?, silence_minutes? | hours? | until?, permanent?, since?}.
-// By default the ack covers only the acknowledged alert and later firings still notify;
-// silence_minutes>0 (or hours/until) explicitly holds repeat notifications for that long;
-// permanent:true holds every later firing until manually unacked (recovery does not clear it).
-// since is the clicked card's time, so acking an older card marks that card.
+// By default the ack covers every current card of the same rule+key at or before
+// since and later firings still notify; silence_minutes>0 (or hours/until)
+// explicitly holds repeat notifications for that long; permanent:true holds
+// every firing until manually unacked (recovery does not clear it).
+// since is the latest card time the ack should cover; omitted means the most
+// recent alert of the event.
 func (s *Server) ackAlert(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Rule           string    `json:"rule"`
@@ -85,7 +88,8 @@ const maxBatchAckItems = 500
 // ackAlertBatch acknowledges many events at once:
 // {items:[{rule, key, since?}], comment?, silence_minutes? | hours? | until?, permanent?}.
 // Like the single ack it defaults to no silence; duplicate rule+key items are
-// merged, keeping the earliest since. Items without rule/key are skipped and
+// merged, keeping the latest since (an omitted since means the most recent
+// alert, so it wins over any explicit earlier one). Items without rule/key are skipped and
 // the returned count says how many events were actually acknowledged.
 func (s *Server) ackAlertBatch(w http.ResponseWriter, r *http.Request) {
 	var req struct {
@@ -128,7 +132,9 @@ func (s *Server) ackAlertBatch(w http.ResponseWriter, r *http.Request) {
 		if prev, ok := merged[k]; !ok {
 			merged[k] = it.Since
 			order = append(order, k)
-		} else if !it.Since.IsZero() && (prev.IsZero() || it.Since.Before(prev)) {
+		} else if prev.IsZero() || it.Since.IsZero() {
+			merged[k] = time.Time{} // omitted since covers up to the most recent alert
+		} else if it.Since.After(prev) {
 			merged[k] = it.Since
 		}
 	}
