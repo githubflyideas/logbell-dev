@@ -904,7 +904,7 @@ func queryShardMode(ctx context.Context, db *sql.DB, q LogQuery, multiToken bool
 		add("e.event = ?", q.Event)
 	}
 	if q.Rule != "" {
-		add("l.matches LIKE ?", "%"+q.Rule+"%")
+		add(ruleMatchCond, q.Rule)
 	}
 	if q.BeforeID > 0 {
 		add("l.id < ?", q.BeforeID)
@@ -957,6 +957,14 @@ func queryShardMode(ctx context.Context, db *sql.DB, q LogQuery, multiToken bool
 	return scanLogRows(ctx, db, from, where, order, args, q.Limit)
 }
 
+// ruleMatchCond matches logs whose recorded matches contain a rule with exactly
+// this name. logs.matches is a JSON array of syslog.RuleMatch, so comparing the
+// decoded "rule" field avoids substring hits (e.g. "Port" matching "Port down")
+// and treats LIKE wildcards, quotes and backslashes in the name literally.
+// Rows without matches (NULL or ”) or with damaged JSON never match.
+const ruleMatchCond = `EXISTS (SELECT 1 FROM json_each(CASE WHEN json_valid(l.matches) AND json_type(l.matches) = 'array' THEN l.matches ELSE '[]' END) j
+	WHERE json_extract(j.value, '$.rule') = ?)`
+
 // queryShardByMatches searches the recorded rule matches (rule name, keywords,
 // push outcome) instead of the raw line; every token must appear in matches.
 // With no start time given it is restricted to the last 24 hours, like the
@@ -977,6 +985,9 @@ func queryShardByMatches(ctx context.Context, db *sql.DB, q LogQuery, t string) 
 	}
 	if q.MaxSev >= 0 && q.MaxSev < 7 {
 		add("l.severity <= ?", q.MaxSev)
+	}
+	if q.Rule != "" {
+		add(ruleMatchCond, q.Rule)
 	}
 	if q.BeforeID > 0 {
 		add("l.id < ?", q.BeforeID)
