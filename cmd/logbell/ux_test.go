@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/githubflyideas/logbell/internal/web"
 )
 
 // The first screen of -h first explains starting with no flags, lists flags grouped, and covers environment variables.
@@ -136,6 +138,25 @@ func TestSyslogBindFailurePrintsNoTempPassword(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "temporary password") || strings.Contains(logs.String(), "started") {
 		t.Fatalf("failed start must not look successful:\n%s", logs.String())
+	}
+}
+
+// The first start points to the temporary password only when it printed one.
+func TestFirstStartNamesATemporaryPasswordOnlyIfItMadeOne(t *testing.T) {
+	webTLS, err := web.NewWebTLSManager(t.TempDir(), nil, false, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	old := log.Writer()
+	log.SetOutput(&logs)
+	defer log.SetOutput(old)
+	for password, want := range map[string]bool{"": true, "Given-Pass-11!": false} {
+		logs.Reset()
+		logStarted(options{user: "root1", password: password, httpAddr: "127.0.0.1:8080", listen: "127.0.0.1:514", dataDir: t.TempDir()}, webTLS, true)
+		if got := logs.String(); !strings.Contains(got, "sign in as root1") || strings.Contains(got, "temporary password") != want {
+			t.Errorf("password %q: a temporary password is mentioned should be %v:\n%s", password, want, got)
+		}
 	}
 }
 

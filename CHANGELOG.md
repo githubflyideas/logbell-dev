@@ -56,6 +56,8 @@ versioning.
   was reported with "55 hits", because the counts of overlapping windows
   were added up.
 - History: the "No channel" mark is shown in the chosen language.
+- The first start no longer says that a temporary password is above when
+  the password was given with `-password` or `LOGBELL_PASSWORD`.
 
 ### Added
 
