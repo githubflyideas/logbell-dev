@@ -7,7 +7,7 @@ const fs = require('fs');
 const BASE = process.env.LOGBELL_URL || 'https://127.0.0.1:8080';
 const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const VIEWS = ['mon', 'incidents', 'history', 'rules', 'notify', 'monitored', 'ports', 'system', 'users', 'audit', 'receive', 'archive', 'backup'];
-const EDITORS = [['rules', '#newRule'], ['rules', '#newRule', '#wz_res .pick'], ['rules', '[data-click=openRule]', '[data-click=wizAdv]'], ['notify', '[data-click=editTarget]'],
+const EDITORS = [['rules', '#newRule'], ['rules', '#newRule', '#wz_res .pick'], ['rules', '#newRule', '[data-click=wizAdv]'], ['notify', '[data-click=editTarget]'],
   ['ports', '[data-click=pmEditDev]'], ['monitored', '[data-click=monEdit]']];
 (async () => {
   const b = await chromium.launch();

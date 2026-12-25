@@ -286,6 +286,57 @@ async function main() {
       await click('Cancel', '#dlgWiz');
     });
 
+    await step('the window offers to switch on a rule that is off, and to limit one that is too loud', async () => {
+      const saved = (name) => page.evaluate(async (n) => (await (await fetch('/api/v1/rules')).json()).find((r) => r.name === n), name);
+      await $('#ruleTbl tr').filter({ hasText: 'E2E new rule' }).locator('input[type=checkbox]').click();
+      await sees('#ruleTbl .row-off', 'E2E new rule');
+      await $('#newRule').click();
+      await page.fill('#wz_q', 'bgp nei');
+      await page.press('#wz_q', 'Enter');
+      await page.fill('#wz_q', 'peer reset now');
+      await page.press('#wz_q', 'Enter');
+      await page.selectOption('#wz_cnt', '3/5m');
+      // The default rule for the fault is on and reports first; the one that is off is offered once that is gone.
+      await sees('#wz_see .wz-warn', 'Rule “BGP neighbor down” already reports this');
+      await click('Cancel', '#dlgWiz');
+      await page.evaluate(async () => {
+        const csrf = (await (await fetch('/api/v1/me')).json()).csrf;
+        const rules = (await (await fetch('/api/v1/rules')).json()).map((r) => (r.name === 'BGP neighbor down' ? { ...r, enabled: false, events: ['ospf_down'] } : r));
+        await fetch('/api/v1/rules', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(rules) });
+      });
+      await $('#newRule').click();
+      await page.fill('#wz_q', 'bgp nei');
+      await page.press('#wz_q', 'Enter');
+      await page.fill('#wz_q', 'peer reset now');
+      await page.press('#wz_q', 'Enter');
+      await page.selectOption('#wz_cnt', '3/5m');
+      await click('Switch it on', '#wz_see');
+      await $('#dlgWiz[open]').waitFor({ state: 'detached' });
+      assert.equal((await saved('E2E new rule')).enabled, true);
+      await page.evaluate(async () => {
+        const csrf = (await (await fetch('/api/v1/me')).json()).csrf;
+        const rules = (await (await fetch('/api/v1/rules')).json()).map((r) => (r.name === 'BGP neighbor down' ? { ...r, enabled: true, events: ['bgp_down'] } : r));
+        await fetch('/api/v1/rules', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(rules) });
+      });
+
+      for (let i = 0; i < 30; i++) await send('<189>Dec 23 10:00:00 noisy1 app[7]: queue is full again');
+      await page.waitForTimeout(1500);
+      await $('#newRule').click();
+      // A log line that is pasted becomes a rule of its own words.
+      await page.evaluate(() => {
+        const data = new DataTransfer();
+        data.setData('text', '<189>Dec 23 10:00:00 noisy1 app[7]: queue is full again');
+        document.querySelector('#wz_q').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      });
+      await sees('#wz_log', 'queue');
+      await sees('#wz_see', '“queue is full again”');
+      await sees('#wz_see', '30 alerts from 30 logs');
+      await click('Limit to once every 30 minutes', '#wz_see');
+      assert.equal(await page.inputValue('#wz_cool'), '30m');
+      await sees('#wz_see', '1 alert from 30 logs');
+      await click('Cancel', '#dlgWiz');
+    });
+
     await step('a rule is edited, backtested and deleted', async () => {
       const row = () => $('#ruleTbl tr').filter({ hasText: 'E2E new rule' });
       await row().getByRole('button', { name: 'Edit' }).click();
