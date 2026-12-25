@@ -186,3 +186,55 @@ func TestIncidentsRBACMatrixAndOpenAPI(t *testing.T) {
 		}
 	}
 }
+
+// The page asks for what is open plus what ended in the chosen period.
+func TestIncidentsSince(t *testing.T) {
+	e := newEnv(t)
+	c := e.client()
+	c.login("admin", adminPass)
+	now := time.Now().UTC().Truncate(time.Second)
+	raise := func(at time.Time, key string, recovered bool) {
+		a := rules.Alert{Time: at, Rule: "Port down", Key: key, Host: "sw1", Severity: "critical", Level: "error", Recovered: recovered, Text: "x"}
+		e.st.PrepareAlert(&a)
+		e.st.AddAlert(a)
+	}
+	raise(now.Add(-72*time.Hour), "old and still open", false)
+	raise(now.Add(-72*time.Hour), "ended two days ago", false)
+	raise(now.Add(-48*time.Hour), "ended two days ago", true)
+	raise(now.Add(-72*time.Hour), "ended just now", false)
+	raise(now.Add(-time.Minute), "ended just now", true)
+	keys := func(query string) (string, int) {
+		code, _, body := c.send("GET", "/api/v1/incidents"+query, "", "")
+		var got struct{ Incidents []store.Incident }
+		if code == 200 {
+			if err := json.Unmarshal([]byte(body), &got); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var out []string
+		for _, in := range got.Incidents {
+			if in.Severity != "critical" {
+				t.Errorf("the severity of the rule, not the level of the log: %q", in.Severity)
+			}
+			out = append(out, in.Key)
+		}
+		return strings.Join(out, ", "), code
+	}
+	day := now.Add(-24 * time.Hour).Format(time.RFC3339)
+	for query, want := range map[string]string{
+		"":                             "ended two days ago",
+		"?since=" + day:                "ended just now",
+		"?state=active&since=" + day:   "old and still open",
+		"?state=resolved&since=" + day: "ended just now",
+	} {
+		if got, code := keys(query); code != 200 || !strings.Contains(got, want) {
+			t.Errorf("%s: %d %q, want %q in it", query, code, got, want)
+		}
+	}
+	if got, _ := keys("?since=" + day); strings.Contains(got, "two days") || !strings.Contains(got, "still open") {
+		t.Errorf("open ones always, ended ones only since then: %q", got)
+	}
+	if _, code := keys("?since=yesterday"); code != 400 {
+		t.Errorf("a time that is not one: %d", code)
+	}
+}

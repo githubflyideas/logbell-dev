@@ -94,7 +94,7 @@ A monitoring system does not itself control a physical process; the safety risk 
 |---|---|---|
 | Operational constraint | Tested | Only receives logs, never actively connects to devices; TCP/TLS connection count is capped, with a per-source cap |
 | Risk identification | Tested | Log drops are always counted and shown; audit-log verification failure alerts at startup and is recorded in audit |
-| Fail safe | Tested | Every alert hit is recorded in full and notified individually; incident recognition only marks related alerts, it never holds or merges one away. Notification failures retry after 5 seconds / 30 seconds / 2 minutes, and if still failing, a "notification channel down" message is sent through other channels, with another notification on recovery (`TestRetryAndChannelDown`) |
+| Fail safe | Tested | Every alert hit is recorded in full; alerts of the same device and rule within 15 seconds are notified as one message that lists them all, and a digest that cannot be saved is sent at once. Incident recognition only marks related alerts. Notification failures retry after 5 seconds / 30 seconds / 2 minutes, and if still failing, a "notification channel down" message is sent through other channels, with another notification on recovery (`TestRetryAndChannelDown`) |
 | Hazard warning | Partially tested | When no password is set or HTTPS is not enabled, the startup log warns explicitly |
 | Safe integration | Partially tested | `/healthz` no-login health check (200 when normal, 503 when unavailable) for existing monitoring systems to probe Logbell itself. By decision there is no built-in heartbeat message; liveness depends on external monitoring probes |
 

@@ -494,15 +494,18 @@ th.sortable.on{color:var(--acc)}
 .acard.checked{box-shadow:inset 0 0 0 2px var(--acc)}
 tr.hrow{cursor:pointer}
 tr.hdet-row td{padding:0;background:var(--raised)}
-.dlg label.chk{display:flex;align-items:center;gap:6px;cursor:pointer}
-.dlg label.chk input{width:auto;margin:0}
+.dlg label.chk,#dlgRule label.chk{display:flex;align-items:center;gap:6px;cursor:pointer}
+.dlg label.chk input,#dlgRule label.chk input{width:auto;margin:0}
 
 /* Keep actions and selection totals accessible on large switches. */
 .pm-scroll{overflow:auto;max-height:65vh}
 .pm-bulk{margin:12px 0}
+#pmActs{z-index:5;margin-top:var(--s3);padding:10px 14px;background:var(--card);border:1px solid var(--line)}
+#pmActs[hidden],#pm_msg:empty{display:none}
+#pmSum b{color:var(--warn);font-weight:600}
 .pm-state{display:block;white-space:nowrap}
 .pm-scroll th{position:sticky;top:0;background:var(--thead);z-index:1}
-.pm-scroll td:first-child{text-align:center}
+.pm-scroll td:first-child:has(.pm-state){text-align:center}
 /* Port rows: more air between rows and a clear separator line under each
    one. Only the vertical rhythm changes; column widths stay as they are. */
 .pm-scroll td{padding-top:12px;padding-bottom:12px;border-bottom:1px solid var(--line2)}

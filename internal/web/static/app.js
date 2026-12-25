@@ -16,13 +16,15 @@ const ago=s=>{const d=new Date(s),n=(Date.now()-d)/1000;if(isNaN(d))return '-';i
 function logHost(m){const h=m.host||m.source;return esc(h)+(m.host&&m.source&&m.source!==m.host?' <span class="hint">'+esc(m.source)+'</span>':'')}
 async function call(method,u,body,rev){const o={method,headers:{}};if(method!=='GET'){o.headers['X-CSRF-Token']=CSRF;o.headers['Content-Type']='application/json';o.body=JSON.stringify(body)}
  if(rev)o.headers['If-Match']=rev;
- let r;try{r=await fetch(u,o)}catch(e){offline(true);throw new Error(LB.tr('Logbell cannot be reached'))}
+ let r;try{r=await fetch(u,o)}catch(e){offline(true);throw Object.assign(new Error(LB.tr('Logbell cannot be reached')),{offline:true})}
  offline(false);if(r.status===401){location.href='/login.html';throw new Error('Not signed in')}
  const d=await r.json();if(!r.ok)throw Object.assign(new Error(d.error&&d.error.message||r.status),{status:r.status});return{d,rev:r.headers.get('ETag')}}
 // A page on a wall screen must not go on showing old numbers as if all was well.
 let SEEN=new Date();
 function offline(lost){const b=$('offline');if(!lost){SEEN=new Date();b.hidden=true;return}
  b.textContent=LBF('Logbell cannot be reached. This page shows the state of {1} and will go on by itself.',t(SEEN));b.hidden=false}
+// The bar says it for everything that runs by itself; what a person clicked still answers with its own message.
+addEventListener('unhandledrejection',e=>{if(e.reason&&e.reason.offline)e.preventDefault()});
 const api=async(method,u,body)=>(await call(method,u,body)).d;
 const get=u=>api('GET',u);
 // Rules and channels are saved as a whole list, so a change is always made to the list as it is on the server
@@ -295,7 +297,7 @@ async function loadMuteOptions(){if(Date.now()-MUTE_OPT_AT<60000)return;MUTE_OPT
   const fill=(id,all,items)=>{const el=$(id),cur=el.value;el.innerHTML='<option value="">'+all+'</option>'+items.map(([v,l])=>'<option value="'+esc(v)+'">'+esc(l)+'</option>').join('');el.value=[...el.options].some(o=>o.value===cur)?cur:''};
   fill('m_rule','All rules',rn.map(n=>[n,n]));fill('log_rule','All rules',rn.map(n=>[n,n]));
   fill('m_host','All devices',hosts.map(([v,x])=>[v,x.host&&x.source&&x.host!==x.source?v+' ('+x.source+')':v]));
- }catch(e){}}
+ }catch(e){MUTE_OPT_AT=0}} // try again with the next refresh, not in a minute
 async function loadHandling(){loadMuteOptions();try{HANDLING=await get('/api/v1/handling')}catch(e){return}
  const act=HANDLING.mutes.filter(m=>m.active);$('muteN').textContent=act.length?LBF('{1} active',act.length):'';
  $('muteBanner').innerHTML=act.length?'<p class="hint"><span class="bad">Maintenance window active: </span>('+act.length+'): '+
@@ -412,7 +414,8 @@ function renderRules(){
  $('ruleTbl').innerHTML='<tr>'+th('seq','No.','width:52px')+th('enabled','Enabled','width:50px')+th('name','Name')+th('mode','Mode')+th('severity','Level')+th('cond','Conditions')+th('trig','Trigger')+th('cooldown','Cooldown')+th('health','Health (7d)')+'<th style="width:110px"></th></tr>'+
  rows.map(({x,i})=>`<tr class="${x.enabled?'':'row-off'}"><td><span class="rule-idx">#${i+1}</span></td><td><input type="checkbox" ${x.enabled?'checked':''} data-change="toggleRule" data-arg="${i}" data-checked></td>
  <td>${esc(LB.tr(x.name))}</td><td><span class="tag mode-${ruleModeOf(x)}">${MODE_SHORT[ruleModeOf(x)]}</span></td><td>${x.mode==='drop'?'-':`<span class="lv sv-${esc(x.severity||'warning')}">${SVN[x.severity||'warning']}</span>`}</td><td>${condHtml(x)}</td><td>${x.mode==='drop'?'Drop on match':trig(x)}</td><td>${x.mode==='drop'?'-':(!x.cooldown||x.cooldown==='0s'?'<span class="hint">No silence</span>':esc(x.cooldown))}</td><td>${healthCell(RULE_HEALTH[x.name])}</td>
- <td><button data-click="editRule" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delRule" data-arg="${i}">Delete</button></td></tr>`).join('')}
+ <td><button data-click="editRule" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delRule" data-arg="${i}">Delete</button></td></tr>`).join('');
+ if(TPL&&!$('tplBox').hidden)renderTpl()}
 async function loadRules(){await catalog();RULES=await get('/api/v1/rules');RULE_HEALTH={};try{for(const h of await get('/api/v1/rules/health'))RULE_HEALTH[h.rule]=h}catch(e){}renderRules()}
 let TPL=null;
 async function toggleTpl(){const b=$('tplBox'),open=b.hidden;b.hidden=!open;$('tplBtn').setAttribute('aria-expanded',open);if(!open)return;
@@ -424,10 +427,10 @@ function renderTpl(){const have=new Set(RULES.map(r=>r.name));const gs=[];TPL.fo
  const lost=lostDefaults(RULES).length;
  $('tplBox').innerHTML=(lost?'<p class="hint">'+LBF('{1} default rules are not in the list.',lost)+' <button data-click="addDefaults">Add them all</button></p>':'')+gs.map(g=>'<h3>'+esc(g.n)+'</h3><div class="tpl-list">'+g.a.map(([x,i])=>{const on=have.has(x.rule.name),kw=tplKeywords(x.rule);
  return '<div class="tpl-row"><div class="tpl-main"><div class="tpl-top">'+(x.vendor?'<span class="tag">'+esc(x.vendor)+'</span> ':'')+'<b>'+esc(LB.tr(x.rule.name).replace(/^[^:：]+[:：] ?/,x.vendor?'':'$&'))+'</b> <span class="lv sv-'+esc(x.rule.severity)+'">'+SVN[x.rule.severity]+'</span>'+(x.default_on?' <span class="tag">Default on</span>':'')+'</div><div class="tpl-meta"><code class="tpl-kw" title="Match keywords / conditions">'+esc(kw)+'</code><span class="tpl-desc mut">'+esc(x.desc)+'</span></div></div><div class="tpl-act">'+(on?'<span class="tag">Added</span>':'<button class="btn-p" data-click="addTpl" data-arg="'+i+'">Add</button>')+'</div></div>'}).join('')+'</div>').join('')}
-async function addTpl(i){const x=structuredClone(TPL[i].rule);x.enabled=true;try{await saveRules(rs=>addRule(rs,x));toast(LBF('Added: {1}',x.name));renderTpl()}catch(e){toast(e.message,'bad')}}
+async function addTpl(i){const x=structuredClone(TPL[i].rule);x.enabled=true;try{await saveRules(rs=>addRule(rs,x));toast(LBF('Added: {1}',x.name))}catch(e){toast(e.message,'bad')}}
 // Default rules that are gone, for whoever deleted too much.
 const lostDefaults=rs=>{const have=new Set(rs.map(r=>r.name));return TPL.filter(x=>x.default_on&&!have.has(x.rule.name)).map(x=>({...structuredClone(x.rule),enabled:true}))};
-async function addDefaults(){let n=0;try{await saveRules(rs=>{const add=lostDefaults(rs);n=add.length;return[...rs,...add]});toast(LBF('Added {1} rules',n));renderTpl()}catch(e){toast(e.message,'bad')}}
+async function addDefaults(){let n=0;try{await saveRules(rs=>{const add=lostDefaults(rs);n=add.length;return[...rs,...add]});toast(LBF('Added {1} rules',n))}catch(e){toast(e.message,'bad')}}
 function healthCell(h){if(!h)return '<span class="mut">-</span>';
  const flag={never_matched:'<span class="bad">Never matched</span>',frequent:'<span class="bad">Firing often</span>',shadow:'<span class="tag">Shadow accumulating</span>'};
  return LB.tr('Matched')+' '+h.matches_7d+' · '+LB.tr('Alerts')+' '+h.alerts_7d+(h.shadow_7d?' · '+LB.tr('Shadow')+' '+h.shadow_7d:'')+
@@ -846,9 +849,10 @@ document.addEventListener('submit',e=>{if('nosubmit' in e.target.dataset)e.preve
 
 
 // ---------- Port traffic monitor (SNMP) ----------
-// PM is the editable inventory. Only snapshots returned by the server are saved.
+// PM is the list of devices; PM_EDIT is the one open in the editor. A ticked port is monitored, and nothing done
+// in the editor takes effect before Save: what the page shows is then exactly what is saved.
 let PM=[], PM_SORT={k:'',dir:1}, pmBusy=false, pmReady=false, PM_EDIT=null; // null = device list; a device = one-time editor for it
-const pmBase=new WeakMap(), pmFilters=new WeakMap(), pmQueries=new WeakMap(), pmShowUndesc=new WeakMap();
+const pmBase=new WeakMap(), pmFilters=new WeakMap(), pmQueries=new WeakMap(), pmShowUndesc=new WeakMap(), pmMissing=new WeakMap();
 // Port settings of devices deleted in this session, keyed by address, so
 // delete-then-re-add of the same switch restores the saved ports instead
 // of losing them. Session only: a page reload drops it, and the delete
@@ -862,23 +866,44 @@ function pmRememberDeleted(d){
  if(!ports.length)return;
  pmDeleted.set(pmAddrKey(d.addr,d.port),{name:d.name,port:d.port||161,enabled:d.enabled,interval_sec:d.interval_sec,confirm:d.confirm,ports});
 }
-const pmFields=['enabled','paused','tag','min_mbps','up_pct','down_pct','abs_up_mbps','abs_down_mbps','name','alias','speed_mbps','oper_status'];
+const pmBare=x=>{const{has_community,has_v3_auth,has_v3_priv,last_poll,last_error,live,...cfg}=x;return cfg};
+const savePorts=change=>editList('/api/v1/portmon',ds=>change(ds.map(pmBare)));
+const pmSet=['tag','min_mbps','up_pct','down_pct','abs_up_mbps','abs_down_mbps'],pmSeen=['name','alias','speed_mbps','oper_status'];
+const pmOwn=['port','community','snmp_version','v3_user','v3_auth_proto','v3_auth_pass','v3_priv_proto','v3_priv_pass','enabled','interval_sec','confirm'];
+const pmOld=(d,p)=>pmBase.get(d)?.ports.get(p.index);
+const pmDiffers=(a,b,keys)=>keys.some(k=>(a[k]||'')!==(b[k]||''));
 function pmRemember(d,saved){
  pmBase.set(d,{device:saved,ports:new Map((saved.ports||[]).map(p=>[p.index,p]))});
 }
-function pmState(d,p){
- const old=pmBase.get(d)?.ports.get(p.index);
- if(!old)return 'Not saved';
- return pmFields.every(k=>(old[k]||'')===(p[k]||''))?'Saved':'Modified';
+function pmTake(list){
+ PM=list.map(s=>{const d=structuredClone(s);d.ports||=[];pmRemember(d,s);return d});
+ if(PM_EDIT)PM_EDIT=PM.find(d=>d.id===PM_EDIT.id)||null;
 }
-function pmLabel(d,p,state){
- if(state!=='Modified')return state;
- return pmBase.get(d).ports.get(p.index).enabled?'Pending (was on)':'Pending (was off)';
+// What saving will do to a port.
+function pmLabel(d,p){
+ const old=pmOld(d,p),was=!!old?.enabled;
+ if(!!p.enabled!==was)return p.enabled?'Starts on save':'Stops on save';
+ return old&&pmDiffers(old,p,pmSet)?'Modified':'';
 }
+const pmGone=d=>[...pmBase.get(d)?.ports.keys()||[]].filter(i=>!d.ports.some(p=>p.index===i)).length;
 function pmDirty(d){
  const old=pmBase.get(d)?.device;
- return !old || ['enabled','interval_sec','confirm','port','community','snmp_version','v3_user','v3_auth_proto','v3_auth_pass','v3_priv_proto','v3_priv_pass'].some(k=>old[k]!==d[k]) ||
- d.ports.some(p=>pmState(d,p)!=='Saved');
+ return !old||pmDiffers(old,d,pmOwn)||pmGone(d)>0||d.ports.some(p=>pmLabel(d,p));
+}
+// The device as it is to be saved: what was changed here on top of what the server has now, so a port paused on
+// another page in the meantime stays paused. Ports never ticked are not saved.
+function pmMerge(d,cur){
+ const base=pmBase.get(d),out={...cur},mine=new Map(d.ports.map(p=>[p.index,p]));
+ for(const k of pmOwn)if(d[k]!==base.device[k])out[k]=d[k];
+ // Ticking ports of a device that is off is meant to monitor them.
+ if(!out.enabled&&!base.device.enabled&&d.ports.some(p=>pmLabel(d,p)==='Starts on save'))out.enabled=true;
+ const change=p=>{const m=mine.get(p.index),old=base.ports.get(p.index);
+  if(!m||!old)return m?.enabled?m:p;
+  const next={...p};for(const k of['enabled',...pmSet,...pmSeen])if((m[k]||'')!==(old[k]||''))next[k]=m[k];return next};
+ out.ports=(cur.ports||[]).filter(p=>mine.has(p.index)||!base.ports.has(p.index)).map(change);
+ const have=new Set(out.ports.map(p=>p.index));
+ out.ports.push(...d.ports.filter(p=>p.enabled&&!have.has(p.index)&&!base.ports.has(p.index))); // one deleted elsewhere stays deleted
+ return out;
 }
 function pmLock(busy){
  pmBusy=busy;
@@ -886,27 +911,19 @@ function pmLock(busy){
  $('p-ports').setAttribute('aria-busy',String(busy));
  // Visible double-submit guard: a slow discovery must not look like
  // nothing happened, or the operator clicks add again and duplicates it.
- document.querySelectorAll('[data-click=addPortDev],[data-click=pmSaveSelected]').forEach(el=>{
-  el.disabled=busy||!PM_EDIT&&el.dataset.click!=='addPortDev';
-  if(el.dataset.click==='addPortDev')el.textContent=busy?'Discovering ports…':'Add device & discover ports'});
+ for(const b of document.querySelectorAll('[data-click=addPortDev],[data-click=pmSave],[data-click=pmCancelEdit]')){b.disabled=busy;
+  if(b.dataset.click==='addPortDev')b.textContent=busy?'Discovering ports…':'Add device & discover ports'}
 }
 function pmMessage(text,error=false){
  $('pm_msg').textContent=text;
  $('pm_msg').className=error?'bad':'hint';
 }
 async function loadPortMon(){
- if(pmBusy||(pmReady&&PM.some(pmDirty)))return;
+ if(pmBusy||(pmReady&&PM_EDIT&&pmDirty(PM_EDIT)))return;
  pmLock(true);
  try{
-  const saved=await get('/api/v1/portmon');
-  PM=saved.map(s=>{
-   const d=structuredClone(s);
-   d.ports ||= [];
-   pmRemember(d,s);
-   return d;
-  });
+  pmTake(await get('/api/v1/portmon'));
   pmReady=true;
-  if(PM_EDIT)PM_EDIT=PM.find(d=>d.addr===PM_EDIT.addr)||null;
   pmMessage('');
   renderPortMon();
  }catch(e){
@@ -946,25 +963,24 @@ function pmVisible(d,p){
  switch(pmFilters.get(d)){
  case 'sel':return p.enabled;
  case 'unsel':return !p.enabled;
- case 'saved':return pmState(d,p)==='Saved';
- case 'pending':return pmState(d,p)!=='Saved';
+ case 'pending':return !!pmLabel(d,p);
  default:return true;
  }
 }
 function pmSummary(di){
  const d=PM[di];
- const saved=pmBase.get(d);
  const shown=$('pmBox'+di).querySelectorAll('[data-pm$=":enabled"]');
  const checked=Array.from(shown).filter(el=>el.checked).length;
  const all=$('pmAll'+di);
  all.checked=checked>0&&checked===shown.length;
  all.indeterminate=checked>0&&checked<shown.length;
  all.disabled=!shown.length;
- const selectedCount=d.ports.filter(p=>p.enabled).length;
- const stats=[[LB.tr('Selected'),selectedCount+' / '+d.ports.length],[LB.tr('Visible'),shown.length],
- ['Saved ports',saved?.ports.size||0],['Saved with monitoring on',saved?.device.ports?.filter(p=>p.enabled).length||0]];
- $('pmStats'+di).innerHTML=stats.map(([label,n])=>'<span>'+label+'</span> <b>'+n+'</b>').join(' · ')+
- (pmDirty(d)?' · <strong class="warn">Unsaved changes</strong>':'');
+ const on=d.ports.filter(p=>p.enabled).length,labels=d.ports.map(p=>pmLabel(d,p)),n=l=>labels.filter(x=>x===l).length;
+ $('pmDrop'+di).disabled=on===d.ports.length;
+ const parts=[LBF('{1} of {2} ports ticked',on,d.ports.length)];
+ for(const[count,text]of[[n('Starts on save'),'{1} to start'],[n('Stops on save'),'{1} to stop'],[n('Modified'),'{1} modified'],[pmGone(d),'{1} taken off the list']])
+  if(count)parts.push('<b>'+LBF(text,count)+'</b>');
+ $('pmSum').innerHTML=parts.join(' · ')+(on&&!d.enabled?' · <span class="txt-warn">'+LB.tr('The device is off, so its ports are not polled')+'</span>':'');
 }
 function pmEdit(el){
  if($('pm_msg').textContent)pmMessage('');
@@ -973,9 +989,7 @@ function pmEdit(el){
  obj[field||key]=el.type==='checkbox'?el.checked:el.type==='number'?Number(el.value):el.value;
  if(!field&&key==='v3_user')d.snmp_version=String(el.value).trim()?'v3':'v2c';
  if(field){
-  const state=pmState(d,obj),badge=el.closest('tr').querySelector('.pm-state');
-  badge.textContent=pmLabel(d,obj,state);
-  badge.classList.toggle('ok',state==='Saved');
+  el.closest('tr').querySelector('.pm-state').textContent=pmLabel(d,obj);
  }
  return di;
 }
@@ -1003,7 +1017,8 @@ function pmBulk(di,mode){
 }
 function pmToggleAll(di,el){pmBulk(di,el.checked)}
 function pmInvert(di){pmBulk(di,'invert')}
-function pmClear(di){pmBulk(di,false)}
+// Takes the unticked ports off the list, like everything here only once it is saved.
+function pmDropOff(di){const d=PM[di];d.ports=d.ports.filter(p=>p.enabled);renderPortMon()}
 function pmNum(v){return v==null?'':v}
 function pmSortVal(pr,lv,k){switch(k){
  case 'enabled':return pr.enabled?1:0;case 'name':return (pr.name||'').toLowerCase();
@@ -1044,15 +1059,17 @@ function pmListHtml(){
  const rows=PM.map((d,di)=>{
   const saved=pmBase.get(d)?.device;
   const mon=(saved?.ports||d.ports||[]).filter(x=>x.enabled).length;
-  const state=!saved?'Not saved':d.enabled?'Enabled':'Disabled';
-  return `<tr><td><b>${esc(d.name)}</b>${d.name!==pmAddrShow(d)?'<br><span class="hint">'+pmAddrShow(d)+'</span>':''}</td><td><label class="switch"><input type="checkbox" data-change="pmToggleDev" data-arg="${di}" data-checked${d.enabled?' checked':''}><span></span></label> ${state}</td>`+
+  return `<tr><td><b>${esc(d.name)}</b>${d.name!==pmAddrShow(d)?'<br><span class="hint">'+pmAddrShow(d)+'</span>':''}</td><td><label class="switch"><input type="checkbox" data-change="pmToggleDev" data-arg="${di}" role="switch" aria-label="${esc(d.name)}" data-checked${d.enabled?' checked':''}><span class="sw-track"></span></label> ${d.enabled?'Enabled':'Disabled'}</td>`+
   `<td>${(saved?.ports||d.ports||[]).length}</td><td>${mon}</td>`+
   `<td>${(d.last_poll&&t(d.last_poll)!=='-'?esc(t(d.last_poll)):'Never polled')+(d.last_error?'<br><span class="bad" title="'+esc(d.last_error)+'">Poll failed</span>':'')}</td>`+
   `<td style="white-space:nowrap"><button data-click="pmEditDev" data-arg="${di}">Edit ports</button> <button data-click="discoverPortDev" data-arg="${di}">Rediscover</button> <button class="btn-d" data-click="delPortDev" data-arg="${di}">Delete device</button></td></tr>`}).join('');
  return '<div class="pm-scroll"><table><tr><th>Devices</th><th>Status</th><th>Saved ports</th><th>Monitored</th><th>Last poll</th><th>Action</th></tr>'+rows+'</table></div>';
 }
 function pmEditDev(di){PM_EDIT=PM[di];renderPortMon()}
-async function pmToggleDev(di,on){const d=PM[Number(di)];if(!d)return;try{const devs=await get('/api/v1/portmon');const plan=devs.map(x=>{const{has_community,has_v3_auth,has_v3_priv,last_poll,last_error,live,...cfg}=x;if(x.id===d.id||x.addr===d.addr)cfg.enabled=!!on;return cfg});await api('PUT','/api/v1/portmon',plan);d.enabled=!!on;renderPortMon()}catch(e){pmMessage(e.message,true);loadPortMon()}}
+async function pmToggleDev(di,on){
+ const d=PM[Number(di)];if(!d)return;
+ try{pmTake(await savePorts(ds=>ds.map(x=>x.id===d.id?{...x,enabled:!!on}:x)));renderPortMon()}
+ catch(e){toast(e.message,'bad');loadPortMon()}}
 function pmCancelEdit(){
  const d=PM_EDIT;if(!d)return;
  const saved=pmBase.get(d)?.device;
@@ -1066,11 +1083,8 @@ function renderPortMon(){
  if(PM_EDIT&&!PM.includes(PM_EDIT))PM_EDIT=null;
  const addBar=$('pmAddBar');if(addBar)addBar.style.display=PM_EDIT?'none':'';
  const v3Row=$('pm_v3');if(v3Row&&PM_EDIT)v3Row.style.display='none';
- if(!PM_EDIT){
-  $('pmDevs').innerHTML=pmListHtml();
-  $('p-ports').querySelectorAll('[data-click=pmSaveSelected]').forEach(el=>{el.disabled=true;el.style.display='none'});
-  return;
- }
+ $('pmActs').hidden=!PM_EDIT;
+ if(!PM_EDIT){$('pmDevs').innerHTML=pmListHtml();return}
  $('pmDevs').innerHTML=PM.map((d,di)=>{if(d!==PM_EDIT)return '';
   const PM_FILT=pmFilters.get(d)||'all';
   const live=Object.fromEntries((d.live||[]).map(x=>[x.index,x]));
@@ -1078,11 +1092,10 @@ function renderPortMon(){
   if(PM_SORT.k)idx.sort((a,b)=>{const va=pmSortVal(d.ports[a],live[d.ports[a].index]||{},PM_SORT.k),vb=pmSortVal(d.ports[b],live[d.ports[b].index]||{},PM_SORT.k);
    return (typeof va==='string'?String(va).localeCompare(String(vb)):va-vb)*PM_SORT.dir});
   const rows=idx.map(pi=>{const pr=d.ports[pi];const lv=live[pr.index]||{};
-   const state=pmState(d,pr);
-   return `<tr id="pmRow${di}-${pi}"><td><input type="checkbox" aria-label="${esc(pr.name||'#'+pr.index)}" data-pm="${di}:${pi}:enabled" ${pr.enabled?'checked':''}><span class="pm-state hint ${state==='Saved'?'ok':''}">${pmLabel(d,pr,state)}</span></td>
+   return `<tr id="pmRow${di}-${pi}"><td><input type="checkbox" aria-label="${esc(pr.name||'#'+pr.index)}" data-pm="${di}:${pi}:enabled" ${pr.enabled?'checked':''}><span class="pm-state txt-warn">${pmLabel(d,pr)}</span></td>
    <td>${esc(pr.name||('#'+pr.index))}</td>
    <td>${esc(pr.alias||'-')}</td>
-   <td>${pr.paused?'<span class="hint">Paused</span>':(lv.oper_status||pr.oper_status)===1?'up':(lv.oper_status||pr.oper_status)?'down':'-'}</td>
+   <td>${pmMissing.get(d)?.has(pr.index)?'<span class="hint">Not found on the device</span>':pr.paused?'<span class="hint">Paused</span>':(lv.oper_status||pr.oper_status)===1?'up':(lv.oper_status||pr.oper_status)?'down':'-'}</td>
    <td>${rateCell(lv,'in',pr.enabled,d.enabled,d.last_error,pr.paused)}</td>
    <td>${rateCell(lv,'out',pr.enabled,d.enabled,d.last_error,pr.paused)}</td>
    <td><span class="pm-tip" data-tip="${esc(LB.tr('Note: your own label for this port. It is shown with the port in alerts and lists; it does not change monitoring.'))}"><input size="7" style="width:84px" data-pm="${di}:${pi}:tag" value="${esc(pr.tag||'')}" placeholder="Note" aria-label="${esc(LB.tr('Note: your own label for this port. It is shown with the port in alerts and lists; it does not change monitoring.'))}"></span></td>
@@ -1090,8 +1103,7 @@ function renderPortMon(){
    <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:up_pct" value="${pmNum(pr.up_pct)}"></td>
    <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:down_pct" value="${pmNum(pr.down_pct)}"></td>
    <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:abs_up_mbps" value="${pmNum(pr.abs_up_mbps)}"></td>
-   <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:abs_down_mbps" value="${pmNum(pr.abs_down_mbps)}"></td>
-   <td style="white-space:nowrap"><button class="btn-d" data-click="pmRemovePort" data-arg="${di}:${pi}">Delete</button></td></tr>`}).join('');
+   <td><input size="5" style="width:64px" type="number" min="0" data-pm="${di}:${pi}:abs_down_mbps" value="${pmNum(pr.abs_down_mbps)}"></td></tr>`}).join('');
   return `<div class="card" id="pmBox${di}" style="margin-top:12px"><div class="toolbar"><b>${esc(d.name)}</b>${d.name!==pmAddrShow(d)?'<span class="hint">'+pmAddrShow(d)+'</span>':''}
    <label><input type="checkbox" data-pmd="${di}:enabled" ${d.enabled?'checked':''}> ${LB.tr('Enabled')}</label>
    <label>${LB.tr('Interval (s)')} <input size="4" style="width:64px" type="number" min="10" max="3600" data-pmd="${di}:interval_sec" value="${d.interval_sec||60}"></label>
@@ -1103,13 +1115,10 @@ function renderPortMon(){
    <option value="all"${PM_FILT==='all'?' selected':''}>All</option>
    <option value="sel"${PM_FILT==='sel'?' selected':''}>Selected only</option>
    <option value="unsel"${PM_FILT==='unsel'?' selected':''}>Unselected only</option>
-   <option value="saved"${PM_FILT==='saved'?' selected':''}>Saved</option>
-   <option value="pending"${PM_FILT==='pending'?' selected':''}>New or modified</option></select>
-   <button class="btn-d" data-click="pmDelSelPorts" data-arg="${di}" title="Remove the ticked ports from the saved configuration">${LB.tr('Delete selected ports')}</button>
+   <option value="pending"${PM_FILT==='pending'?' selected':''}>Changed</option></select>
    <button data-click="discoverPortDev" data-arg="${di}">${LB.tr('Rediscover ports')}</button>
-   <span class="grow"></span>
-   <button data-click="pmCancelEdit">${LB.tr('Cancel (do not save)')}</button>
-</div>
+   <button id="pmDrop${di}" data-click="pmDropOff" data-arg="${di}">${LB.tr('Take unticked ports off the list')}</button></div>
+   <p class="hint">Ticked ports are monitored. Unticking a port stops it and keeps its settings. Nothing changes until you save.</p>
    ${`<div class="toolbar" id="pmDevV3${di}" style="display:${d.v3_user?'flex':'none'}">
 
    <label>Username <span class="req" title="required">*</span> <input size="11" style="width:104px" data-pmd="${di}:v3_user" value="${esc(d.v3_user||'')}" placeholder="required" autocomplete="off"></label>
@@ -1124,95 +1133,28 @@ function renderPortMon(){
     <label class="switch"><input type="checkbox" role="switch" data-change="pmSetShowUndesc" data-arg="${di}"${pmShowUndesc.get(d)?' checked':''}><span class="sw-track"></span> ${LB.tr('Show undescribed')}</label>
     <label><input id="pmAll${di}" type="checkbox" data-change="pmToggleAll" data-arg="${di}"> ${LB.tr('Select all visible')}</label>
     <button data-click="pmInvert" data-arg="${di}">${LB.tr('Invert selection')}</button>
-    <span class="hint" id="pmStats${di}"></span>
    </div>
-   <div class="pm-scroll"><table><tr>${pth('enabled','Monitor')}${pth('name','Port')}${pth('alias','Description')}${pth('status','Status')}${pth('in','In Mbps / baseline')}${pth('out','Out Mbps / baseline')}${pth('tag','Note')}${pth('min_mbps','Floor Mbps')}${pth('up_pct','Spike %')}${pth('down_pct','Drop %')}${pth('abs_up_mbps','Spike Mbps')}${pth('abs_down_mbps','Drop Mbps')}<th>Action</th></tr>${rows||'<tr><td colspan="13" class="hint">No ports match the filter, or none yet: click “Rediscover ports”</td></tr>'}</table></div></div>`}).join('')
+   <div class="pm-scroll"><table><tr>${pth('enabled','Monitor')}${pth('name','Port')}${pth('alias','Description')}${pth('status','Status')}${pth('in','In Mbps / baseline')}${pth('out','Out Mbps / baseline')}${pth('tag','Note')}${pth('min_mbps','Floor Mbps')}${pth('up_pct','Spike %')}${pth('down_pct','Drop %')}${pth('abs_up_mbps','Spike Mbps')}${pth('abs_down_mbps','Drop Mbps')}</tr>${rows||'<tr><td colspan="12" class="hint">No ports match the filter, or none yet: click “Rediscover ports”</td></tr>'}</table></div></div>`}).join('')
   ;
  PM.forEach((d,i)=>{if(d===PM_EDIT)pmSummary(i)});
- $('p-ports').querySelectorAll('[data-click=pmSaveSelected]').forEach(el=>{el.disabled=false;el.style.display=''});
 }
-// PUT replaces the entire inventory. Partial operations must merge by ifIndex
-// into the persisted snapshot, never splice or re-index the rendered draft.
 function pmConfig(d,ports){
  const {id,name,addr,port,enabled,interval_sec,confirm,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps}=d;
  return {id,name,addr,port:port||161,...pmCredOf(d),enabled,interval_sec,confirm,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps,ports};
 }
-async function pmPersist(mode,target,indices=new Set()){
- if(pmBusy||!pmReady)return;
- const plan=[];
- let count=0;
- for(const d of PM){
-  if(mode==='device'&&target===d)continue;
-  const old=pmBase.get(d);
-  if((mode==='save'||mode==='save-selected')&&d!==target){
-   if(old)plan.push({d,config:pmConfig(old.device,[...old.ports.values()]),selected:new Set(),useDraft:false});
-   continue;
-  }
-  const removed=mode==='remove'&&d===target?indices:new Set();
-  const selected=d.ports.filter(p=>mode==='all'||mode==='save'||((mode==='selected'||mode==='save-selected')&&p.enabled)||(mode==='one'&&d===target&&indices.has(p.index)));
-  if(!old&&!selected.length&&mode!=='all'&&mode!=='save')continue;
-  const ports=new Map(old?.ports);
-  for(const key of removed)ports.delete(key);
-  for(const p of selected)ports.set(p.index,mode==='one'?{...p,enabled:true}:p);
-  count+=selected.length;
-  const useDraft=mode==='all'||mode==='save'||selected.length>0;
-  const cfgDev=useDraft?d:old.device; const config=pmConfig((mode==='save'||mode==='save-selected')&&selected.length?{...cfgDev,enabled:true}:cfgDev,[...ports.values()]);
-  plan.push({d,config,selected:new Set(selected.map(p=>p.index)),useDraft});
- }
- if(!count&&mode!=='device'&&mode!=='remove'&&mode!=='save'&&(mode!=='all'||!PM.some(d=>pmBase.has(d)))){
-  pmMessage('Discover and select ports before saving.',true);
-  return;
- }
- pmLock(true);
- pmMessage('Saving…');
+async function pmSave(){
+ const d=PM_EDIT,on=d?.ports.filter(p=>p.enabled).length;if(!d||pmBusy)return;
+ if(!pmBase.has(d)&&!on)return pmMessage('Tick the ports to monitor first',true);
+ pmLock(true);pmMessage('Saving…');
  try{
-  const result=await api('PUT','/api/v1/portmon',plan.map(item=>item.config));
-  // The server preserves device order and generates IDs on the first save.
-  if(result.length!==plan.length||plan.some(({config},i)=>{
-    const s=result[i], byIndex=new Map((s.ports||[]).map(p=>[p.index,p]));
-    return (config.id&&config.id!==s.id)||s.addr!==config.addr||byIndex.size!==config.ports.length||
-      config.ports.some(p=>byIndex.get(p.index)?.enabled!==p.enabled);
-  }))throw new Error(T('Saved ports differ from request. Verify the configuration.'));
-  plan.forEach(({d,selected,useDraft},i)=>{
-   const s=result[i];
-   pmRemember(d,s);
-   const original=d.ports;
-   if(useDraft)Object.assign(d,structuredClone(s));
-   d.ports=original.map(p=>selected.has(p.index)?{...pmBase.get(d).ports.get(p.index)}:p);
-  });
-  if(mode==='device'){pmRememberDeleted(target);PM=PM.filter(d=>d!==target);if(PM_EDIT===target)PM_EDIT=null}
-  if(mode==='save'||mode==='save-selected')PM_EDIT=null; // one-time edit: back to the device list
-  if(mode==='remove')target.ports=target.ports.filter(p=>!indices.has(p.index));
-  renderPortMon();
-  const deleted=mode==='remove'||mode==='device';
-  pmMessage('');
-  const msg=deleted?'Deleted':mode==='all'?'All port settings saved':mode==='selected'?'Selected port settings saved':'Saved';
-  $('pm_msg').append(Object.assign(document.createElement('span'),{textContent:msg}));
-  if(!deleted)$('pm_msg').append(' · '+count);
-  toast(msg);
+  const list=await savePorts(ds=>{
+   if(!pmBase.has(d))return[...ds,pmConfig(d,d.ports.filter(p=>p.enabled))];
+   if(!ds.some(x=>x.id===d.id))throw new Error('The device no longer exists');
+   return ds.map(x=>x.id===d.id?pmMerge(d,x):x)});
+  PM_EDIT=null;pmTake(list);renderPortMon();pmMessage('');
+  toast(LBF('Saved. Ports monitored on {1}: {2}',d.name,on));
  }catch(e){pmMessage(e.message,true);toast(e.message,'bad')}
  finally{pmLock(false)}
-}
-function pmSaveSelected(){return PM_EDIT?pmPersist('save-selected',PM_EDIT):pmPersist('selected')}
-async function pmRemovePort(arg){
- const [di,pi]=arg.split(':'),d=PM[di],p=d.ports[pi];
- if(await confirmD(T('Delete')+' '+d.name+' / '+p.name+'?'))return pmRemove(d,[p]);
-}
-function pmRemove(d,ports){
- const indices=new Set(ports.map(p=>p.index));
- if(!ports.some(p=>pmBase.get(d)?.ports.has(p.index))){
-  d.ports=d.ports.filter(p=>!indices.has(p.index));
-  renderPortMon();
-  return;
- }
- return pmPersist('remove',d,indices);
-}
-async function pmDelSelPorts(di){
- const d=PM[di];
- const ports=Array.from($('pmBox'+di).querySelectorAll('[data-pm$=":enabled"]:checked'),
-  el=>d.ports[Number(el.dataset.pm.split(':')[1])]);
- if(!ports.length){toast('Select ports to delete first','bad');return}
- if(await confirmD(LBF('Delete the {1} ticked ports and save?',ports.length)))return pmRemove(d,ports);
 }
 async function delPortDev(di){
  const d=PM[di];
@@ -1220,11 +1162,8 @@ async function delPortDev(di){
  const n=saved?.ports?.length||0, mon=saved?.ports?.filter(p=>p.enabled).length||0;
  const warn=n?LBF('The {1} saved ports ({2} monitored) are deleted too. Adding the same address again in this session restores the port settings; they cannot be restored after reloading the page.',n,mon):'';
  if(!await confirmD(LBF('Delete port monitoring of device “{1}”?',d.name)+' '+warn))return;
- if(pmBase.has(d))return pmPersist('device',d);
- pmRememberDeleted(d);
- if(PM_EDIT===d)PM_EDIT=null;
- PM.splice(di,1);
- renderPortMon();
+ try{const list=await savePorts(ds=>ds.filter(x=>x.id!==d.id));pmRememberDeleted(d);pmTake(list);renderPortMon();toast('Deleted')}
+ catch(e){toast(e.message,'bad');loadPortMon()}
 }
 async function addPortDev(){return pmDiscover()}
 async function discoverPortDev(di){return pmDiscover(PM[di])}
@@ -1257,6 +1196,7 @@ async function pmDiscover(d){
     index:x.index,name:x.name,alias:x.alias,speed_mbps:x.speed_mbps,oper_status:x.oper_status};
   });
   if(d){
+   pmMissing.set(d,new Set(old.keys())); // kept: a line card may only be out for a while
    d.ports=ports.concat([...old.values()]);
    pmFilters.delete(d);pmQueries.delete(d);pmShowUndesc.delete(d);
    PM_EDIT=d;
@@ -1269,7 +1209,7 @@ async function pmDiscover(d){
    // only it made delete-then-re-add silently send public and time out.
   }
   renderPortMon();
-  pmMessage(LBF('Found {1} ports.',ports.length)+(restored?' '+LBF('Restored {1} port settings saved before deletion.',restored):'')+' '+LBF('Tick ports and click “Save selected and back”, or cancel without saving.'));
+  pmMessage(LBF('Found {1} ports.',ports.length)+(restored?' '+LBF('Restored {1} port settings saved before deletion.',restored):'')+' '+LBF('Tick the ports to monitor, then save.'));
  }catch(e){pmMessage(e.message,true)}
  finally{pmLock(false)}
 }
@@ -1362,8 +1302,9 @@ async function monEdit(i){
  location.hash='#ports';
  for(let n=0;n<50&&pmBusy;n++)await new Promise(r=>setTimeout(r,100));
  await loadPortMon();
- const d=PM.find(v=>(x.devId&&v.id===x.devId)||v.addr===x.addr);
+ const d=PM.find(v=>v.id===x.devId);
  if(!d){toast('The device no longer exists','bad');return}
+ if(PM_EDIT&&PM_EDIT!==d&&pmDirty(PM_EDIT)){toast('Save or cancel the device that is open first','bad');return}
  PM_EDIT=d;renderPortMon();
  const di=PM.indexOf(d),pi=d.ports.findIndex(p=>p.index===x.index);
  const row=$('pmRow'+di+'-'+pi);
@@ -1373,11 +1314,7 @@ async function monDelPort(i){
  const x=MON[i];if(!x)return;
  if(!await confirmD(LBF('Delete monitored port “{1}”? It will no longer be monitored; other ports are unaffected.',x.device+' / '+(x.name||('#'+x.index)))))return;
  try{
-  const devs=await get('/api/v1/portmon');
-  const plan=devs.map(d=>{const {has_community,has_v3_auth,has_v3_priv,last_poll,last_error,live,...cfg}=d;
-   if((x.devId&&d.id===x.devId)||d.addr===x.addr)cfg.ports=(d.ports||[]).filter(p=>p.index!==x.index);
-   return cfg});
-  await api('PUT','/api/v1/portmon',plan);
+  await monBatchApply(()=>false,new Set([monKey(x)]));
   toast('Monitored port deleted');
   loadMonitored();
  }catch(e){toast(e.message,'bad')}
@@ -1391,14 +1328,9 @@ function monToggleAllSel(a,el){
   if(q&&!(x.device+' '+x.addr+' '+x.name+' '+(x.alias||'')+' '+(x.tag||'')).toLowerCase().includes(q))continue;
   el.checked?MON_SEL.add(monKey(x)):MON_SEL.delete(monKey(x))}
  renderMonitored()}
-// One save for every selected port across devices: fetch the full config,
-// apply fn to each matching saved port (return false to drop it), PUT once.
-async function monBatchApply(fn,keys=MON_SEL){
- const devs=await get('/api/v1/portmon');
- const plan=devs.map(d=>{const{has_community,has_v3_auth,has_v3_priv,last_poll,last_error,live,...cfg}=d;
-  cfg.ports=(d.ports||[]).filter(p=>keys.has((d.id||d.addr)+'|'+p.index)?fn(p)!==false:true);
-  return cfg});
- await api('PUT','/api/v1/portmon',plan)}
+// One save for every selected port across devices: fn changes a port, or returns false to delete it.
+const monBatchApply=(fn,keys=MON_SEL)=>savePorts(ds=>ds.map(d=>({...d,
+ ports:(d.ports||[]).filter(p=>!keys.has((d.id||d.addr)+'|'+p.index)||fn(p)!==false)})));
 // Pause keeps the port's saved settings; the server stops polling and
 // alerting for it until it is resumed. No confirmation: it is one click
 // to undo, and nothing is deleted.

@@ -4,6 +4,61 @@ All notable changes to Logbell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [Unreleased]
+
+### Fixed
+
+- Creating a rule from a log on the Live page no longer replaces all
+  alert rules with the new one when the rules page had not been opened
+  yet. Rules, notification channels and SNMP devices are now changed on
+  top of what the server has, so two administrators cannot undo each
+  other's work. Update before creating rules from logs. Rules that were
+  lost can be put back with one click under "Common rules".
+- The raw archive no longer loses lines around midnight and when a disk
+  write fails: a daily file is compressed only once it is complete, and
+  the original is removed only after the compressed copy was verified.
+- SNMP probe: an unticked port is no longer monitored after saving. Up
+  to 3.7.2 unticking a port had no effect, and "Delete selected ports"
+  deleted the ports that were ticked to be monitored.
+- SNMP probe: the switch that turns a device on or off is visible, and
+  the reason for a refused save is shown in the editor.
+- SNMP probe: after a device restarts, ports are followed by name when
+  their numbers changed; a counter that was reset is no longer reported
+  as traffic; the alerts of a port that is paused or removed end.
+- History search returns the same results on every page and in every
+  weekly database file.
+- A source that is silent is noticed however many sources there are.
+- The live stream stops as soon as the login ends.
+- The console says when it cannot reach the server instead of showing
+  old numbers, and loads what it missed after reconnecting.
+
+### Added
+
+- Incidents page: everything one rule reports about the same thing is one
+  incident, shown on a timeline with its duration, with acknowledge,
+  close and a link to the logs around it.
+- An incident ends by itself when the device logs that the port,
+  neighbor or other fault is over. A rule can also notify about that
+  ("Also notify when it is over"); new installations do so for BGP and
+  OSPF / IS-IS neighbors.
+- SNMP port alerts are also recorded as logs of the device (module
+  `SNMP`), in the live stream, in the history and in the filter by
+  device. They do not count as a sign of life of a silent log source.
+- `GET /api/v1/incidents` takes `since`. `PUT` of rules, channels and
+  SNMP devices accepts `If-Match` and answers 412 when the list was
+  changed since it was read.
+
+### Changed
+
+- SNMP probe editor: a ticked port is monitored, and nothing changes
+  before "Save and back", which says what it is going to start, stop and
+  change. An unticked port keeps its settings; "Take unticked ports off
+  the list" removes them.
+- The notification channels page shows whether messages are delivered,
+  and the last error.
+- Static files are compressed and revalidated, and the log source list
+  and archive statistics no longer read the whole data set.
+
 ## [3.7.2] - 2026-12-25
 
 ### Fixed

@@ -56,17 +56,15 @@ const { chromium } = require('playwright');
     };
     // Saving returns to the device list, so open the editor again before reading or changing ports.
     const edit = async (i = 0) => {
-      // A save that had nothing to change leaves the editor open.
-      if (await page.locator('[data-pm="' + i + ':0:enabled"]').count()) return;
       await page.click('[data-click=pmEditDev][data-arg="' + i + '"]');
       await page.waitForSelector('[data-pm="' + i + ':0:enabled"]');
     };
     const saved = () => page.evaluate(() => JSON.parse(localStorage.devices || '[]'));
-    assert.ok(await page.isDisabled('[data-click=pmSaveSelected]'));
+    assert.ok(await page.isHidden('[data-click=pmSave]'));
     await page.fill('#pm_addr', '192.0.2.1');
     await action('addPortDev');
     await page.fill('[data-pm="0:1:tag"]', 'uplink');
-    await action('pmSaveSelected');
+    await action('pmSave');
     const first = (await saved())[0];
     assert.deepEqual(
       first.ports.map((p) => p.index),
@@ -74,42 +72,80 @@ const { chromium } = require('playwright');
     );
     assert.equal(first.ports[0].tag, 'uplink');
     await edit();
-    assert.equal(await page.locator('.pm-state.ok').count(), 128);
+    // Only the ticked ports were saved; discovering again brings the others back, unticked.
+    assert.equal(await page.locator('.pm-state').count(), 128);
+    await action('discoverPortDev');
+    assert.equal(await page.locator('.pm-state').count(), 256);
     await page.selectOption('[data-change=pmSetFilt]', 'unsel');
     await page.click('#pmAll0');
     await page.selectOption('[data-change=pmSetFilt]', 'all');
     assert.equal(await page.locator('[data-pm$=":enabled"]:checked').count(), 256);
+    assert.match(await page.innerText('#pmSum'), /256 of 256 ports ticked · 128 to start/);
     await page.fill('[data-pm="0:1:min_mbps"]', '-1');
-    await action('pmSaveSelected');
+    await action('pmSave');
+    // A refused save keeps the editor and what was typed, and says why where it can be seen.
     assert.equal(await page.inputValue('[data-pm="0:1:min_mbps"]'), '-1');
+    assert.equal(await page.innerText('#pm_msg'), 'bad threshold');
     assert.deepEqual((await saved())[0], first);
     await page.fill('[data-pm="0:1:min_mbps"]', '85');
-    await action('pmSaveSelected');
+    await action('pmSave');
     await page.reload();
     await load();
     await edit();
-    assert.equal(await page.locator('.pm-state.ok').count(), 256);
+    assert.equal(await page.locator('.pm-state').count(), 256);
+    const on = async () => (await saved())[0].ports.filter((p) => p.enabled).map((p) => p.index);
+    // Up to 3.7.2 an unticked port stayed monitored after saving. Now what is shown is what is saved,
+    // and an unticked port keeps its settings.
     await page.locator('[data-change=pmToggleAll]').first().check();
     await page.locator('[data-change=pmToggleAll]').first().uncheck();
-    await action('pmSaveSelected');
+    assert.match(await page.innerText('#pmSum'), /0 of 256 ports ticked · 256 to stop/);
+    await action('pmSave');
+    assert.deepEqual(await on(), []);
     assert.equal((await saved())[0].ports.length, 256);
+    assert.equal((await saved())[0].ports.find((p) => p.min_mbps === 85).tag, 'uplink');
     await edit();
     await page.check('[data-pm="0:5:enabled"]');
-    await action('pmSaveSelected');
-    assert.equal((await saved())[0].ports.filter((p) => p.enabled).length, 256);
+    await action('pmSave');
+    assert.equal((await on()).length, 1);
+    // Taking ports off the list waits for Save as well: Cancel brings them back.
     await edit();
-    await action('pmSaveSelected');
-    // Save selected merges the ticked ports; previously saved ports stay monitored.
-    assert.equal((await saved())[0].ports.filter((p) => p.enabled).length, 256);
+    await action('pmDropOff');
+    assert.equal(await page.locator('.pm-state').count(), 1);
+    assert.match(await page.innerText('#pmSum'), /255 taken off the list/);
+    await action('pmCancelEdit');
+    assert.equal((await saved())[0].ports.length, 256);
+    // A port paused on another page while the editor was open stays paused.
+    await edit();
+    await action('pmDropOff');
+    await page.fill('[data-pm="0:0:tag"]', 'core');
+    await page.evaluate(() => {
+      const d = JSON.parse(localStorage.devices);
+      d[0].ports.find((p) => p.enabled).paused = true;
+      localStorage.devices = JSON.stringify(d);
+    });
+    await action('pmSave');
+    const [left1] = (await saved())[0].ports;
+    assert.equal((await saved())[0].ports.length, 1);
+    assert.deepEqual([left1.tag, left1.paused, left1.enabled], ['core', true, true]);
+    // A device that was off is switched on by ticking a port; one switched off here stays off.
+    await edit();
+    await page.uncheck('[data-pmd="0:enabled"]');
+    assert.match(await page.innerText('#pmSum'), /The device is off/);
+    await action('pmSave');
+    assert.equal((await saved())[0].enabled, false);
+    await edit();
+    await action('discoverPortDev');
+    await page.check('[data-pm="0:9:enabled"]');
+    await action('pmSave');
+    assert.equal((await saved())[0].enabled, true);
     await page.fill('#pm_addr', '192.0.2.2');
     await action('addPortDev');
     await action('pmInvert');
     assert.equal(await page.locator('#pmBox1 [data-pm$=":enabled"]:checked').count(), 128);
-    // Saving one port of a new device saves that device.
-    await action('pmSaveSelected');
-    assert.equal((await saved()).length, 2);
+    await action('pmSave');
+    assert.deepEqual((await saved()).map((d) => d.ports.length), [2, 128]);
     for (const left of [1, 0]) {
-      if (await page.locator('[data-click=pmCancelEdit]').count()) await action('pmCancelEdit');
+      if (await page.isVisible('[data-click=pmCancelEdit]')) await action('pmCancelEdit');
       await action('delPortDev');
       await page.click('.dlg .danger');
       await page.waitForFunction((n) => JSON.parse(localStorage.devices).length === n, left);

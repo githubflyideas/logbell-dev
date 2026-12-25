@@ -34,7 +34,7 @@ async function seed(tempPw) {
   s = await session('admin', ADMIN_PW);
   for (const [name, [role, password]] of Object.entries(USERS)) await s.call('POST', '/api/v1/users', { name, role, password });
   const rules = await s.call('GET', '/api/v1/rules');
-  rules.push({ enabled: true, severity: 'critical', name: 'Upgrade test rule: core switch', events: ['port_down'], hosts: ['SW-Core-01'], count: 1, window: '5m', group_by: 'host', cooldown: '5m' });
+  rules.push({ enabled: true, severity: 'critical', name: 'Upgrade test rule: core switch', events: ['port_down'], hosts: ['SW-Core-01'], count: 1, window: '5m', group_by: 'host', cooldown: '5m', notify_recovery: true }); // notify_recovery since v3.8
   rules.push({ enabled: true, severity: 'critical', name: 'Upgrade test rule: backup missing', match: 'backup completed', absent: '26h', count: 1, window: '5m', group_by: 'host', cooldown: '5m' }); // expected-but-absent (since v1.3)
   await s.call('PUT', '/api/v1/rules', rules);
   await s.call('PUT', '/api/v1/notify', [{ enabled: false, name: 'On-call DingTalk', type: 'dingtalk', url: 'https://oapi.dingtalk.com/robot/send?access_token=UPGRADETEST', secret: 'SECupgrade' },

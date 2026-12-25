@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -130,7 +131,7 @@ func flatten(prefix string, v any, m *Message) {
 	case nil:
 		m.addField(prefix, "")
 	case float64:
-		m.addField(prefix, strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%f", x), "0"), "."))
+		m.addField(prefix, strconv.FormatFloat(x, 'f', -1, 64))
 	default:
 		m.addField(prefix, fmt.Sprint(x))
 	}

@@ -72,13 +72,13 @@
   <table id="ruleTbl"></table></div>
 </main>
 <main class="page" id="p-ports">
- <div class="card span4"><div class="toolbar"><h2 style="margin:0">SNMP probe</h2><span class="grow"></span>
-  <button class="btn-p" disabled data-click="pmSaveSelected">Save selected and back</button></div>
+ <div class="card span4"><div class="toolbar"><h2 style="margin:0">SNMP probe</h2></div>
+  <p class="hint" id="pm_msg" role="status"></p>
   <div class="toolbar" id="pmAddBar"><label>Device IP <input id="pm_addr" placeholder="Device IP" aria-label="Device IP" size="22" style="width:160px" autocomplete="off"></label>
    <label>Community <input id="pm_comm" type="password" placeholder="public" title="Community (optional, blank = public)" aria-label="Community (optional, blank = public)" size="16" style="width:140px" autocomplete="off"></label>
    <label>Port <input id="pm_port" type="number" min="1" max="65535" value="161" size="5" style="width:72px" aria-label="SNMP Port"></label>
    <button data-click="pmAdvToggle" id="pm_adv_btn" aria-expanded="false" aria-controls="pm_v3">Advanced</button>
-   <span class="grow"></span><button data-click="addPortDev">Add device & discover ports</button><span class="hint" id="pm_msg" role="status"></span></div>
+   <span class="grow"></span><button data-click="addPortDev">Add device & discover ports</button></div>
   <div class="toolbar" id="pm_v3" style="display:none">
    <span class="hint">SNMP v3 (a username means v3; blank uses the community above)</span>
    <label>Username <span class="req" title="required">*</span> <input id="pm_user" placeholder="required" size="11" style="width:104px" autocomplete="off"></label>
@@ -87,7 +87,8 @@
    <label>Priv (optional) <select id="pm_priv" data-change="pmV3Marks" title="Privacy protocol"><option value="none" selected>No priv</option><option value="des">DES</option><option value="aes128">AES128</option><option value="aes192">AES192</option><option value="aes256">AES256</option></select></label>
    <label>Privacy password <span class="req" id="pm_priv_req" title="required if priv is on" style="display:none">*</span> <input id="pm_privpass" type="password" placeholder="required if priv is on" size="11" style="width:104px" autocomplete="off"></label>
   </div>
-  <div id="pmDevs"></div></div>
+  <div id="pmDevs"></div>
+  <div id="pmActs" class="card savebar" hidden><span id="pmSum" role="status"></span><span class="grow"></span><button data-click="pmCancelEdit">Cancel</button><button class="btn-p" data-click="pmSave">Save and back</button></div></div>
 </main>
 
 

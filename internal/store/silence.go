@@ -59,11 +59,11 @@ func (s *Store) Sources(now time.Time) []SourceInfo {
 				UNION ALL
 				SELECT (SELECT MIN(source) FROM logs WHERE source > name) FROM src WHERE name IS NOT NULL
 			), seen AS (
-				SELECT name, (SELECT MAX(ts) FROM logs WHERE source=name) AS last FROM src WHERE name IS NOT NULL
+				SELECT name, (SELECT ts FROM logs WHERE source=name AND input<>'snmp' ORDER BY ts DESC LIMIT 1) AS last FROM src WHERE name IS NOT NULL
 			)
 			SELECT name,
-				(SELECT host FROM logs WHERE source=name AND host<>'' ORDER BY ts DESC LIMIT 1),
-				(SELECT ts FROM logs WHERE source=name AND host<>'' ORDER BY ts DESC LIMIT 1),
+				(SELECT host FROM logs WHERE source=name AND host<>'' AND input<>'snmp' ORDER BY ts DESC LIMIT 1),
+				(SELECT ts FROM logs WHERE source=name AND host<>'' AND input<>'snmp' ORDER BY ts DESC LIMIT 1),
 				(SELECT COUNT(*) FROM logs WHERE source=name AND ts>=?),
 				last
 			FROM seen WHERE last>=?`,
@@ -194,12 +194,13 @@ func (s *Store) SilenceCheck(now time.Time) []rules.Alert {
 	return out
 }
 
-// lastSeen fills in when a source sent its last log, and its name.
+// lastSeen fills in when a source sent its last log, and its name. What the port monitor wrote about
+// a device (syslog.InputSNMP) does not count: the device can be silent all the same.
 func (s *Store) lastSeen(src *SourceInfo) bool {
 	for _, sh := range s.shardsFor(0, 0, 0) { // newest first
 		var last int64
-		s.scanNote("read the last log of a source", sh.db.QueryRow(`SELECT ts, COALESCE((SELECT host FROM logs WHERE source=l.source AND host<>'' ORDER BY ts DESC LIMIT 1), '')
-			FROM logs l WHERE source=? ORDER BY ts DESC LIMIT 1`, src.Source), &last, &src.Host)
+		s.scanNote("read the last log of a source", sh.db.QueryRow(`SELECT ts, COALESCE((SELECT host FROM logs WHERE source=l.source AND host<>'' AND input<>'snmp' ORDER BY ts DESC LIMIT 1), '')
+			FROM logs l WHERE source=? AND input<>'snmp' ORDER BY ts DESC LIMIT 1`, src.Source), &last, &src.Host)
 		if last > 0 {
 			src.LastSeen = time.UnixMilli(last)
 			return true

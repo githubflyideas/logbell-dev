@@ -92,11 +92,11 @@ func TestPortMonDeletePersists(t *testing.T) {
 	if got := fresh.Snapshot(); len(got) != 0 {
 		t.Fatalf("deleted devices came back after reload: %+v", got)
 	}
-	// the delete button itself must save, not only splice the local array
+	// the delete button itself must save, not only take the device off the page
 	js := asset(t, "app.js")
 	i := strings.Index(js, "async function delPortDev")
 	j := strings.Index(js[i:], "async function addPortDev")
-	if i < 0 || j < 0 || !strings.Contains(js[i:i+j], "pmPersist('device'") {
+	if i < 0 || j < 0 || !strings.Contains(js[i:i+j], "savePorts(ds=>ds.filter(") {
 		t.Fatal("delPortDev must PUT the remaining devices so the delete persists")
 	}
 }
@@ -123,7 +123,7 @@ func TestPortMonDeleteReaddFrontend(t *testing.T) {
 // requires deleting the device. Monitored-port rows carry edit/delete.
 func TestPortMonListEditorFlowFrontend(t *testing.T) {
 	js := asset(t, "app.js")
-	for _, want := range []string{"pmListHtml", "pmEditDev", "pmCancelEdit", "Cancel (do not save)", "Save selected and back",
+	for _, want := range []string{"pmListHtml", "pmEditDev", "pmCancelEdit", "pmSave", "pmDropOff", "Ticked ports are monitored.",
 		"PM_EDIT=nd", "monEdit", "monDelPort", "Delete monitored port"} {
 		if !strings.Contains(js, want) {
 			t.Fatalf("app.js missing %q", want)

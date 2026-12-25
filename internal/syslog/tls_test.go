@@ -94,7 +94,7 @@ func TestServeTLSRoundTrip(t *testing.T) {
 	defer cancel()
 	p, ch := collectPipeline()
 	defer p.Close()
-	go ServeTLS(ctx, ln, p)
+	serveUntilEnd(t, cancel, func() { ServeTLS(ctx, ln, p) })
 
 	pool := x509.NewCertPool()
 	pool.AppendCertsFromPEM(caPEM)
@@ -118,6 +118,14 @@ func TestServeTLSRoundTrip(t *testing.T) {
 	}
 }
 
+// serveUntilEnd runs a server and lets the test end only after it has stopped: later tests change
+// timeouts its connections read.
+func serveUntilEnd(t *testing.T, cancel func(), serve func()) {
+	stopped := make(chan struct{})
+	go func() { serve(); close(stopped) }()
+	t.Cleanup(func() { cancel(); <-stopped })
+}
+
 // TestServeTLSMTLS with client certificates required: no certificate cannot connect; with one it connects and the source shows the certificate device name.
 func TestServeTLSMTLS(t *testing.T) {
 	caPEM, sign := testCA(t)
@@ -133,7 +141,7 @@ func TestServeTLSMTLS(t *testing.T) {
 	defer cancel()
 	p, ch := collectPipeline()
 	defer p.Close()
-	go ServeTLS(ctx, ln, p)
+	serveUntilEnd(t, cancel, func() { ServeTLS(ctx, ln, p) })
 
 	pool := x509.NewCertPool()
 	pool.AppendCertsFromPEM(caPEM)

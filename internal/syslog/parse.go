@@ -35,6 +35,9 @@ type Message struct {
 	low, lowMsg string // lowercase text for event matching (module + mnemonic + body / body only)
 }
 
+// InputSNMP marks a log Logbell wrote itself from an alert of the port monitor: the device did not send it.
+const InputSNMP = "snmp"
+
 // RuleMatch records one alert rule a log line matched, the keywords that
 // matched, and whether the hit was pushed as a notification.
 type RuleMatch struct {

@@ -599,7 +599,7 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 	}()
 
 	pm := openPortMon(o.dataDir, time.Now())
-	pm.OnAlert = func(a rules.Alert) { emitAlert(st, cfg.Get().Notify, agg, a) }
+	pm.OnAlert = snmpAlert(st, func() []notify.Target { return cfg.Get().Notify }, agg)
 	pm.OnError = func(err error) { log.Printf("SNMP monitor: %v", err) }
 	resumePortMon(pm, st)
 	pm.Start(ctx)
@@ -755,7 +755,7 @@ func newHandler(st *store.Store, arch *archive.Writer, eng *rules.Engine, smart 
 
 // newHandlerWithPush is newHandler plus popPush, which returns the emit
 // outcome recorded synchronously during smart.Submit (correlate.Submit emits
-// before it returns; there is no hold/merge queue), so each match's push
+// before it returns, even when the digest then holds the message), so each match's push
 // status is the real outcome, not a guess. A mutex serializes Submit+pop so
 // concurrent handlers firing the same rule+key cannot pop each other's
 // outcome; logs that fire no alert never take it. With popPush nil (tests

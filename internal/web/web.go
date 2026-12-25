@@ -49,6 +49,7 @@ type Server struct {
 	DigestDefault  settings.DigestConfig       // in force until one is saved: the built-in values, or those of the environment
 	OnDigestChange func(settings.DigestConfig) // hot-applies alert digest toggle/windows
 
+	portsMu   sync.Mutex // one change of the port monitor configuration at a time
 	revisions revisions  // tags that let a client replace a list only if it is still the one it read
 	editMu    sync.Mutex // held while a list is compared with the client's tag, saved and applied
 }

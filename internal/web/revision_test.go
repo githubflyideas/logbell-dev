@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/githubflyideas/logbell/internal/portmon"
 	"github.com/githubflyideas/logbell/internal/rules"
 	"github.com/githubflyideas/logbell/internal/settings"
 	"github.com/githubflyideas/logbell/internal/syslog"
@@ -46,11 +47,13 @@ const oneRule = `[{"name":"mine","enabled":true,"severity":"warning","match":"x"
 // 43. A list sent with the revision of an older one is refused, whatever the client's reason.
 func TestAStaleListCannotReplaceTheCurrentOne(t *testing.T) {
 	e := newEnv(t)
+	e.s.PortMon = portmon.New(filepath.Join(e.dir, "portmon.json"))
 	c := e.client()
 	c.login("admin", adminPass)
 	for path, change := range map[string]string{
-		"/api/v1/rules":  oneRule,
-		"/api/v1/notify": `[{"enabled":false,"name":"hook","type":"webhook","url":"https://example.com/x"}]`,
+		"/api/v1/rules":   oneRule,
+		"/api/v1/notify":  `[{"enabled":false,"name":"hook","type":"webhook","url":"https://example.com/x"}]`,
+		"/api/v1/portmon": `[{"id":"sw1","name":"core","addr":"10.0.0.1","community":"s3cret","enabled":false,"interval_sec":60,"confirm":2,"ports":[]}]`,
 	} {
 		code, first, before := c.send("GET", path, "", "")
 		if code != 200 || first == "" {
