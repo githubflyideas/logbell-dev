@@ -21,15 +21,20 @@
 <circle cx="52" cy="76" r="5.5" fill="#ff6b5e"/><circle cx="72" cy="76" r="5.5" fill="#ffb02e"/><circle cx="92" cy="76" r="5.5" fill="#7bc47f"/>
 <text x="114" y="81" class="small">switch-01 · syslog</text>
 <g class="mono" font-size="15.5">
- <text x="48" y="124" class="dim">10:41:02 INFO  port Gi1/0/3 up</text>
- <text x="48" y="158" class="dim">10:41:05 INFO  BGP neighbor up</text>
+ <!-- INFO lines sit one row lower, then scroll up as the newest ERROR line appends at the bottom -->
+ <g>
+  <animateTransform attributeName="transform" type="translate" values="0 36;0 36;0 0;0 0;0 36" keyTimes="0;.18;.24;.92;1" dur="6s" repeatCount="indefinite"/>
+  <text x="48" y="124" class="dim">10:41:02 INFO  port Gi1/0/3 up</text>
+  <text x="48" y="160" class="dim">10:41:05 INFO  BGP neighbor up</text>
+  <text x="48" y="196" class="dim">10:41:15 INFO  user admin login</text>
+  <text x="48" y="232" class="dim">10:41:19 INFO  temperature 41C</text>
+ </g>
  <g opacity="0">
   <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.18;.24;.92;1" dur="6s" repeatCount="indefinite"/>
-  <rect x="38" y="177" width="434" height="32" rx="8" fill="#3a1712"/>
-  <text x="48" y="198" class="err">10:41:12 ERROR port Gi1/0/7 down</text>
+  <animateTransform attributeName="transform" type="translate" values="0 18;0 18;0 0;0 0;0 18" keyTimes="0;.18;.24;.92;1" dur="6s" repeatCount="indefinite"/>
+  <rect x="38" y="247" width="434" height="32" rx="8" fill="#3a1712"/>
+  <text x="48" y="268" class="err">10:41:24 ERROR port Gi1/0/7 down</text>
  </g>
- <text x="48" y="236" class="dim">10:41:15 INFO  user admin login</text>
- <text x="48" y="270" class="dim">10:41:19 INFO  temperature 41C</text>
 </g>
 
 <!-- Center: Logbell logo (funnel + bell of log lines + magnifier clapper) -->
@@ -93,25 +98,25 @@
 <!-- Concentric parabolic log streams arching cleanly over the top and dropping vertically into the funnel -->
 <g id="streams">
  <!-- Stream 1 (topmost green): highest, widest arc -> far-right of funnel mouth (x=708, y=118) -->
- <path class="stream" d="M 484 120 C 538 82, 578 16, 636 16 C 684 16, 708 54, 708 118">
+ <path class="stream" d="M 484 122 C 538 82, 578 16, 636 16 C 684 16, 708 54, 708 118">
   <animate attributeName="stroke-dashoffset" from="0" to="-44" dur="1.8s" repeatCount="indefinite"/>
  </path>
  <!-- Stream 2 (2nd green): high arc -> right-center of funnel mouth (x=694, y=118) -->
- <path class="stream" d="M 484 154 C 536 112, 578 34, 634 34 C 676 34, 694 64, 694 118">
+ <path class="stream" d="M 484 158 C 536 112, 578 34, 634 34 C 676 34, 694 64, 694 118">
   <animate attributeName="stroke-dashoffset" from="0" to="-44" dur="1.7s" repeatCount="indefinite"/>
  </path>
- <!-- Stream 3 (middle RED ERROR): center arc -> dead-center of funnel mouth (x=680, y=118) -->
- <path class="stream-err" opacity="0" d="M 484 193 C 534 148, 576 52, 630 52 C 668 52, 680 76, 680 118">
-  <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.30;.40;.92;1" dur="6s" repeatCount="indefinite"/>
-  <animate attributeName="stroke-dashoffset" from="0" to="-46" dur="1.2s" repeatCount="indefinite"/>
- </path>
- <!-- Stream 4 (4th green): mid-low arc -> left-center of funnel mouth (x=666, y=118) -->
- <path class="stream" d="M 484 232 C 532 186, 574 70, 624 70 C 656 70, 666 86, 666 118">
+ <!-- Stream 3 (middle green): center arc -> dead-center of funnel mouth (x=680, y=118) -->
+ <path class="stream" d="M 484 194 C 534 148, 576 52, 630 52 C 668 52, 680 76, 680 118">
   <animate attributeName="stroke-dashoffset" from="0" to="-44" dur="1.9s" repeatCount="indefinite"/>
  </path>
- <!-- Stream 5 (bottommost green): innermost arc -> far-left of funnel mouth (x=652, y=118) -->
- <path class="stream" d="M 484 266 C 530 222, 572 88, 616 88 C 644 88, 652 96, 652 118">
-  <animate attributeName="stroke-dashoffset" from="0" to="-44" dur="2.0s" repeatCount="indefinite"/>
+ <!-- Stream 4 (4th green): mid-low arc -> left-center of funnel mouth (x=666, y=118) -->
+ <path class="stream" d="M 484 230 C 532 186, 574 70, 624 70 C 656 70, 666 86, 666 118">
+  <animate attributeName="stroke-dashoffset" from="0" to="-44" dur="1.9s" repeatCount="indefinite"/>
+ </path>
+ <!-- Stream 5 (bottommost RED ERROR, closest to the bell): innermost arc -> far-left of funnel mouth (x=652, y=118); appears only after the ERROR line lands at the bottom -->
+ <path class="stream-err" opacity="0" d="M 484 266 C 530 222, 572 88, 616 88 C 644 88, 652 96, 652 118">
+  <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.30;.40;.92;1" dur="6s" repeatCount="indefinite"/>
+  <animate attributeName="stroke-dashoffset" from="0" to="-46" dur="1.2s" repeatCount="indefinite"/>
  </path>
 </g>
 
