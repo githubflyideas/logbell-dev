@@ -88,7 +88,7 @@
    <label>Privacy password <span class="req" id="pm_priv_req" title="required if priv is on" style="display:none">*</span> <input id="pm_privpass" type="password" placeholder="required if priv is on" size="11" style="width:104px" autocomplete="off"></label>
   </div>
   <div id="pmDevs"></div>
-  <div id="pmActs" class="card savebar" hidden><span id="pmSum" role="status"></span><span class="grow"></span><button data-click="pmCancelEdit">Cancel</button><button class="btn-p" data-click="pmSave">Save and back</button></div></div>
+  <div id="pmActs" class="card savebar" hidden><button data-click="pmBack">Back to the devices</button><span id="pmSum" role="status"></span><span class="grow"></span><button id="pmDiscard" data-click="pmDiscard">Discard changes</button><button id="pmSaveAll" class="btn-p" data-click="pmSaveAll">Save all changes</button></div></div>
 </main>
 
 
@@ -107,7 +107,7 @@
    <button id="monBatchPause" data-click="monBatchPause" disabled>Batch pause</button>
    <button id="monBatchResume" data-click="monBatchResume" disabled>Batch resume</button>
    <button id="monBatchDel" class="btn-d" data-click="monBatchDel" disabled>Batch delete</button></div>
-  <p class="hint">Saved ports with monitoring on only. Pause stops polling and alerts for that port and keeps its settings; Resume starts again. Edit opens that device's port editor; Delete removes only that port's monitoring. When there is no traffic number, the cell says why (poll failed / waiting for samples).</p><div id="monErr"></div>
+  <p class="hint">Pause stops polling and alerts of a port and keeps its settings. Edit changes its note and thresholds. Delete ends its monitoring.</p><div id="monErr"></div>
   <div class="pm-scroll"><table id="monTbl"></table></div></div>
 </main>
 

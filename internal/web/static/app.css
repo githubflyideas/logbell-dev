@@ -503,16 +503,29 @@ tr.hdet-row td{padding:0;background:var(--raised)}
 #pmActs{z-index:5;margin-top:var(--s3);padding:10px 14px;background:var(--card);border:1px solid var(--line)}
 #pmActs[hidden],#pm_msg:empty{display:none}
 #pmSum b{color:var(--warn);font-weight:600}
-.pm-state{display:block;white-space:nowrap}
+#pmErr:empty,.mon-form .bad:empty{display:none}
+/* A changed row carries its own Save, which stays in view when the table is wider than the page. */
+.pm-acts,#pmDevs .pm-scroll th:last-child{position:sticky;right:0;text-align:right;white-space:nowrap}
+.pm-acts{background:var(--bg)}
+#pmDevs .pm-scroll td{vertical-align:middle}
+#pmDevs .pm-scroll th:last-child{z-index:2}
+#pmDevs .pm-scroll:has(.pm-acts) :is(th,td){padding-left:6px;padding-right:6px}
+#pmDevs .pm-scroll td input[type=number]{width:58px;padding-left:8px;padding-right:4px}
+#pmDevs .pm-scroll td input[data-pm$=":tag"]{width:92px}
+.pm-chg td{background:linear-gradient(var(--warn-bg),var(--warn-bg)),var(--bg)}
+.pm-chg td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+.mon-form::backdrop{background:var(--scrim)}
+.mon-fields{display:grid;grid-template-columns:1fr 1fr;gap:0 var(--s3)}
+.mon-fields label:nth-child(-n+2){grid-column:1/-1}
 .pm-scroll th{position:sticky;top:0;background:var(--thead);z-index:1}
-.pm-scroll td:first-child:has(.pm-state){text-align:center}
+#pmDevs .pm-scroll td:first-child:has([data-pm]){text-align:center}
 /* Port rows: more air between rows and a clear separator line under each
    one. Only the vertical rhythm changes; column widths stay as they are. */
 .pm-scroll td{padding-top:12px;padding-bottom:12px;border-bottom:1px solid var(--line2)}
 .pm-scroll th{border-bottom:1px solid var(--line2)}
 /* Hover / focus narration for the note and floor inputs. */
 .pm-tip{position:relative;display:inline-block}
-.pm-tip:hover::after,.pm-tip:focus-within::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);left:0;z-index:6;width:240px;padding:8px 10px;border:1px solid var(--line2);border-radius:var(--r2);background:var(--card);color:var(--fg);box-shadow:var(--sh2);font-size:var(--f-sm);line-height:1.5;white-space:normal}
+.pm-tip:hover:not(:focus-within)::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);left:0;z-index:6;width:240px;padding:8px 10px;border:1px solid var(--line2);border-radius:var(--r2);background:var(--card);color:var(--fg);box-shadow:var(--sh2);font-size:var(--f-sm);line-height:1.5;white-space:normal}
 #pmAddBar label{display:inline-flex;align-items:center;gap:6px}
 #pm_msg{flex:1 1 100%}
 #pm_msg:empty{display:none}
@@ -557,3 +570,16 @@ table button,.acard .aa button{min-height:28px}
 .theme-dots{display:inline-flex;gap:8px;align-items:center;vertical-align:middle}
 .theme-dots button{width:22px;height:22px;min-height:22px;padding:0;border-radius:50%;border:1px solid var(--line2)}
 .theme-dots button[aria-pressed=true]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--acc)}
+
+/* The port editor keeps its bar at the bottom: messages appear above it, never over its buttons. */
+body:has(#p-ports.on #pmActs:not([hidden])) #toasts{bottom:88px}
+.pm-bulk label input[type=checkbox]{flex:none}
+@media(max-width:640px){
+ body:has(#p-ports.on #pmActs:not([hidden])) #toasts{bottom:120px}
+ #pmActs{gap:6px}
+ #pmActs .grow{display:none}
+ #pmActs button{padding-left:8px;padding-right:8px;font-size:var(--f-sm)}
+ #pmSum{order:-1;flex:1 1 100%}
+ #pmDevs table.cards td{position:static;background:none;box-shadow:none}
+ #pmDevs table.cards tr.pm-chg{background:linear-gradient(var(--warn-bg),var(--warn-bg)),var(--card);border-color:var(--warn)}
+}

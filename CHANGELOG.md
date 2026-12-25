@@ -50,10 +50,16 @@ versioning.
 
 ### Changed
 
-- SNMP probe editor: a ticked port is monitored, and nothing changes
-  before "Save and back", which says what it is going to start, stop and
-  change. An unticked port keeps its settings; "Take unticked ports off
-  the list" removes them.
+- SNMP probe editor: a ticked port is monitored. A changed port has its
+  own Save and Undo in its row (Enter saves it too), the device settings
+  have theirs, and "Save all changes" does everything at once. Saving
+  stays on the page, at the same row; leaving with changes asks first.
+  Only what was changed is sent, so changes made elsewhere stay.
+- SNMP probe editor: an unticked port keeps its settings. A single port,
+  or all that are not monitored, can be deleted; that is asked about and
+  done at once. The traffic of the ports is refreshed while editing.
+- Port traffic: "Edit" changes one port in a dialog on the same page
+  instead of opening the editor of the whole device.
 - The notification channels page shows whether messages are delivered,
   and the last error.
 - Static files are compressed and revalidated, and the log source list

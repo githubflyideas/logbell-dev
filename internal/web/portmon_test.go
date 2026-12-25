@@ -118,13 +118,14 @@ func TestPortMonDeleteReaddFrontend(t *testing.T) {
 	}
 }
 
-// The port page is a device list plus a one-time editor: discover or edit
-// opens the editor, save or cancel returns to the list, and exiting never
-// requires deleting the device. Monitored-port rows carry edit/delete.
+// The port page is a device list plus an editor. One port is saved in its
+// row, all changes together below, and the page stays where it is; what is
+// deleted is asked about and gone at once. A monitored port is edited where
+// it is listed.
 func TestPortMonListEditorFlowFrontend(t *testing.T) {
 	js := asset(t, "app.js")
-	for _, want := range []string{"pmListHtml", "pmEditDev", "pmCancelEdit", "pmSave", "pmDropOff", "Ticked ports are monitored.",
-		"PM_EDIT=nd", "monEdit", "monDelPort", "Delete monitored port"} {
+	for _, want := range []string{"pmListHtml", "pmEditDev", "pmBack", "pmSavePort", "pmUndoPort", "pmSaveAll", "pmDiscard", "pmDelPort", "pmDelStopped", "Ticked ports are monitored.",
+		"PM_EDIT=nd", "monEdit", "monForm", "monDelPort", "Delete monitored port"} {
 		if !strings.Contains(js, want) {
 			t.Fatalf("app.js missing %q", want)
 		}
