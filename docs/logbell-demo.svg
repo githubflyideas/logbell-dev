@@ -1,64 +1,144 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" role="img" aria-label="A switch log line with error rings a bell and buzzes a phone">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" role="img" aria-label="Syslog streams arch into the Logbell funnel, a rule hit rings the bell and buzzes a phone">
 <title>Logbell: error in, phone buzzes</title>
 <rect width="960" height="360" rx="24" fill="#10160b"/>
+<defs>
+ <filter id="errGlow" x="-25%" y="-25%" width="150%" height="150%">
+  <feGaussianBlur stdDeviation="2.6" result="b"/>
+  <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+ </filter>
+</defs>
 <style>
  .mono{font-family:ui-monospace,Menlo,Consolas,monospace}
  .dim{fill:#8fa876}.ok{fill:#cfe6ae}.err{fill:#ff6b5e;font-weight:700}
- .label{font-family:system-ui,sans-serif;fill:#e8f3d8;font-size:19px;font-weight:600}
- .small{font-family:system-ui,sans-serif;fill:#9db98a;font-size:15px}
+ .label{font-family:system-ui,-apple-system,sans-serif;fill:#e8f3d8;font-size:19px;font-weight:600}
+ .small{font-family:system-ui,-apple-system,sans-serif;fill:#9db98a;font-size:15px}
+ .stream{fill:none;stroke:#8fa876;stroke-width:3;stroke-linecap:round;stroke-dasharray:12 10;opacity:.68}
+ .stream-err{fill:none;stroke:#ff6b5e;stroke-width:3.6;stroke-linecap:round;stroke-dasharray:14 9;filter:url(#errGlow)}
 </style>
-<!-- log window -->
-<rect x="36" y="52" width="500" height="256" rx="14" fill="#18220d" stroke="#33451f"/>
-<circle cx="62" cy="76" r="6" fill="#ff6b5e"/><circle cx="84" cy="76" r="6" fill="#ffb02e"/><circle cx="106" cy="76" r="6" fill="#7bc47f"/>
-<text x="130" y="82" class="small">switch-01 · syslog</text>
-<g class="mono" font-size="17">
- <text x="58" y="122" class="dim">10:41:02 INFO  port Gi1/0/3 up</text>
- <text x="58" y="152" class="dim">10:41:05 INFO  BGP neighbor up</text>
- <text x="58" y="182" class="dim">10:41:09 INFO  fan 2 normal</text>
- <g opacity="0">
-  <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.28;.34;.92;1" dur="6s" repeatCount="indefinite"/>
-  <rect x="48" y="196" width="480" height="34" rx="8" fill="#3a1712"/>
-  <text x="58" y="219" class="err">10:41:12 ERROR port Gi1/0/7 down</text>
- </g>
- <text x="58" y="262" class="dim">10:41:15 INFO  user admin login</text>
- <text x="58" y="292" class="dim">10:41:19 INFO  temperature 41C</text>
-</g>
-<!-- arrow -->
-<g stroke="#b6d68a" stroke-width="4" fill="none" stroke-linecap="round">
- <path d="M552 180 H596"><animate attributeName="stroke-dasharray" values="0 70;70 0;70 0" keyTimes="0;.42;.6" dur="6s" repeatCount="indefinite"/></path>
- <path d="M584 166 L600 180 L584 194" opacity="0"><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;.42;.48;1" dur="6s" repeatCount="indefinite"/></path>
-</g>
-<!-- bell -->
-<g transform="translate(680 150)">
+
+<!-- Left: syslog terminal window -->
+<rect x="28" y="54" width="454" height="254" rx="14" fill="#18220d" stroke="#33451f"/>
+<circle cx="52" cy="76" r="5.5" fill="#ff6b5e"/><circle cx="72" cy="76" r="5.5" fill="#ffb02e"/><circle cx="92" cy="76" r="5.5" fill="#7bc47f"/>
+<text x="114" y="81" class="small">switch-01 · syslog</text>
+<g class="mono" font-size="15.5">
+ <text x="48" y="124" class="dim">10:41:02 INFO  port Gi1/0/3 up</text>
+ <text x="48" y="158" class="dim">10:41:05 INFO  BGP neighbor up</text>
  <g>
-  <animateTransform attributeName="transform" type="rotate" values="0;0;-14;12;-8;5;0;0" keyTimes="0;.46;.52;.58;.64;.7;.76;1" dur="6s" repeatCount="indefinite"/>
-  <path d="M0 -62 C34 -62 48 -34 48 6 L58 34 H-58 L-48 6 C-48 -34 -34 -62 0 -62Z" fill="#b6d68a"/>
-  <circle cx="0" cy="52" r="13" fill="#ffb02e"/>
-  <circle cx="0" cy="-72" r="9" fill="#e8f3d8"/>
+  <rect x="38" y="177" width="434" height="32" rx="8" fill="#3a1712">
+   <animate attributeName="opacity" values=".35;.35;1;1;.35" keyTimes="0;.22;.30;.88;1" dur="6s" repeatCount="indefinite"/>
+  </rect>
+  <text x="48" y="198" class="err">10:41:12 ERROR port Gi1/0/7 down</text>
  </g>
- <g fill="none" stroke="#ffb02e" stroke-width="5" stroke-linecap="round" opacity="0">
-  <animate attributeName="opacity" values="0;0;1;0;0" keyTimes="0;.48;.56;.78;1" dur="6s" repeatCount="indefinite"/>
-  <path d="M-78 -34 A88 88 0 0 0 -78 34"/><path d="M78 -34 A88 88 0 0 1 78 34"/>
- </g>
- <text x="0" y="112" text-anchor="middle" class="label">rule hits</text>
+ <text x="48" y="236" class="dim">10:41:15 INFO  user admin login</text>
+ <text x="48" y="270" class="dim">10:41:19 INFO  temperature 41C</text>
 </g>
-<!-- phone -->
-<g transform="translate(838 178)">
- <g>
-  <animateTransform attributeName="transform" type="translate" values="0 0;0 0;-4 0;4 0;-3 0;3 0;0 0;0 0" keyTimes="0;.56;.6;.64;.68;.72;.76;1" dur="6s" repeatCount="indefinite"/>
-  <rect x="-52" y="-92" width="104" height="184" rx="18" fill="#0b0f07" stroke="#5b7440" stroke-width="3"/>
-  <rect x="-40" y="-64" width="80" height="118" rx="8" fill="#1d2b12"/>
-  <circle cx="0" cy="74" r="7" fill="#5b7440"/>
-  <g opacity="0">
-   <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.58;.64;.92;1" dur="6s" repeatCount="indefinite"/>
-   <rect x="-36" y="-54" width="72" height="66" rx="8" fill="#f4f8ec"/>
-   <circle cx="-24" cy="-38" r="6" fill="#ff6b5e"/>
-   <text x="-14" y="-34" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#18220d">Logbell</text>
-   <text x="-30" y="-12" font-family="system-ui,sans-serif" font-size="10" fill="#33451f">ERROR</text>
-   <text x="-30" y="2" font-family="system-ui,sans-serif" font-size="10" fill="#33451f">Gi1/0/7 down</text>
+
+<!-- Center: Logbell logo (funnel + bell of log lines + magnifier clapper) -->
+<g id="bellWrap">
+ <g transform="translate(588 98) scale(0.36)">
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="#18220D"/>
+  <!-- funnel bars & outline -->
+  <rect x="164.0" y="54.0" width="62.6" height="10" rx="5.0" fill="#B6D68A" opacity="0.55"/>
+  <rect x="237.6" y="54.0" width="73.6" height="10" rx="5.0" fill="#B6D68A" opacity="0.55"/>
+  <rect x="320.4" y="54.0" width="29.4" height="10" rx="5.0" fill="#B6D68A" opacity="0.55"/>
+  <rect x="186.0" y="80.0" width="77.0" height="10" rx="5.0" fill="#B6D68A" opacity="0.73"/>
+  <rect x="271.4" y="80.0" width="49.0" height="10" rx="5.0" fill="#B6D68A" opacity="0.73"/>
+  <rect x="212.0" y="106.0" width="88.0" height="10" rx="5.0" fill="#B6D68A" opacity="0.91"/>
+  <path d="M156 46 L230 124 M356 46 L282 124" stroke="#B6D68A" stroke-width="6" stroke-linecap="round" opacity="0.42" fill="none"/>
+  <!-- bell body (steady) -->
+  <g>
+   <circle cx="256" cy="110" r="13" fill="#B6D68A"/>
+   <rect x="226.0" y="118.0" width="60.0" height="12" rx="6.0" fill="#B6D68A"/>
+   <rect x="201.2" y="139.0" width="109.6" height="12" rx="6.0" fill="#8FBC5E"/>
+   <rect x="178.4" y="160.0" width="85.3" height="12" rx="6.0" fill="#B6D68A"/>
+   <rect x="273.1" y="160.0" width="54.3" height="12" rx="6.0" fill="#B6D68A"/>
+   <rect x="159.5" y="181.0" width="65.6" height="12" rx="6.0" fill="#8FBC5E"/>
+   <rect x="236.7" y="181.0" width="77.2" height="12" rx="6.0" fill="#8FBC5E"/>
+   <rect x="323.6" y="181.0" width="30.9" height="12" rx="6.0" fill="#8FBC5E"/>
+   <rect x="146.0" y="202.0" width="74.8" height="12" rx="6.0" fill="#B6D68A"/>
+   <rect x="234.0" y="202.0" width="88.0" height="12" rx="6.0" fill="#B6D68A"/>
+   <rect x="333.0" y="202.0" width="35.2" height="12" rx="6.0" fill="#B6D68A"/>
+   <rect x="138.9" y="223.0" width="79.6" height="12" rx="6.0" fill="#8FBC5E"/>
+   <rect x="232.6" y="223.0" width="93.7" height="12" rx="6.0" fill="#8FBC5E"/>
+   <rect x="338.0" y="223.0" width="37.5" height="12" rx="6.0" fill="#8FBC5E"/>
+   <rect x="138.0" y="244.0" width="80.2" height="12" rx="6.0" fill="#B6D68A"/>
+   <rect x="232.4" y="244.0" width="94.4" height="12" rx="6.0" fill="#B6D68A"/>
+   <rect x="338.6" y="244.0" width="37.8" height="12" rx="6.0" fill="#B6D68A"/>
+   <rect x="138.0" y="265.0" width="80.2" height="12" rx="6.0" fill="#8FBC5E"/>
+   <rect x="232.4" y="265.0" width="94.4" height="12" rx="6.0" fill="#8FBC5E"/>
+   <rect x="338.6" y="265.0" width="37.8" height="12" rx="6.0" fill="#8FBC5E"/>
+   <rect x="123.1" y="286.0" width="90.3" height="12" rx="6.0" fill="#B6D68A"/>
+   <rect x="229.4" y="286.0" width="106.3" height="12" rx="6.0" fill="#D98A16"/>
+   <rect x="349.0" y="286.0" width="42.5" height="12" rx="6.0" fill="#B6D68A"/>
+   <rect x="104.6" y="307.0" width="103.0" height="12" rx="6.0" fill="#8FBC5E"/>
+   <rect x="225.7" y="307.0" width="121.1" height="12" rx="6.0" fill="#8FBC5E"/>
+   <rect x="362.0" y="307.0" width="48.5" height="12" rx="6.0" fill="#8FBC5E"/>
+   <rect x="76.0" y="328.0" width="122.4" height="12" rx="6.0" fill="#B6D68A"/>
+   <rect x="220.0" y="328.0" width="144.0" height="12" rx="6.0" fill="#B6D68A"/>
+   <rect x="382.0" y="328.0" width="57.6" height="12" rx="6.0" fill="#B6D68A"/>
+   <!-- magnifier clapper swings like a pendulum from the bottom rim of the bell -->
+   <g>
+    <animateTransform attributeName="transform" type="rotate" values="0 256 344;0 256 344;-18 256 344;16 256 344;-11 256 344;7 256 344;-3 256 344;0 256 344;0 256 344" keyTimes="0;.44;.50;.56;.62;.68;.74;.80;1" calcMode="spline" keySplines="0 0 1 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1;0 0 1 1" dur="6s" repeatCount="indefinite"/>
+    <rect x="250" y="342" width="12" height="30" rx="6" fill="#B6D68A"/>
+    <line x1="290" y1="452" x2="318" y2="480" stroke="#E8A33D" stroke-width="15" stroke-linecap="round"/>
+    <circle cx="256" cy="418" r="50" fill="#18220D" stroke="#E8A33D" stroke-width="11"/>
+    <rect x="230" y="389" width="51" height="14" rx="7" fill="#B6D68A"/>
+    <rect x="224" y="411" width="64" height="14" rx="7" fill="#E5484D"/>
+    <rect x="230" y="433" width="51" height="14" rx="7" fill="#B6D68A"/>
+   </g>
   </g>
  </g>
- <text x="0" y="130" text-anchor="middle" class="label">phone buzzes</text>
+ <text x="680" y="304" text-anchor="middle" class="label">rule hits</text>
 </g>
-<text x="36" y="340" class="small">Syslog in → keyword rule → 62 channels. Raw logs archived per device, per day.</text>
+
+<!-- Concentric parabolic log streams arching cleanly over the top and dropping vertically into the funnel -->
+<g id="streams">
+ <!-- Stream 1 (topmost green): highest, widest arc -> far-right of funnel mouth (x=708, y=118) -->
+ <path class="stream" d="M 484 120 C 538 82, 578 16, 636 16 C 684 16, 708 54, 708 118">
+  <animate attributeName="stroke-dashoffset" from="0" to="-44" dur="1.8s" repeatCount="indefinite"/>
+ </path>
+ <!-- Stream 2 (2nd green): high arc -> right-center of funnel mouth (x=694, y=118) -->
+ <path class="stream" d="M 484 154 C 536 112, 578 34, 634 34 C 676 34, 694 64, 694 118">
+  <animate attributeName="stroke-dashoffset" from="0" to="-44" dur="1.7s" repeatCount="indefinite"/>
+ </path>
+ <!-- Stream 3 (middle RED ERROR): center arc -> dead-center of funnel mouth (x=680, y=118) -->
+ <path class="stream-err" d="M 484 193 C 534 148, 576 52, 630 52 C 668 52, 680 76, 680 118">
+  <animate attributeName="stroke-dashoffset" from="0" to="-46" dur="1.2s" repeatCount="indefinite"/>
+ </path>
+ <!-- Stream 4 (4th green): mid-low arc -> left-center of funnel mouth (x=666, y=118) -->
+ <path class="stream" d="M 484 232 C 532 186, 574 70, 624 70 C 656 70, 666 86, 666 118">
+  <animate attributeName="stroke-dashoffset" from="0" to="-44" dur="1.9s" repeatCount="indefinite"/>
+ </path>
+ <!-- Stream 5 (bottommost green): innermost arc -> far-left of funnel mouth (x=652, y=118) -->
+ <path class="stream" d="M 484 266 C 530 222, 572 88, 616 88 C 644 88, 652 96, 652 118">
+  <animate attributeName="stroke-dashoffset" from="0" to="-44" dur="2.0s" repeatCount="indefinite"/>
+ </path>
+</g>
+
+<!-- Connector arrow from bell to phone -->
+<g stroke="#b6d68a" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M776 188 H808"><animate attributeName="stroke-dasharray" values="0 40;40 0;40 0" keyTimes="0;.48;.65" dur="6s" repeatCount="indefinite"/></path>
+ <path d="M798 178 L810 188 L798 198" opacity="0"><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;.48;.54;1" dur="6s" repeatCount="indefinite"/></path>
+</g>
+
+<!-- Right: phone buzzes -->
+<g transform="translate(876 184)">
+ <g>
+  <animateTransform attributeName="transform" type="translate" values="0 0;0 0;-4 0;4 0;-3 0;3 0;0 0;0 0" keyTimes="0;.56;.6;.64;.68;.72;.76;1" dur="6s" repeatCount="indefinite"/>
+  <rect x="-48" y="-86" width="96" height="172" rx="18" fill="#0b0f07" stroke="#5b7440" stroke-width="3"/>
+  <rect x="-38" y="-60" width="76" height="112" rx="8" fill="#1d2b12"/>
+  <circle cx="0" cy="69" r="6.5" fill="#5b7440"/>
+  <g opacity="0">
+   <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.58;.64;.92;1" dur="6s" repeatCount="indefinite"/>
+   <rect x="-34" y="-50" width="68" height="62" rx="8" fill="#f4f8ec"/>
+   <circle cx="-22" cy="-35" r="5.5" fill="#ff6b5e"/>
+   <text x="-13" y="-31" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700" fill="#18220d">Logbell</text>
+   <text x="-28" y="-10" font-family="system-ui,sans-serif" font-size="9.5" font-weight="600" fill="#cf1322">ERROR</text>
+   <text x="-28" y="3" font-family="system-ui,sans-serif" font-size="9.5" fill="#33451f">Gi1/0/7 down</text>
+  </g>
+ </g>
+ <text x="0" y="120" text-anchor="middle" class="label">phone buzzes</text>
+</g>
+
+<text x="28" y="340" class="small">Syslog in → keyword rule → 62 channels. Raw logs archived per device, per day.</text>
 </svg>
