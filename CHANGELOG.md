@@ -114,8 +114,22 @@ versioning.
 
 ### Changed
 
+- SNMP probe: a device that does not answer raises an alert only when
+  that is switched on for it ("Alert when the device does not answer").
+  It is off for all devices, also after an update, because an outage of
+  the network between Logbell and the switches raised one alert for each
+  of them; those that are open at the update are closed.
+- Port traffic: a port that cannot be read says "No SNMP data" instead of
+  showing its last values. The red list above the table is gone; a small
+  label opens the devices concerned, with the reason and the next
+  attempt.
+- SNMP probe editor: the device settings are in groups, one line each,
+  and the limits of a port are in a second line below it, so that the
+  table fits the page and Save and Delete stay close to the port.
+- SNMP probe: a port whose status the device itself calls unknown is no
+  longer reported as down.
 - SNMP probe: a device that does not answer is asked again after 10
-  seconds; once it is reported, the attempts become less frequent, down
+  seconds; after about 30 seconds the attempts become less frequent, down
   to every 5 minutes, and take two small requests each. Any number of
   devices that are down no longer delays the others. The page says when
   the next attempt is, and saving the device tries at once.

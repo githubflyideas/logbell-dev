@@ -279,9 +279,6 @@ func TestUnreachableDeviceIsLeftAlone(t *testing.T) {
 			tried = append(tried, int(c.now.Sub(began).Seconds()))
 		}
 	}
-	if len(c.alerts) != 1 || c.alerts[0].Rule != RuleUnreachable || c.alerts[0].Time.Sub(began) > 100*time.Second || c.alerts[0].Window != "30s" {
-		t.Fatalf("%+v", c.alerts)
-	}
 	var gaps []int
 	for i := range tried[1:] {
 		gaps = append(gaps, tried[i+1]-tried[i])
@@ -296,16 +293,20 @@ func TestUnreachableDeviceIsLeftAlone(t *testing.T) {
 	if s.NextPoll == nil || s.NextPoll.Sub(c.now) > 5*time.Minute || !strings.Contains(s.LastError, "timeout") {
 		t.Errorf("next attempt %v, %q", s.NextPoll, s.LastError)
 	}
-	// Saving means "try again now", and the answer ends the alert.
+	// Saving means "try again now".
 	c.sw.set(func() { c.sw.silent = false })
-	c.alerts = nil
 	c.save(c.device())
 	c.run(1)
-	c.want(fmt.Sprint(len(c.alerts), c.alerts[0].Recovered), "1 true")
+	if s := c.Snapshot()[0]; s.LastError != "" {
+		t.Errorf("it answers again: %q", s.LastError)
+	}
 	c.reads = map[int][]time.Time{}
 	c.run(300)
 	if n := len(c.reads[1]); n < 5 || n > 7 {
 		t.Errorf("read %d times in five minutes after it came back", n)
+	}
+	if len(c.alerts) > 0 {
+		t.Errorf("a device without an answer is shown on the page and is no alert: %+v", c.alerts)
 	}
 }
 

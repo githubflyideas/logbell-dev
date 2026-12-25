@@ -9,7 +9,7 @@ import (
 // the shipped surface: nav-linked, sortable, and present in the detail.
 func TestMonitoredPortsAndRuleModeSurface(t *testing.T) {
 	html := asset(t, "index.html")
-	for _, want := range []string{`href="#monitored"`, `id="p-monitored"`, `id="mon_q"`, `id="mon_dev"`, `id="mon_status"`, `id="monTbl"`, `id="monErr"`} {
+	for _, want := range []string{`href="#monitored"`, `id="p-monitored"`, `id="mon_q"`, `id="mon_dev"`, `id="mon_status"`, `id="monTbl"`, `id="monFail"`} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("index.html missing %s", want)
 		}
@@ -21,7 +21,7 @@ func TestMonitoredPortsAndRuleModeSurface(t *testing.T) {
 		"source:m.source", "retryMatch", "Rule check failed:",
 		"loadMonitored", "renderMonitored", "monSort", "Monitored {1} ports",
 		// No bandwidth number must say why, never a bare dash.
-		"rateCell", "No data:", "SNMP polling failed", "Waiting for first poll", "Device returned no counter", "Unknown (not polled yet)", "MON_ERRS",
+		"rateCell", "No data:", "No SNMP data", "Waiting for first poll", "Device returned no counter", "Unknown (not polled yet)", "monFailed",
 		// Duplicate add opens the existing device; refresh cannot overlap
 		// or let a stale reply win; zero times never render as year 1.
 		"That address is already added", "pmAddrKey(x.addr,x.port)===pmAddrKey(addr,port)", "MON_LOADING", "MON_SEQ",
@@ -61,7 +61,7 @@ func TestMonitoredPortPauseSurface(t *testing.T) {
 	js := asset(t, "app.js")
 	for _, want := range []string{
 		"monTogglePause", "monBatchPause", "monBatchResume", "monBatchSetPaused",
-		"x.paused?'Resume':'Pause'", "x.paused?'<span class=\"hint\">Paused</span>'",
+		"x.paused?'Resume':'Pause'", "st==='paused'?'<span class=\"hint\">Paused</span>'",
 		"rateCell(x.live,'in',true,x.devEnabled,x.lastError,x.paused)",
 		"'monBatchPause','monBatchResume'",
 	} {

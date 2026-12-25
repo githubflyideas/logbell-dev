@@ -623,18 +623,18 @@ func TestMonitorLifecycleAndErrors(t *testing.T) {
 	if got := m.ResolveCommunity("nope", "", ""); got != "public" {
 		t.Errorf("fallback community: %q", got)
 	}
-	// Polling an unreachable device records the error and, at Confirm=1,
-	// raises exactly one unreachable alert (no repeat while it stays down).
+	// Polling a device that does not answer records the error for the page
+	// and raises no alert, however long it lasts.
 	alerts := 0
 	m.OnAlert = func(rules.Alert) { alerts++ }
 	m.tick(context.Background(), time.Now())
 	snap := m.Snapshot()
-	if len(snap) != 1 || snap[0].LastError == "" || alerts != 1 {
-		t.Fatalf("unreachable poll: %+v alerts=%d", snap, alerts)
+	if len(snap) != 1 || snap[0].LastError == "" || alerts != 0 {
+		t.Fatalf("poll without an answer: %+v alerts=%d", snap, alerts)
 	}
 	m.tick(context.Background(), time.Now().Add(2*time.Minute))
-	if alerts != 1 {
-		t.Fatalf("unreachable alert repeated: alerts=%d", alerts)
+	if alerts != 0 {
+		t.Fatalf("a device without an answer alerted: alerts=%d", alerts)
 	}
 	// Disabled devices are not polled.
 	d.Enabled = false

@@ -58,13 +58,16 @@ type DeviceConfig struct {
 	Confirm     int    `json:"confirm"`
 	// QuickConfirm reads a port every 10 seconds while something looks wrong. Not set in a configuration from
 	// before 3.8.0: then it is on, unless more confirmations than usual were asked for.
-	QuickConfirm   *bool      `json:"quick_confirm,omitempty"`
-	DefaultMin     float64    `json:"default_min_mbps"`
-	DefaultUp      float64    `json:"default_up_pct"`
-	DefaultDown    float64    `json:"default_down_pct"`
-	DefaultAbsUp   float64    `json:"default_abs_up_mbps"`
-	DefaultAbsDown float64    `json:"default_abs_down_mbps"`
-	Ports          []PortRule `json:"ports"`
+	QuickConfirm *bool `json:"quick_confirm,omitempty"`
+	// AlertUnreachable also raises an alert when the device does not answer, which the page shows in any case.
+	// It is off unless set: an outage between Logbell and the switches raises one for every device.
+	AlertUnreachable bool       `json:"alert_unreachable"`
+	DefaultMin       float64    `json:"default_min_mbps"`
+	DefaultUp        float64    `json:"default_up_pct"`
+	DefaultDown      float64    `json:"default_down_pct"`
+	DefaultAbsUp     float64    `json:"default_abs_up_mbps"`
+	DefaultAbsDown   float64    `json:"default_abs_down_mbps"`
+	Ports            []PortRule `json:"ports"`
 }
 
 // Credentials returns the SNMP credentials for this device.
@@ -108,7 +111,7 @@ type PortStatus struct {
 	Index      int        `json:"index"`
 	Name       string     `json:"name"`
 	Alias      string     `json:"alias,omitempty"`
-	OperStatus int        `json:"oper_status"`
+	OperStatus int        `json:"oper_status"` // 0 = not known, also while the device does not answer
 	SpeedMbps  int64      `json:"speed_mbps"`
 	InMbps     float64    `json:"in_mbps"`
 	OutMbps    float64    `json:"out_mbps"`
@@ -179,8 +182,8 @@ type deviceRuntime struct {
 	polling      bool
 	failRun      int
 	failSince    time.Time
-	retry        time.Duration // the current wait between attempts on a device that is unreachable
-	downAlerting bool
+	retry        time.Duration // the current wait between attempts on a device that does not answer
+	downAlerting bool          // an alert about that is outstanding
 	ports        map[int]*portRuntime
 	cancel       context.CancelFunc // cancels the in-flight poll, if any
 	uptime       uint64             // sysUpTime at the last poll; a smaller value means that the device restarted
@@ -618,10 +621,11 @@ func (m *Monitor) Save(in []DeviceConfig) error {
 		}
 		if len(keep) == 0 {
 			// Nothing is polled any more (device or all ports paused or off): a
-			// stale poll error must not keep showing, and no unreachable
-			// alert state may linger into a later resume.
+			// stale poll error must not keep showing.
 			dr.lastError = ""
 			dr.failRun, dr.retry = 0, 0
+		}
+		if len(keep) == 0 || !cur.AlertUnreachable {
 			dr.downAlerting = false
 		}
 		for ref := range dr.open(cur) {
@@ -891,8 +895,7 @@ func (m *Monitor) pollOne(ctx context.Context, d DeviceConfig, now time.Time) {
 	}
 	if !d.Enabled || len(d.activePorts()) == 0 {
 		// Every port was paused while this poll was in flight: its result
-		// must not alert (not even device-unreachable) or revive the
-		// state Save just cleared.
+		// must not alert or revive the state Save just cleared.
 		m.mu.Unlock()
 		return
 	}
@@ -903,7 +906,10 @@ func (m *Monitor) pollOne(ctx context.Context, d DeviceConfig, now time.Time) {
 			err = errNoAnswer
 		}
 		dr.lastError = err.Error()
-		if d.failed(dr, now) {
+		for _, pr := range dr.ports {
+			pr.unknown()
+		}
+		if d.failed(dr, now) && d.AlertUnreachable && !dr.downAlerting {
 			dr.downAlerting = true
 			alerts = append(alerts, rules.Alert{
 				Time:     now,
@@ -1318,11 +1324,14 @@ func evalDirection(d DeviceConfig, rule PortRule, info PortInfo, dir string, st 
 	return nil
 }
 
+// operUnknown is what a device answers when it cannot tell whether a port is up, as for some tunnels.
+const operUnknown = 4
+
 // evalLink alerts on link down after Confirm consecutive down polls
 // and on recovery when the link returns. OperStatus 0 means the
 // device returned nothing for this port: neither down nor recovery.
 func evalLink(d DeviceConfig, rule PortRule, info PortInfo, pr *portRuntime, now time.Time) *rules.Alert {
-	if info.OperStatus == 0 {
+	if info.OperStatus == 0 || info.OperStatus == operUnknown {
 		return nil
 	}
 	portLabel := info.Name

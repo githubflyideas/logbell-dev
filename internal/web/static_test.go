@@ -258,7 +258,7 @@ func TestPhoneTablesBecomeCards(t *testing.T) {
 			t.Errorf("app.js is missing %s", want)
 		}
 	}
-	for _, want := range []string{"table.cards tr:first-child{display:none}", "content:attr(data-l)", "table.cards td:empty{display:none}"} {
+	for _, want := range []string{"table.cards>tbody:first-child>tr:first-child{display:none}", "content:attr(data-l)", "table.cards td:empty{display:none}"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("app.css is missing %s", want)
 		}

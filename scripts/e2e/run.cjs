@@ -520,8 +520,16 @@ async function main() {
         await sees('#pmSum', 'Everything is saved');
         await page.fill('[data-pmd$=":interval_sec"]', '20');
         await page.locator('[data-pmd$=":quick_confirm"]').uncheck();
-        await $('[data-click=pmSaveDev]').click();
-        await sees('#pmSum', 'Everything is saved');
+        const wakes = page.locator('[data-pmd$=":alert_unreachable"]');
+        const waking = () => page.evaluate(async () => (await (await fetch('/api/v1/portmon')).json()).map((d) => d.alert_unreachable));
+        assert.equal(await wakes.isChecked(), false);
+        for (const on of [true, false]) {
+          await wakes.setChecked(on);
+          await sees('#pmSum', /not saved|change/i);
+          await $('[data-click=pmSaveDev]').click();
+          await sees('#pmSum', 'Everything is saved');
+          assert.equal((await waking()).includes(true), on);
+        }
         await $('[data-click=pmBack]').click();
         await sees('#pmDevs', 'Edit ports');
 
@@ -555,10 +563,29 @@ async function main() {
         await page.keyboard.press('Enter');
         await sees('#monTbl [data-click=monEvery]', '45 s');
         await sees('#monTbl', /\d s ago/);
+        // The switch stops answering: the page says so and the ports are unknown, but it is no alert.
+        agent.mute(true);
         await $('#monTbl [data-click=monEvery]').filter({ hasText: '45 s' }).click();
         await page.selectOption('.mon-form [name=interval_sec]', { label: 'As the device (20 s)' });
         await click('Save', '.mon-form');
         await sees('#monTbl [data-click=monEvery]', '20 s');
+        await page.waitForFunction(() => !document.querySelector('#monFail').hidden, null, { timeout: 30000 });
+        assert.equal(await $('#monFailPan').isVisible(), false);
+        await $('#monFailN').click();
+        await sees('#monFailPan', /timeout/);
+        await page.keyboard.press('Escape');
+        assert.equal(await $('#monFailPan').isVisible(), false);
+        await $('#monFailN').click();
+        await click('localhost', '#monFailPan');
+        assert.equal(await $('#mon_dev').inputValue(), 'localhost');
+        await page.selectOption('#mon_status', 'fails');
+        await sees('#monTbl', 'No SNMP data');
+        const alerts = await page.evaluate(async () => (await fetch('/api/v1/alerts?limit=500')).text());
+        assert.doesNotMatch(alerts, /SNMP device unreachable/);
+        agent.mute(false);
+        await page.waitForFunction(() => document.querySelector('#monFail').hidden, null, { timeout: 30000 });
+        await page.selectOption('#mon_status', '');
+        await page.selectOption('#mon_dev', '');
         const monitored = () => $('#monTbl [data-click=monDelPort]').count();
         const rows = () => page.waitForFunction(() => document.querySelectorAll('#monTbl [data-click=monDelPort]').length).then(monitored);
         const fewer = (n) => page.waitForFunction((m) => document.querySelectorAll('#monTbl [data-click=monDelPort]').length === m, n);

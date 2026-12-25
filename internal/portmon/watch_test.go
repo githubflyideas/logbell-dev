@@ -18,13 +18,14 @@ import (
 type labSwitch struct {
 	pc net.PacketConn
 
-	mu     sync.Mutex
-	names  map[int]string
-	oper   map[int]int
-	octets map[int]uint64
-	uptime uint64
-	silent bool
-	asked  int // requests that arrived
+	mu        sync.Mutex
+	names     map[int]string
+	oper      map[int]int
+	octets    map[int]uint64
+	uptime    uint64
+	silent    bool
+	uncounted bool // no traffic counters in the answers
+	asked     int  // requests that arrived
 }
 
 func newLabSwitch(t *testing.T, names ...string) *labSwitch {
@@ -82,10 +83,16 @@ func (s *labSwitch) serve() {
 				case oidIfName:
 					add(oid, tagOctetString, name, 0)
 				case oidIfOperStatus:
+					if s.oper[i] == 0 {
+						continue // the device leaves the value out
+					}
 					add(oid, tagInteger, "", uint64(s.oper[i]))
 				case oidIfHighSpeed:
 					add(oid, tagGauge32, "", 1000)
 				default:
+					if s.uncounted {
+						continue
+					}
 					add(oid, tagCounter64, "", s.octets[i])
 				}
 			}
@@ -274,13 +281,103 @@ func TestAlertsEndWhenMonitoringEnds(t *testing.T) {
 	l.want(l.poll(), "Port link down core/Gi1 (uplink)/link, Port link down core/Gi2/link")
 
 	sw.set(func() { sw.silent = true })
-	l.want(l.poll(), "SNMP device unreachable core/snmp")
+	l.want(l.poll(), "")
 	l.ended = nil
 	if err := l.Save(nil); err != nil {
 		t.Fatal(err)
 	}
-	if len(l.ended) != 3 {
+	if len(l.ended) != 2 {
 		t.Fatalf("a deleted device ends everything: %+v", l.ended)
+	}
+}
+
+// Whether a device that does not answer is an alert is up to the user, and it is none at first.
+func TestAlertUnreachableIsASwitch(t *testing.T) {
+	sw := newLabSwitch(t, "Gi1")
+	l := newWatchLab(t, sw, on(1, "Gi1"))
+	turn := func(on bool) {
+		d := l.device()
+		d.AlertUnreachable = on
+		l.save(d)
+	}
+	l.want(l.poll(), "")
+	sw.set(func() { sw.silent = true })
+	l.want(l.poll()+l.poll(), "")
+	turn(true) // also reports what is wrong already
+	l.want(l.poll(), "SNMP device unreachable core/snmp")
+	l.want(l.poll(), "")
+	turn(false) // ends the open alert, without a word about a recovery
+	if !reflect.DeepEqual(l.ended, []Ref{{RuleUnreachable, "core/snmp"}}) {
+		t.Fatalf("%+v", l.ended)
+	}
+	l.want(l.poll(), "")
+	turn(true)
+	l.want(l.poll(), "SNMP device unreachable core/snmp")
+	sw.set(func() { sw.silent = false })
+	turn(true)
+	l.want(l.poll(), "+SNMP device unreachable core/snmp")
+
+	// After a restart an open alert is taken over with the switch on, and closed without it.
+	open := []Ref{{RuleUnreachable, "core/snmp"}}
+	if gone := l.Resume(open); len(gone) != 0 {
+		t.Fatalf("%+v", gone)
+	}
+	l.want(l.poll(), "+SNMP device unreachable core/snmp")
+	turn(false)
+	if gone := l.Resume(open); !reflect.DeepEqual(gone, open) {
+		t.Fatalf("%+v", gone)
+	}
+	l.want(l.poll(), "")
+}
+
+// Values that cannot be read raise no alert. The page shows that they are missing, not what they once were.
+func TestMissingValuesAreShownAndRaiseNoAlert(t *testing.T) {
+	sw := newLabSwitch(t, "Gi1", "Gi2")
+	l := newWatchLab(t, sw, on(1, "Gi1"), on(2, "Gi2"))
+	seen := func() string {
+		s := l.Snapshot()[0]
+		out := ""
+		for _, p := range s.Live {
+			out += fmt.Sprintf("%s %d %v %v, ", p.Name, p.OperStatus, p.HasIn, p.HasOut)
+		}
+		return out + fmt.Sprint(s.LastError != "")
+	}
+	traffic := func() {
+		sw.set(func() { sw.octets[1], sw.octets[2] = sw.octets[1]+750e6, sw.octets[2]+750e6 }) // 100 Mbps
+		l.want(l.poll(), "")
+	}
+	for range minBaselinePts + 2 {
+		traffic()
+	}
+	const fine = "Gi1 1 true true, Gi2 1 true true, false"
+	l.want(seen(), fine)
+	for _, c := range []struct {
+		name       string
+		lose, find func()
+		want       string
+	}{
+		{"no answer at all", func() { sw.silent = true }, func() { sw.silent = false }, "Gi1 0 false false, Gi2 0 false false, true"},
+		{"no counters", func() { sw.uncounted = true }, func() { sw.uncounted = false }, "Gi1 1 false false, Gi2 1 false false, false"},
+		{"no status", func() { sw.oper[1] = 0 }, func() { sw.oper[1] = 1 }, "Gi1 0 true true, Gi2 1 true true, false"},
+		{"status unknown to the device", func() { sw.oper[1] = 4 }, func() { sw.oper[1] = 1 }, "Gi1 4 true true, Gi2 1 true true, false"},
+		{"port gone", func() { delete(sw.names, 1) }, func() { sw.names[1] = "Gi1" }, "Gi1 0 false false, Gi2 1 true true, false"},
+		{"another port has its number after a restart", func() { sw.names, sw.uptime = map[int]string{1: "Gi2"}, 0 }, func() { sw.names, sw.uptime = map[int]string{1: "Gi1", 2: "Gi2"}, 0 },
+			"Gi2 1 true true, Gi1 0 false false, true"},
+	} {
+		sw.set(c.lose)
+		for range 4 {
+			traffic()
+		}
+		if got := seen(); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+		sw.set(c.find)
+		for range 12 {
+			traffic()
+		}
+		if got := seen(); got != fine {
+			t.Errorf("%s, and back: %s", c.name, got)
+		}
 	}
 }
 
@@ -290,13 +387,13 @@ func TestOpenAlertsAreTakenOverAfterARestart(t *testing.T) {
 	l := newWatchLab(t, sw, on(1, "Gi1"), PortRule{Index: 2, Name: "Gi2"})
 	gone := l.Resume([]Ref{{RuleLink, "core/Gi1/link"}, {RuleUnreachable, "core/snmp"}, {RuleSurge, "core/Gi1/inbound"}, {RuleDrop, "core/Gi1/outbound"},
 		{RuleLink, "core/Gi2/link"}, {RuleLink, "old/Gi1/link"}, {RuleLink, "core/Gi1/inbound"}})
-	if want := []Ref{{RuleLink, "core/Gi2/link"}, {RuleLink, "old/Gi1/link"}, {RuleLink, "core/Gi1/inbound"}}; !reflect.DeepEqual(gone, want) {
+	if want := []Ref{{RuleUnreachable, "core/snmp"}, {RuleLink, "core/Gi2/link"}, {RuleLink, "old/Gi1/link"}, {RuleLink, "core/Gi1/inbound"}}; !reflect.DeepEqual(gone, want) {
 		t.Fatalf("nothing watches %+v, want %+v", gone, want)
 	}
 	if live := l.Snapshot()[0].Live; len(live) != 1 || live[0].Name != "Gi1" || live[0].UpdatedAt != nil {
 		t.Fatalf("%+v", live)
 	}
-	l.want(l.poll(), "+SNMP device unreachable core/snmp, +Port link down core/Gi1/link")
+	l.want(l.poll(), "+Port link down core/Gi1/link")
 	for range minBaselinePts {
 		l.want(l.poll(), "")
 	}

@@ -61,7 +61,7 @@ const { chromium } = require('playwright');
     };
     const saved = () => page.evaluate(() => JSON.parse(localStorage.devices || '[]'));
     const change = (f) => page.evaluate('(() => { const d = JSON.parse(localStorage.devices); (' + f + ')(d); localStorage.devices = JSON.stringify(d); })()');
-    const rows = () => page.locator('#pmDevs tr[id^=pmRow]').count();
+    const rows = () => page.locator('#pmDevs [id^=pmRow]').count();
     const row = (index) => page.locator('#pmRow' + index);
     const field = (index, name) => row(index).locator('[data-pm$=":' + name + '"]');
     const sum = () => page.innerText('#pmSum');
@@ -103,7 +103,7 @@ const { chromium } = require('playwright');
     assert.match(await sum(), /1 modified/);
     // The reader is where they were: same scroll position, same field.
     assert.equal(await box.evaluate((e) => e.scrollTop), top);
-    assert.equal(await page.evaluate(() => document.activeElement.closest('tr').id + document.activeElement.dataset.pm.split(':')[2]), 'pmRow80up_pct');
+    assert.equal(await page.evaluate(() => document.activeElement.closest('[id^=pmRow]').id + document.activeElement.dataset.pm.split(':')[2]), 'pmRow80up_pct');
     // Only the row that changed is drawn again: a switch can have hundreds.
     assert.equal(await row(90).evaluate((e) => e.same), true);
     await row(4).locator('[data-click=pmSavePort]').click();

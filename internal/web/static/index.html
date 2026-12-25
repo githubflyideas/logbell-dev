@@ -98,16 +98,17 @@
 
 <main class="page" id="p-monitored">
  <div class="card span4"><div class="toolbar"><h2 style="margin:0">Port traffic</h2><span class="hint" id="monCount"></span><span class="grow"></span>
+  <details class="drop" id="monFail" hidden><summary id="monFailN"></summary><div class="drop-pan" id="monFailPan"></div></details>
   <button data-click="loadMonitored">Refresh</button></div>
   <div class="toolbar"><input id="mon_q" type="search" placeholder="Filter device / port / note" aria-label="Filter device / port / note" data-input="renderMonitored">
    <select id="mon_dev" aria-label="Devices" data-change="renderMonitored"><option value="">All devices</option></select>
-   <select id="mon_status" aria-label="Status" data-change="renderMonitored"><option value="">All</option><option value="up">Up only</option><option value="down">Down only</option><option value="paused">Paused only</option></select>
+   <select id="mon_status" aria-label="Status" data-change="renderMonitored"><option value="">All</option><option value="up">Up only</option><option value="down">Down only</option><option value="paused">Paused only</option><option value="fails">No SNMP data</option></select>
    <span class="grow"></span><span class="hint" id="monSelN"></span>
    <button id="monBatchEdit" data-click="monBatchEdit" disabled>Batch edit</button>
    <button id="monBatchPause" data-click="monBatchPause" disabled>Batch pause</button>
    <button id="monBatchResume" data-click="monBatchResume" disabled>Batch resume</button>
    <button id="monBatchDel" class="btn-d" data-click="monBatchDel" disabled>Batch delete</button></div>
-  <p class="hint">Pause stops polling and alerts of a port and keeps its settings. Edit changes its note and thresholds. Delete ends its monitoring.</p><p class="hint">The interval is how often the device is asked for a port; click it to change it, or select several ports and use “Batch edit”. When something looks wrong, a port is read every 10 seconds until that is certain.</p><div id="monErr"></div>
+  <p class="hint">Pause stops polling and alerts of a port and keeps its settings. Edit changes its note and thresholds. Delete ends its monitoring.</p><p class="hint">The interval is how often the device is asked for a port; click it to change it, or select several ports and use “Batch edit”. When something looks wrong, a port is read every 10 seconds until that is certain.</p>
   <div class="pm-scroll"><table id="monTbl"></table></div></div>
 </main>
 

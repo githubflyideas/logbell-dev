@@ -4,7 +4,7 @@ import "strings"
 
 // Rules of the alerts the monitor raises. Nothing but the monitor knows when such a problem is over.
 const (
-	RuleUnreachable = "SNMP device unreachable"
+	RuleUnreachable = "SNMP device unreachable" // only for devices with AlertUnreachable
 	RuleLink        = "Port link down"
 	RuleSurge       = "Port traffic surge"
 	RuleDrop        = "Port traffic drop"
@@ -61,6 +61,11 @@ func (dr *deviceRuntime) silent() {
 	}
 }
 
+// unknown notes that the port could not be read: what was read before no longer holds.
+func (pr *portRuntime) unknown() {
+	pr.status.OperStatus, pr.status.HasIn, pr.status.HasOut = 0, false, false
+}
+
 // Resume takes over the problems that were open when the program stopped: without it, a port that came
 // back in the meantime would never be reported as recovered. It returns those that nothing watches any
 // more. Call it after Load and before Start.
@@ -81,7 +86,7 @@ func (m *Monitor) resume(ref Ref) bool {
 			continue
 		}
 		ports := d.activePorts()
-		if ref.Rule == RuleUnreachable && ref.Key == d.snmpKey() && len(ports) > 0 {
+		if ref.Rule == RuleUnreachable && ref.Key == d.snmpKey() && d.AlertUnreachable && len(ports) > 0 {
 			m.runtime(d.ID).downAlerting = true
 			return true
 		}

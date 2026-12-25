@@ -71,11 +71,13 @@ function table(ports) {
   return rows.sort((a, b) => compare(a.oid, b.oid));
 }
 
-// Starts the agent on a free loopback port; resolves to { port, close }.
+// Starts the agent on a free loopback port; resolves to { port, close, mute }; mute(true) stops the answers.
 function startAgent(community, ports = 8) {
   const rows = table(ports);
   const socket = dgram.createSocket('udp4');
+  let muted = false;
   socket.on('message', (message, peer) => {
+    if (muted) return;
     const [version, name, pdu] = children(read(message, 0).body);
     if (name.body.toString() !== community) return;
     const [id, , repetitions, list] = children(pdu.body);
@@ -97,7 +99,7 @@ function startAgent(community, ports = 8) {
     const body = Buffer.concat([tlv(0x02, id.body), number(0x02, 0), number(0x02, 0), tlv(0x30, Buffer.concat(binds))]);
     socket.send(tlv(0x30, Buffer.concat([tlv(0x02, version.body), tlv(0x04, name.body), tlv(0xa2, body)])), peer.port, peer.address);
   });
-  return new Promise((resolve) => socket.bind(0, '127.0.0.1', () => resolve({ port: socket.address().port, close: () => socket.close() })));
+  return new Promise((resolve) => socket.bind(0, '127.0.0.1', () => resolve({ port: socket.address().port, close: () => socket.close(), mute: (on) => { muted = on; } })));
 }
 
 module.exports = { startAgent };

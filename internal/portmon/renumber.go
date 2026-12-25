@@ -128,6 +128,7 @@ func (m *Monitor) renumber(id string, index map[string]int) (gone map[int]string
 			taken[p.Index] = true
 			if pr := dr.ports[old]; pr != nil {
 				pr.status.Index = p.Index
+				pr.unknown()
 				state[p.Index] = pr
 			}
 			if p.Enabled && !p.Paused {

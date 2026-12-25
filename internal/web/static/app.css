@@ -366,7 +366,7 @@ body.forcepw dialog#dlgPw{position:static;margin:12vh auto 0;display:block;box-s
 @media(max-width:640px){
  /* Tables become cards: the header row is hidden, each cell gets its column name in front, action buttons go on the last line */
  table.cards{display:block;overflow:visible}table.cards>tbody{display:block}
- table.cards tr:first-child{display:none}
+ table.cards>tbody:first-child>tr:first-child{display:none}
  table.cards tr{display:block;border:1px solid var(--line);border-radius:var(--r2);padding:var(--s2) var(--s3);margin-bottom:var(--s2);background:var(--card)}
  table.cards td{display:flex;gap:var(--s3);justify-content:space-between;align-items:baseline;border:0;padding:4px 0;white-space:normal;text-align:right;min-width:0;word-break:break-word}
  table.cards td::before{content:attr(data-l);flex:none;color:var(--mut);font-size:var(--f-xs);text-align:left;max-width:38%}
@@ -529,7 +529,7 @@ tr.hdet-row td{padding:0;background:var(--raised)}
 #pmActs{z-index:5;margin-top:var(--s3);padding:10px 14px;background:var(--card);border:1px solid var(--line)}
 #pmActs[hidden],#pm_msg:empty{display:none}
 #pmSum b{color:var(--warn);font-weight:600}
-#pmErr:empty,.mon-form .bad:empty{display:none}
+.mon-form .bad:empty{display:none}
 /* A changed row carries its own Save, which stays in view when the table is wider than the page. */
 .pm-acts,#pmDevs .pm-scroll th:last-child{position:sticky;right:0;text-align:right;white-space:nowrap}
 .pm-acts{background:var(--bg)}
@@ -539,6 +539,20 @@ tr.hdet-row td{padding:0;background:var(--raised)}
 #pmDevs .pm-scroll td input[type=number]{width:58px;padding-left:8px;padding-right:4px}
 #pmDevs .pm-scroll td input[data-pm$=":tag"]{width:92px}
 .pm-chg td{background:linear-gradient(var(--warn-bg),var(--warn-bg)),var(--bg)}
+/* The second line of a port: the limits of its traffic, only while it is monitored. */
+.pm-lim div{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s4)}
+.pm-lim label{display:inline-flex;align-items:center;gap:6px;color:var(--mut);font-size:var(--f-sm);white-space:nowrap}
+#pmDevs .pm-scroll .pm-lim td{padding-top:0}
+#pmDevs .pm-scroll tbody:has(:checked)>tr:not(.pm-lim)>td{border-bottom:0;padding-bottom:var(--s2)}
+#pmDevs .pm-scroll tbody:not(:has(:checked))>.pm-lim{display:none}
+.pm-set>b{min-width:72px;font-size:var(--f-sm);color:var(--mut);font-weight:600}
+/* A small label that opens a list over the page. */
+.drop{position:relative}
+.drop>summary{padding:5px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--warn);font-size:var(--f-sm);white-space:nowrap}
+.drop-pan{position:absolute;inset-inline-end:0;top:calc(100% + 6px);z-index:8;width:min(440px,calc(100vw - 48px));max-height:300px;overflow:auto;padding:var(--s3) var(--s4);border:1px solid var(--line2);border-radius:var(--r2);background:var(--card);box-shadow:var(--sh2);font-size:var(--f-sm)}
+.drop-pan p{margin:0 0 var(--s1);color:var(--mut)}
+.drop-pan ul{margin:0 0 var(--s2);padding:0;list-style:none}
+.drop-pan li{padding:5px 0;border-top:1px solid var(--line)}
 .pm-chg td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
 .mon-form::backdrop{background:var(--scrim)}
 .mon-fields{display:grid;grid-template-columns:1fr 1fr;gap:0 var(--s3)}
@@ -612,7 +626,13 @@ body:has(#p-ports.on #pmActs:not([hidden])) #toasts{bottom:88px}
  #pmActs button{padding-left:8px;padding-right:8px;font-size:var(--f-sm)}
  #pmSum{order:-1;flex:1 1 100%}
  #pmDevs table.cards td{position:static;background:none;box-shadow:none}
- #pmDevs table.cards tr.pm-chg{background:linear-gradient(var(--warn-bg),var(--warn-bg)),var(--card);border-color:var(--warn)}
+ #pmDevs table.cards>tbody[id]{border:1px solid var(--line);border-radius:var(--r2);padding:var(--s2) var(--s3);margin-bottom:var(--s2);background:var(--card)}
+ #pmDevs table.cards>tbody[id]>tr{border:0;padding:0;margin:0;background:none}
+ #pmDevs table.cards>tbody[id].pm-chg{background:linear-gradient(var(--warn-bg),var(--warn-bg)),var(--card);border-color:var(--warn)}
+ #pmDevs table.cards .pm-lim td[colspan]{border:0;text-align:left}
+ .pm-lim div{display:grid;grid-template-columns:1fr 1fr}
+ .pm-lim label{display:flex;justify-content:space-between}
+ .drop{position:static}.toolbar:has(>.drop){position:relative}.drop-pan{inset-inline:0;width:auto}
 }
 
 /* Delivery log */

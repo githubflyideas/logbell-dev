@@ -18,7 +18,7 @@ const (
 	quickAlert = 10 * time.Minute
 	// maxRetry is the longest a device that does not answer is left alone, unless its interval is longer.
 	maxRetry = 5 * time.Minute
-	// silentFor is how long a device has to be silent: many do not answer while they save their configuration.
+	// silentFor is how long a silent device is asked soon again: many do not answer while they save their configuration.
 	silentFor = 30 * time.Second
 	// stillFor is how long a counter has to stand still until that means no traffic: many devices bring
 	// their counters up to date only every few seconds, some every half minute.
@@ -101,8 +101,8 @@ func (d DeviceConfig) nextRead(dr *deviceRuntime, now time.Time) (first time.Tim
 	return first
 }
 
-// failed notes that the device did not answer. It returns whether that has lasted long enough for an
-// alert, and sets the next attempt: soon until then, and later and later afterwards.
+// failed notes that the device did not answer and sets the next attempt: soon at first, and later and
+// later afterwards. It returns whether that has lasted long enough to be certain.
 func (d DeviceConfig) failed(dr *deviceRuntime, now time.Time) bool {
 	every := time.Duration(maxInterval) * time.Second
 	for _, p := range d.activePorts() {
@@ -116,7 +116,7 @@ func (d DeviceConfig) failed(dr *deviceRuntime, now time.Time) bool {
 	if quick {
 		enough = enough && now.Sub(dr.failSince) >= min(silentFor, every*time.Duration(d.Confirm-1))
 	}
-	if !enough && !dr.downAlerting {
+	if !enough {
 		if quick {
 			every = quickEvery
 		}
@@ -125,7 +125,7 @@ func (d DeviceConfig) failed(dr *deviceRuntime, now time.Time) bool {
 	}
 	dr.retry = max(every, min(2*dr.retry, maxRetry))
 	dr.next = now.Add(dr.retry)
-	return !dr.downAlerting
+	return true
 }
 
 // lasted says how long something was observed before it was reported.
