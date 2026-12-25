@@ -141,8 +141,6 @@ versioning.
   gets more than 20000 lines a second onto the disk instead of 9000, at
   half the processor time for each line. Rules that search for text are
   first checked for a word that every match must contain.
-- The white and the black colour theme are gone; light green, grey and
-  dark blue remain.
 - The colours of all themes were adjusted so that every text is readable
   on every row and label.
 - All lists of the console look alike: rows alternate between light and

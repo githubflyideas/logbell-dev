@@ -300,8 +300,8 @@ func TestStylesNameOnlyRealThemes(t *testing.T) {
 	for _, m := range defined.FindAllStringSubmatch(css, -1) {
 		real[m[1]] = true
 	}
-	if len(real) != 3 {
-		t.Fatalf("app.css defines the themes %v, want three", real)
+	if len(real) != 5 {
+		t.Fatalf("app.css defines the themes %v, want five", real)
 	}
 	for _, m := range theme.FindAllStringSubmatch(css+asset(t, "login.css"), -1) {
 		if !real[m[1]] {
@@ -320,8 +320,8 @@ func TestThemeColoursAreReadable(t *testing.T) {
 		t.Fatal("the tint of the rows has changed; change it here, too")
 	}
 	themes := theme.FindAllStringSubmatch(css, -1)
-	if len(themes) != 3 {
-		t.Fatalf("%d themes, want three", len(themes))
+	if len(themes) != 5 {
+		t.Fatalf("%d themes, want five", len(themes))
 	}
 	for _, m := range themes {
 		colour := map[string][3]float64{}

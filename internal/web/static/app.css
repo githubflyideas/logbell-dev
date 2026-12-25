@@ -3,7 +3,7 @@
    Component class names stay as the script expects (.card .toolbar .lv .tag ...); new classes are in the second half of the file. */
 
 /* ---------- Tokens ---------- */
-/* Three colour themes: gray (default), slate, navy. */
+/* Five colour themes: light, gray (default), slate, navy, black. */
 :root,[data-theme=gray]{
  color-scheme:light;
  --bg:#eaf4ed;--card:#ffffff;--raised:#f3f9f5;--thead:#f3f9f5;--hover:#f3f9f5;--sel:#e0f2e7;
@@ -13,6 +13,16 @@
  --bad:#cf1322;--bad-fg:#ffffff;--bad-bg:#fff1f0;--ok-bg:#e7f6ec;--warn-bg:#fff8e6;--info-bg:#e6efff;--major-bg:#fdeee6;--maint-bg:#f3e8fd;
  --sh1:0 1px 2px rgba(16,64,36,.08);--sh2:0 2px 8px rgba(16,64,36,.08);--sh3:0 8px 24px rgba(16,64,36,.14);
  --ring:0 0 0 3px rgba(22,121,63,.30);--scrim:rgba(28,42,34,.45);--ver:#566b5e;
+}
+[data-theme=light]{
+ color-scheme:light;
+ --bg:#f8fafc;--card:#ffffff;--raised:#f6f8fb;--thead:#f6f8fb;--hover:#f6f8fb;--sel:#e6efff;
+ --fg:#1f2633;--mut:#4a5466;--faint:#5f6878;--line:#e8ecf2;--line2:#d9dfe8;
+ --acc:#1559c7;--acc-h:#0f4aa8;--acc-fg:#ffffff;--acc-bg:#e6efff;--bell:#1559c7;
+ --crit:#cf1322;--major:#ba3e0c;--warn:#8a5300;--ok:#2a780b;--info:#1559c7;--unknown:#576574;--maint:#722ed1;
+ --bad:#cf1322;--bad-fg:#ffffff;--bad-bg:#fff1f0;--ok-bg:#e7f6ec;--warn-bg:#fff8e6;--info-bg:#e6efff;--major-bg:#fdeee6;--maint-bg:#f3e8fd;
+ --sh1:0 1px 2px rgba(16,38,80,.08);--sh2:0 2px 8px rgba(16,38,80,.08);--sh3:0 8px 24px rgba(16,38,80,.14);
+ --ring:0 0 0 3px rgba(21,89,199,.30);--scrim:rgba(31,38,51,.45);--ver:#5f6878;
 }
 [data-theme=slate]{
  color-scheme:dark;
@@ -33,6 +43,16 @@
  --bad:#ff7474;--bad-fg:#2a0603;--bad-bg:#392c42;--ok-bg:#1d3943;--warn-bg:#34393d;--info-bg:#1b3561;--major-bg:#34313a;--maint-bg:#2b3159;
  --sh1:0 1px 2px rgba(0,0,0,.5);--sh2:0 2px 8px rgba(0,0,0,.5);--sh3:0 8px 24px rgba(0,0,0,.5);
  --ring:0 0 0 3px rgba(61,139,255,.35);--scrim:rgba(0,0,0,.6);--ver:#7d8fae;
+}
+[data-theme=black]{
+ color-scheme:dark;
+ --bg:#000000;--card:#141414;--raised:#1d1d1d;--thead:#181818;--hover:#1d1d1d;--sel:#1d2e43;
+ --fg:#f2f2f2;--mut:#c9c9c9;--faint:#959595;--line:#262626;--line2:#363636;
+ --acc:#4096ff;--acc-h:#69b1ff;--acc-fg:#081426;--acc-bg:#1d2e43;--bell:#4096ff;
+ --crit:#ff7875;--major:#ffa940;--warn:#ffd666;--ok:#73d13d;--info:#4096ff;--unknown:#c9c9c9;--maint:#b37feb;
+ --bad:#ff7875;--bad-fg:#2a0603;--bad-bg:#3a2424;--ok-bg:#212e1a;--warn-bg:#352f1f;--info-bg:#1d2e43;--major-bg:#35291a;--maint-bg:#2d2536;
+ --sh1:0 1px 2px rgba(0,0,0,.6);--sh2:0 2px 8px rgba(0,0,0,.6);--sh3:0 8px 24px rgba(0,0,0,.6);
+ --ring:0 0 0 3px rgba(64,150,255,.35);--scrim:rgba(0,0,0,.6);--ver:#8c8c8c;
 }
 :root{
  --zebra:color-mix(in srgb,var(--acc) 12%,var(--card)); /* every second row */
