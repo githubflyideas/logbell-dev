@@ -53,7 +53,7 @@ const _a=window.alert.bind(window),_c=window.confirm.bind(window);
 window.alert=m=>_a(tr(String(m)));window.confirm=m=>_c(tr(String(m)));
 // source returns the English text of an element whose text may have been translated
 function source(el){let s="";const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);for(let n=w.nextNode();n;n=w.nextNode())s+=orig.has(n)?orig.get(n):n.nodeValue;return s.trim()}
-// theme: five colour themes, same names as vyos-sflow; choice kept per browser, default gray
+// theme: choice kept per browser, default gray
 const THEMES=["light","gray","slate","navy","black"];
 let theme=localStorage.getItem("logbell.theme");if(!THEMES.includes(theme))theme="gray";
 function setTheme(t){if(THEMES.includes(t)){theme=t;localStorage.setItem("logbell.theme",t)}document.documentElement.dataset.theme=theme;document.querySelectorAll("[data-lb-theme] button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.theme===theme?"true":"false"))}

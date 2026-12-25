@@ -2,11 +2,13 @@ package web
 
 import (
 	"io/fs"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -206,12 +208,11 @@ func TestOnboardingCardOnlyWhenNoLogsEver(t *testing.T) {
 // On phones, tables scroll horizontally and cells do not wrap; otherwise a column gets squeezed to one character per line.
 func TestTablesScrollSidewaysOnPhones(t *testing.T) {
 	css := asset(t, "app.css")
-	i := strings.Index(css, "@media(max-width:640px){table{")
-	if i < 0 {
+	i := strings.Index(css, "\n table{display:block;")
+	if i < 0 || !strings.HasSuffix(css[:strings.LastIndex(css[:i], "@media")+len("@media(max-width:640px){")], "@media(max-width:640px){") {
 		t.Fatal("app.css is missing the phone table styles")
 	}
-	block := css[i:]
-	block = block[:strings.Index(block, "}}")]
+	block, _, _ := strings.Cut(css[i+1:], "\n")
 	for _, want := range []string{"overflow-x:auto", "white-space:nowrap", "td.raw{white-space:normal"} {
 		if !strings.Contains(block, want) {
 			t.Errorf("phone table styles are missing %s", want)
@@ -263,6 +264,121 @@ func TestPhoneTablesBecomeCards(t *testing.T) {
 			t.Errorf("app.css is missing %s", want)
 		}
 	}
+}
+
+// A surplus closing brace makes the browser drop the rule after it without a word: the frame of every card was lost that way for a while.
+func TestStyleBracesBalance(t *testing.T) {
+	comment := regexp.MustCompile(`(?s)/\*.*?\*/`)
+	for _, name := range []string{"app.css", "login.css"} {
+		depth := 0
+		blank := func(c string) string { return strings.Repeat("\n", strings.Count(c, "\n")) }
+		for n, line := range strings.Split(comment.ReplaceAllStringFunc(asset(t, name), blank), "\n") {
+			for _, c := range line {
+				switch c {
+				case '{':
+					depth++
+				case '}':
+					depth--
+				}
+				if depth < 0 {
+					t.Fatalf("%s:%d closes a brace that nothing opened", name, n+1)
+				}
+			}
+		}
+		if depth != 0 {
+			t.Errorf("%s leaves %d braces open", name, depth)
+		}
+	}
+}
+
+// Styles for a theme that does not exist never apply; the ones for a high-contrast screen were written that way and left dark themes unreadable.
+func TestStylesNameOnlyRealThemes(t *testing.T) {
+	theme := regexp.MustCompile(`data-theme=([a-z]+)`)
+	defined := regexp.MustCompile(`(?m)^(?::root,)?\[data-theme=([a-z]+)\]\{\s*color-scheme`)
+	css := asset(t, "app.css")
+	real := map[string]bool{}
+	for _, m := range defined.FindAllStringSubmatch(css, -1) {
+		real[m[1]] = true
+	}
+	if len(real) != 5 {
+		t.Fatalf("app.css defines the themes %v, want five", real)
+	}
+	for _, m := range theme.FindAllStringSubmatch(css+asset(t, "login.css"), -1) {
+		if !real[m[1]] {
+			t.Errorf("a style names the theme %q, which does not exist", m[1])
+		}
+	}
+}
+
+// Text has to be readable (WCAG AA, 4.5 to 1) in every theme on everything it is written on: cards, tinted rows, rows under the pointer, table heads
+// and labels in the colour of a state.
+func TestThemeColoursAreReadable(t *testing.T) {
+	theme := regexp.MustCompile(`(?ms)^(?::root,)?\[data-theme=([a-z]+)\]\{(.*?)\}`)
+	token := regexp.MustCompile(`--([\w-]+):(#[0-9a-fA-F]{6})[;}]`)
+	css := asset(t, "app.css")
+	if !strings.Contains(css, "--zebra:color-mix(in srgb,var(--acc) 12%,var(--card))") {
+		t.Fatal("the tint of the rows has changed; change it here, too")
+	}
+	themes := theme.FindAllStringSubmatch(css, -1)
+	if len(themes) != 5 {
+		t.Fatalf("%d themes, want five", len(themes))
+	}
+	for _, m := range themes {
+		colour := map[string][3]float64{}
+		for _, v := range token.FindAllStringSubmatch(m[2]+"}", -1) {
+			var c [3]float64
+			for i := range c {
+				n, err := strconv.ParseUint(v[2][1+2*i:3+2*i], 16, 8)
+				if err != nil {
+					t.Fatal(err)
+				}
+				c[i] = float64(n)
+			}
+			colour[v[1]] = c
+		}
+		var zebra [3]float64
+		for i := range zebra {
+			zebra[i] = .12*colour["acc"][i] + .88*colour["card"][i]
+		}
+		colour["zebra"] = zebra
+		check := func(text, ground string) {
+			a, okA := colour[text]
+			b, okB := colour[ground]
+			if !okA || !okB {
+				t.Errorf("%s: --%s or --%s is missing or not a solid colour", m[1], text, ground)
+			} else if c := contrast(a, b); c < 4.5 {
+				t.Errorf("%s: --%s on --%s has a contrast of %.2f, want at least 4.5", m[1], text, ground, c)
+			}
+		}
+		for _, text := range strings.Fields("fg mut faint acc crit major warn ok info unknown maint bad") {
+			for _, ground := range strings.Fields("card zebra sel raised thead") {
+				check(text, ground)
+			}
+		}
+		for _, state := range strings.Fields("ok warn bad info major maint acc") {
+			check(state, state+"-bg")
+		}
+		check("acc-fg", "acc")
+		check("bad-fg", "bad")
+	}
+}
+
+func contrast(a, b [3]float64) float64 {
+	light := func(c [3]float64) float64 {
+		sum := 0.0
+		for i, weight := range [3]float64{.2126, .7152, .0722} {
+			x := c[i] / 255
+			if x <= .03928 {
+				x /= 12.92
+			} else {
+				x = math.Pow((x+.055)/1.055, 2.4)
+			}
+			sum += weight * x
+		}
+		return sum
+	}
+	x, y := light(a)+.05, light(b)+.05
+	return max(x, y) / min(x, y)
 }
 
 // A few accessibility baselines (the full check is scripts/a11y/run.js; axe-core needs a real browser):

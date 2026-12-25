@@ -58,6 +58,27 @@ versioning.
 - History: the "No channel" mark is shown in the chosen language.
 - The first start no longer says that a temporary password is above when
   the password was given with `-password` or `LOGBELL_PASSWORD`.
+- Any number of browser tabs can be open. Over plain HTTP the seventh
+  never loaded, because every tab kept a connection for the live stream
+  and browsers allow six to one server. Only a tab that shows the Live
+  page now has one; coming back to it loads what arrived meanwhile.
+- The Live page says when logs could not be saved, for example because
+  the disk is full, and what is wrong. It said "none dropped". The parts
+  of Logbell that have a fault are named in the shown language, and the
+  link leads to the page that shows more.
+- An archive write failure no longer counts as a fault of the present
+  until the next restart, only for ten minutes. The number of failures
+  stays on the Archive page.
+- Maintenance windows: devices whose logs come through a relay can be
+  chosen. The list knew one device for each source address.
+- The console asks for more contrast when the system does so in dark
+  themes, too. It used the grey of the light themes there, which could
+  hardly be read. The frame of the cards is back; surplus braces in the
+  style sheet had disabled it and a few other rules.
+- In Arabic and Urdu a date is no longer shown back to front.
+- Some texts were shown in English or with the wrong words in other
+  languages: "Repeat" for the new password, "OK" for a state, starts and
+  stops of the service in the audit log and the faults of rules.
 
 ### Added
 
@@ -116,6 +137,22 @@ versioning.
 
 ### Changed
 
+- Logs are handled about twice as fast: on four cores a single sender
+  gets more than 20000 lines a second onto the disk instead of 9000, at
+  half the processor time for each line. Rules that search for text are
+  first checked for a word that every match must contain.
+- The colours of all themes were adjusted so that every text is readable
+  on every row and label.
+- All lists of the console look alike: rows alternate between light and
+  tinted, on the computer and on the phone.
+- On a phone the header takes one row, alerts come first on the Live
+  page, and a rule, an account or a log takes a few lines instead of
+  half a screen. What is only needed to manage a list is left out there.
+- Rules: the condition names a fault with its description instead of the
+  search pattern behind it, which is shown when the pointer rests on it.
+  "Never matched" is no longer red; it is not a fault.
+- Audit log: the details of a long request are folded instead of filling
+  the page.
 - SNMP probe: a device that does not answer raises an alert only when
   that is switched on for it ("Alert when the device does not answer").
   It is off for all devices, also after an update, because an outage of

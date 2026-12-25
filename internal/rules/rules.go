@@ -4,7 +4,6 @@ package rules
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -79,7 +78,7 @@ type Rule struct {
 	NotifyUp    bool     `json:"notify_recovery,omitempty"` // Also notify when what went down is back; the console shows it either way
 	Absent      Duration `json:"absent,omitempty"`          // >0 means "should have appeared but did not": once a group has been seen, alert once if it does not match again for this long (count, window, cooldown, and ratio are then unused)
 
-	match, exclude *regexp.Regexp
+	match, exclude *syslog.Pattern
 	index          int // 1-based rule number, keeping the position in the configured list
 }
 
@@ -122,12 +121,12 @@ func (r *Rule) compile() error {
 	}
 	var err error
 	if r.Match != "" {
-		if r.match, err = regexp.Compile(r.Match); err != nil {
+		if r.match, err = syslog.NewPattern(r.Match); err != nil {
 			return fmt.Errorf("rule %q has an invalid match: %w", r.Name, err)
 		}
 	}
 	if r.Exclude != "" {
-		if r.exclude, err = regexp.Compile(r.Exclude); err != nil {
+		if r.exclude, err = syslog.NewPattern(r.Exclude); err != nil {
 			return fmt.Errorf("rule %q has an invalid exclude: %w", r.Name, err)
 		}
 	}
@@ -199,7 +198,10 @@ func (r *Rule) compile() error {
 	return nil
 }
 
-func (r *Rule) hit(m *syslog.Message) bool {
+func (r *Rule) hit(m *syslog.Message) bool { return r.hitFolded(m, syslog.Fold(m.Raw)) }
+
+// hitFolded is hit for holding one line against many rules: folded is syslog.Fold of its raw text.
+func (r *Rule) hitFolded(m *syslog.Message, folded string) bool {
 	if len(r.Events) > 0 {
 		ok := false
 		for _, e := range r.Events {
@@ -212,7 +214,7 @@ func (r *Rule) hit(m *syslog.Message) bool {
 			return false
 		}
 	}
-	return r.scope(m) && r.hitRest(m)
+	return r.scope(m) && r.hitRest(m, folded)
 }
 
 // scope is the rule's applicability range (device restriction); a ratio rule's denominator must satisfy it too.
@@ -244,7 +246,7 @@ func (r *Rule) baseHit(m *syslog.Message) bool {
 	return false
 }
 
-func (r *Rule) hitRest(m *syslog.Message) bool {
+func (r *Rule) hitRest(m *syslog.Message, folded string) bool {
 	if r.MaxSeverity != nil && (m.Severity > *r.MaxSeverity || m.Light != "") { // minor logs count as the lightest level
 		return false
 	}
@@ -254,10 +256,10 @@ func (r *Rule) hitRest(m *syslog.Message) bool {
 	if r.Mnemonic != "" && !strings.EqualFold(r.Mnemonic, m.Mnemonic) {
 		return false
 	}
-	if r.match != nil && !r.match.MatchString(m.Raw) {
+	if r.match != nil && !r.match.MatchFolded(m.Raw, folded) {
 		return false
 	}
-	if r.exclude != nil && r.exclude.MatchString(m.Raw) {
+	if r.exclude != nil && r.exclude.MatchFolded(m.Raw, folded) {
 		return false
 	}
 	if len(r.Conds) == 0 {
@@ -409,9 +411,10 @@ func MatchDetails(rs []Rule, m syslog.Message) ([]syslog.RuleMatch, error) {
 		return nil, err
 	}
 	var out []syslog.RuleMatch
+	folded := syslog.Fold(m.Raw)
 	for i := range rs {
 		rs[i].index = i + 1
-		if rs[i].hit(&m) {
+		if rs[i].hitFolded(&m, folded) {
 			out = append(out, syslog.RuleMatch{
 				Index:    rs[i].index,
 				Rule:     rs[i].Name,
@@ -528,11 +531,12 @@ func (e *Engine) ProcessWithMatches(m syslog.Message) ([]Alert, []syslog.RuleMat
 		keywords  []string // matched fragments, extracted outside the lock with the regex work
 	}
 	var ms []match
+	folded := syslog.Fold(m.Raw)
 	for _, r := range rs { // Regex matching is the expensive part; doing it outside the lock lets receiver goroutines run in parallel.
 		if r.Mode == "drop" {
 			continue
 		}
-		if hit, base := r.hit(&m), r.baseHit(&m); hit || base {
+		if hit, base := r.hitFolded(&m, folded), r.baseHit(&m); hit || base {
 			if hit && e.OnMatch != nil {
 				e.OnMatch(r.Name, m.Received)
 			}

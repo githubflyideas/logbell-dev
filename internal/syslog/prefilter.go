@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"regexp/syntax"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Re is a regex with keyword prefiltering.
@@ -31,9 +33,59 @@ func newRe(p string) *Re {
 	}
 	r := &Re{Regexp: re}
 	if t, err := syntax.Parse(p, syntax.Perl); err == nil {
-		r.lits = required(t.Simplify())
+		r.lits = required(t.Simplify(), false)
 	}
 	return r
+}
+
+// Pattern is a regex typed by a user, with the same prefilter. Such patterns mostly ignore case, which makes them the slowest part of handling
+// a log line: every rule has one and every line is held against all of them. The literals are therefore compared in one case, see Fold.
+type Pattern struct {
+	*regexp.Regexp
+	lits []string // folded; nil means no required literal could be derived
+}
+
+// NewPattern compiles a regex typed by a user.
+func NewPattern(p string) (*Pattern, error) {
+	re, err := regexp.Compile(p)
+	if err != nil {
+		return nil, err
+	}
+	r := &Pattern{Regexp: re}
+	if t, err := syntax.Parse(p, syntax.Perl); err == nil {
+		r.lits = required(t.Simplify(), true)
+	}
+	return r, nil
+}
+
+// MatchFolded is MatchString for a text whose Fold the caller has at hand.
+func (p *Pattern) MatchFolded(s, folded string) bool {
+	if p.lits != nil && !containsAny(folded, p.lits) {
+		return false
+	}
+	return p.MatchString(s)
+}
+
+// Fold writes a text in one case, the same for all characters a regex takes for equal when it ignores case. Lowercase alone is not enough:
+// (?i)s also matches the long s, whose lowercase is itself.
+func Fold(s string) string {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return strings.Map(foldRune, s)
+		}
+	}
+	return strings.ToLower(s)
+}
+
+func foldRune(r rune) rune {
+	least := r
+	for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+		least = min(least, f)
+	}
+	if 'A' <= least && least <= 'Z' {
+		least += 'a' - 'A'
+	}
+	return least
 }
 
 // prefilterOn exists only for tests to disable, verifying recognition results are identical with it on and off.
@@ -56,19 +108,22 @@ func containsAny(s string, lits []string) bool {
 	return false
 }
 
-// required returns the literal set of which a match must contain one; nil when it cannot be determined.
-func required(t *syntax.Regexp) []string {
+// required returns the literal set of which a match must contain one; nil when it cannot be determined. With fold the literals are for a folded text.
+func required(t *syntax.Regexp, fold bool) []string {
 	switch t.Op {
 	case syntax.OpLiteral:
+		if fold {
+			return []string{Fold(string(t.Rune))}
+		}
 		if t.Flags&syntax.FoldCase != 0 {
 			return nil // only case-sensitive patterns are handled (event regexes are already lowercased)
 		}
 		return []string{string(t.Rune)}
 	case syntax.OpCapture, syntax.OpPlus:
-		return required(t.Sub[0])
+		return required(t.Sub[0], fold)
 	case syntax.OpRepeat:
 		if t.Min >= 1 {
-			return required(t.Sub[0])
+			return required(t.Sub[0], fold)
 		}
 	case syntax.OpConcat:
 		// pick the "hardest to occur" group among the parts: longer literals and fewer alternatives occur less.
@@ -77,7 +132,7 @@ func required(t *syntax.Regexp) []string {
 		var best []string
 		score, bestLen := -1e9, 0
 		for _, c := range t.Sub {
-			if l := required(c); l != nil {
+			if l := required(c, fold); l != nil {
 				sc := float64(minEffLen(l)) - math.Log2(float64(len(l)))
 				if sc > score || sc == score && minLen(l) > bestLen {
 					best, score, bestLen = l, sc, minLen(l)
@@ -88,7 +143,7 @@ func required(t *syntax.Regexp) []string {
 	case syntax.OpAlternate:
 		var all []string
 		for _, c := range t.Sub {
-			l := required(c)
+			l := required(c, fold)
 			if l == nil {
 				return nil
 			}

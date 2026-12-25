@@ -143,3 +143,96 @@ func TestSubmatchIfGuard(t *testing.T) {
 		t.Errorf("vendor misjudged: %q", m.Vendor)
 	}
 }
+
+// Patterns as users write them, also with characters whose upper and lower case are not a pair.
+var userPatterns = []string{
+	`(?i)%asa-1-(104001|104002|105005)`, `(?i)010c0053:|010c0018:|010c0083:`, `(?i)(fan|power supply).*(fail|fault)`, `(?i)action="tunnel-down"`,
+	`(?i)SYSTEM,ha,.*,(state-change|ha2-link-change),.*(down|passive|non-functional)`, `backup completed`, `Down$`, `(?i)kernel panic|oops`,
+	`(?i)task`, `(?i)\x{17f}ession`, `(?i)[ks]tack`, `(?i)ΣΊΣΥΦΟΣ`, `(?i)端口.*DOWN`, `端口`, `(?i:Link)-Down`, `x{2,}y`, `(?i)(a|b|)c?`, `(?i)straße`, `\x{FFFD}`, `(?i)İ|ı`, `[^a]bc`, `(?s)a.b`,
+}
+
+var userTexts = []string{
+	"%ASA-1-104001: (Primary) Switching to ACTIVE", "Fan 1 FAILED", "power supply 2 Fault", "session opened", "ſeſſion opened", "SESSION", "tasK \u212a TAS\u212a", "\u212aERNEL PANIC",
+	"σίσυφος Σίσυφος", "端口 GE1/0/1 Down", "端口 down", "link-DOWN Link-Down LINK-Down", "xxy XXY xy", "", "STRASSE straße STRAẞE", "bad \xff\xfe bytes", "\uFFFD", "İstanbul ı I i",
+	"BACKUP COMPLETED", "backup completed", "system,HA,1,state-change,2,PASSIVE", "a\nb", "1bc abc",
+}
+
+func checkPattern(t *testing.T, p *Pattern, s string) {
+	t.Helper()
+	if got, want := p.MatchFolded(s, Fold(s)), p.MatchString(s); got != want {
+		t.Errorf("the prefilter changed the result of %q (literals %q) for %q: %v, want %v", p.String(), p.lits, s, got, want)
+	}
+}
+
+func TestPatternPrefilterEquivalent(t *testing.T) {
+	filtered := 0
+	for _, src := range userPatterns {
+		p, err := NewPattern(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.lits != nil {
+			filtered++
+		}
+		for _, s := range append(append(append([]string{}, userTexts...), fixtureLines...), probe...) {
+			checkPattern(t, p, s)
+		}
+	}
+	if filtered < 14 {
+		t.Errorf("only %d of %d patterns have a prefilter", filtered, len(userPatterns))
+	}
+	if _, err := NewPattern("("); err == nil {
+		t.Error("a broken pattern was accepted")
+	}
+}
+
+// FuzzPattern: whatever a user writes and a device sends, the prefilter must not change what matches.
+func FuzzPattern(f *testing.F) {
+	for i, p := range userPatterns {
+		f.Add(p, userTexts[i%len(userTexts)])
+	}
+	f.Fuzz(func(t *testing.T, src, s string) {
+		for _, v := range []string{src, "(?i)" + src} {
+			if p, err := NewPattern(v); err == nil {
+				checkPattern(t, p, s)
+			}
+		}
+	})
+}
+
+func checkIface(t *testing.T, s string) {
+	t.Helper()
+	if reIface.MatchString(s) && !mayNameIface(s) {
+		t.Errorf("the quick check misses the port name in %q", s)
+	}
+}
+
+func TestIfacePrefilterMissesNoName(t *testing.T) {
+	names := strings.Fields("HundredGigE HundredGigabitEthernet Forty-GigabitEthernet TwentyFiveGigE Twenty-Five-GigE TenGigabitEthernet TwoGigabitEthernet GigabitEthernet Gig GigE Gig-E " +
+		"FortyGigE TenGigE XGigabitEthernet FastEthernet Ethernet Eth-Trunk Port-channel Bridge-Aggregation Route-Aggregation Vlan-interface Vlaninterface Vlanif AggregatePort Tunnel " +
+		"Loopback Serial MEth 100GE 40GE 25GE 10GE XGE GE Te Gi Fa Fo Hu Twe Eth Et Po xgei gei ge xe et ae irb ethernet port trun\u212a loopbac\u212a \u017ferial")
+	for _, n := range append(names, "Gig E", "Ten Gig E", "Twenty Five Gig Ethernet") {
+		for _, sep := range []string{"", " ", "-", "_"} {
+			for _, form := range []string{"%", "x %", "(%)", "8/%"} {
+				for _, v := range []string{n, strings.ToLower(n), strings.ToUpper(n)} {
+					checkIface(t, strings.ReplaceAll(form, "%", v+sep+"1/0/24"))
+				}
+			}
+		}
+	}
+	for _, s := range []string{"", "1", "e1", "Accepted publickey for deploy from 203.0.113.9 seq1234", "10.1.2.3 -> 10.1.2.4"} {
+		if mayNameIface(s) {
+			t.Errorf("%q names no port, yet the full search would run", s)
+		}
+	}
+	for _, s := range append(append([]string{}, fixtureLines...), probe...) {
+		checkIface(t, s)
+	}
+}
+
+func FuzzIfacePrefilter(f *testing.F) {
+	for _, s := range fixtureLines {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) { checkIface(t, s) })
+}

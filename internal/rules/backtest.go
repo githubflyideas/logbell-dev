@@ -48,12 +48,13 @@ func NewBacktester(rs []Rule) (*Backtester, error) {
 // Feed supplies one historical log line (in ascending received-time order; window/cooldown semantics match the live engine).
 func (b *Backtester) Feed(m syslog.Message) {
 	dropped := b.eng.ShouldDrop(m)
+	folded := syslog.Fold(m.Raw)
 	for i := range b.rules {
 		r := &b.rules[i]
 		if dropped && r.Mode != "drop" {
 			continue
 		}
-		if r.hit(&m) {
+		if r.hitFolded(&m, folded) {
 			res := b.results[r.Name]
 			res.Matched++
 			if len(res.Samples) < 3 {

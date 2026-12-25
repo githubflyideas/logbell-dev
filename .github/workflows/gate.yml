@@ -36,6 +36,15 @@ jobs:
       - run: node scripts/check-layout.cjs && node scripts/check-ports.cjs
         env:
           NODE_PATH: scripts/e2e/node_modules
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() # what the pages looked like and what the server said when a step failed
+        with:
+          name: e2e-failure
+          path: |
+            ${{ runner.temp }}/logbell-e2e-*/*.png
+            ${{ runner.temp }}/logbell-e2e-*/server.log
+          retention-days: 7
+          if-no-files-found: ignore
   windows-test: # the Windows package is a release target, so tests must really run on Windows
     runs-on: windows-latest
     steps:

@@ -22,9 +22,9 @@
    </div>
    <div class="hint" id="drop" style="margin-top:12px"></div>
   </div>
-  <div><div class="hint" style="margin-bottom:6px">Logs per minute</div><div class="bars" id="bars" role="img" aria-label="Logs per minute, last 60 minutes"></div><div class="bars-ax"><span>60 min ago</span><span>now</span></div></div>
+  <div class="big"><div class="hint" style="margin-bottom:6px">Logs per minute</div><div class="bars" id="bars" role="img" aria-label="Logs per minute, last 60 minutes"></div><div class="bars-ax"><span>60 min ago</span><span>now</span></div></div>
  </div>
- <div class="card span4"><h2>Top 10 devices</h2><div id="hosts"></div></div>
+ <div class="card span4 big"><h2>Top 10 devices</h2><div id="hosts"></div></div>
  <div class="card span4"><div class="toolbar" style="margin-bottom:var(--s3)"><h2 style="margin:0">Alerts</h2>
    <div class="seg" role="group" aria-label="Alert filter"><button id="afNew" class="on" data-click="alertFilter" data-arg="new">Unacknowledged</button><button id="afAll" data-click="alertFilter" data-arg="all">All</button></div>
    <label id="aBatchWrap" class="hint" style="display:none;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="aSelAll" data-change="toggleAllAlerts"> Select all</label>
@@ -130,11 +130,11 @@
 </main>
 
 <main class="page" id="p-system">
- <div class="card span4" data-sec="system"><h2>Overview</h2><p>Version <span id="ovVersion" class="hint"></span></p><div class="toolbar"><label>Language <span data-lb-switch></span></label><label>Theme <span data-lb-theme></span></label></div>
+ <div class="card span4" data-sec="system"><h2>Overview</h2><p>Version <span id="ovVersion" class="hint"></span></p><div class="toolbar"><label>Language <span data-lb-switch></span></label><label>Theme <span data-lb-theme></span></label><button class="phone" data-click="logout">Sign out</button></div>
   <h3>Change password</h3>
   <div class="form"><label>Current password</label><input id="pw2_old" type="password" autocomplete="current-password">
    <label>New password</label><input id="pw2_new" type="password" autocomplete="new-password">
-   <label>Repeat</label><input id="pw2_new2" type="password" autocomplete="new-password"></div>
+   <label>Repeat new password</label><input id="pw2_new2" type="password" autocomplete="new-password"></div>
   <p class="hint">12+ characters from three of upper case, lower case, digits and symbols, not containing the username. You will need to sign in again.</p><div id="pw2_err" class="bad"></div>
   <div class="toolbar"><button class="btn-p" data-click="changePwInline">Save</button></div></div>
  <div class="card span4" id="sys-webtls" data-sec="system"><h2>Console HTTPS</h2>
@@ -342,7 +342,7 @@
  <h2 style="font-size:16px;color:var(--fg)" id="pwTitle">Change password</h2>
  <div class="form"><label>Current password</label><input id="pw_old" type="password" autocomplete="current-password">
   <label>New password</label><input id="pw_new" type="password" autocomplete="new-password">
-  <label>Repeat</label><input id="pw_new2" type="password" autocomplete="new-password"></div>
+  <label>Repeat new password</label><input id="pw_new2" type="password" autocomplete="new-password"></div>
  <p class="hint">12+ characters from three of upper case, lower case, digits and symbols, not containing the username. You will need to sign in again.</p><div id="pw_err" class="bad"></div>
  <div class="toolbar" style="justify-content:flex-end"><button id="pwCancel" data-click="closeDlg" data-arg="dlgPw">Cancel</button><button class="btn-p" data-click="changePw">Save</button></div>
 </form></dialog>

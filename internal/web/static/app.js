@@ -2,7 +2,9 @@ const LBF=(k,...a)=>LB.f(k,...a);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // Times always display as 2026-12-09 23:28:37 (local timezone); they do not turn into 12/9/2026-style forms with the browser language.
-const p2=n=>String(n).padStart(2,'0'),t=s=>{const d=new Date(s);return isNaN(d)||d.getFullYear()<2000?'-':`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`};
+// Between right-to-left words the browser would turn 2026-12-25 into 25-12-2026, so there a time is marked as one left-to-right piece.
+const ltr=s=>document.documentElement.dir==='rtl'?'\u2066'+s+'\u2069':s;
+const p2=n=>String(n).padStart(2,'0'),t=s=>{const d=new Date(s);return isNaN(d)||d.getFullYear()<2000?'-':ltr(`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`)};
 // Log levels display in Chinese (the Huawei documentation terms), with the original syslog name on hover; "critical" is not called "alert", to avoid confusion with this product alerts.
 const LVN={emerg:'Emergency',alert:'Alert',crit:'Critical',error:'Error',warning:'Warning',notice:'Notice',info:'Info',debug:'Debug'};
 const lv=l=>`<span class="lv lv-${esc(l)}" title="${esc(l)}">${esc(LVN[l]||l)}</span>`;
@@ -89,7 +91,7 @@ function matchBoxHtml(matches){
   const kws=(x.keywords&&x.keywords.length)?' '+LB.tr('Keywords:')+' '+x.keywords.map(k=>'<mark class="kw-hl">'+esc(k)+'</mark>').join(' '):'';
   const det=x.push_detail?`<span class="hint">· ${esc(x.push_detail)}</span>`:'';
   return `<div class="lmatch-item"><span class="rule-idx">#${esc(x.index||'?')}</span><b>${esc(x.rule)}</b>${modeTag}${pushBadge(x)}${kws}${det}</div>`}).join('')}
-function row(m){HLOGS.set(m.id,m);return `<tr class="hrow${m.light?' light':''}" id="hr${m.id}" data-click="toggleHistLog" data-arg="${m.id}"><td>${t(m.received)}</td><td>${logHost(m)}</td><td>${lvm(m)}</td><td>${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}</td><td class="raw">${rowBadges(m)}<span translate="no">${esc(m.message)}</span></td></tr>`}
+function row(m){HLOGS.set(m.id,m);return `<tr class="hrow${m.light?' light':''}" id="hr${m.id}" data-click="toggleHistLog" data-arg="${m.id}"><td class="nw">${t(m.received)}</td><td class="main">${logHost(m)}</td><td>${lvm(m)}</td><td>${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}</td><td class="raw">${rowBadges(m)}<span translate="no">${esc(m.message)}</span></td></tr>`}
 function match(m){const q=$('q').value.toLowerCase(),h=$('host').value,rl=$('log_rule').value;
  return (m.light?7:m.severity)<=+$('sev').value&&(!h||m.host===h||m.source===h)&&(!q||m.raw.toLowerCase().includes(q))&&(!rl||(m.matches||[]).some(x=>x.rule===rl))}
 // ---------- Live page: status overview, alert cards, log stream ----------
@@ -99,7 +101,7 @@ const ICON={
  warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8.5v4.5M12 16.7h.01"/><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
  idle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>'};
 // Log times in the stream show only hh:mm:ss, with the date added when not today; the full time is in the title and details.
-const tt=s=>{const d=new Date(s);if(isNaN(d))return '-';const n=new Date();return d.toDateString()===n.toDateString()?`${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`:`${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`};
+const tt=s=>{const d=new Date(s);if(isNaN(d))return '-';const n=new Date();return d.toDateString()===n.toDateString()?`${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`:ltr(`${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`)};
 // Alert raw text often carries a <189>Dec 10 15:10:16-style header, which is noise on the card, so strip it; opening the alert still shows the full raw text.
 const cleanLine=s=>String(s||'').replace(/(^|: )<\d+>\s*(?:[A-Z][a-z]{2}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+)?/gm,'$1').replace(/^[A-Z][a-z]{2}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+/gm,'');
 function lrow(m,fresh){LOGS.set(m.id,m);
@@ -146,14 +148,14 @@ function clearLogFilter(){$('q').value='';$('host').value='';$('sev').value='7';
 // When the reader has scrolled down, expanded an entry, or paused, new logs no longer insert at the top and push content away; they only count up, and are filled in on returning to the top or clicking "back to latest".
 const held=()=>{const s=$('logs');return !$('follow').checked||s.scrollTop>6||!!s.querySelector('.lrow.open')};
 function updateHold(){const b=$('pausebar'),paused=!$('follow').checked,open=!!$('logs').querySelector('.lrow.open'),scrolled=$('logs').scrollTop>6;
- if(!(paused||open||scrolled)){b.classList.remove('on');if(BUF)loadLogs();return}
+ if(!(paused||open||scrolled)){b.classList.remove('on');if(BUF||GAP)loadLogs();return}
  b.classList.add('on');
  $('pauseTxt').innerHTML='<span>'+(paused?'Paused':open?'A log is expanded':'Browsing older logs')+'</span> · '+(BUF?'<b>'+BUF+'</b> <span>new logs</span>':'<span>new logs are held back</span>')}
 function logTop(){const s=$('logs');s.querySelectorAll('.lrow.open').forEach(e=>toggleLog(+e.id.slice(2)));$('follow').checked=true;s.scrollTop=0;BUF=0;loadLogs()}
 // Only the latest search may draw: an earlier one that takes longer would otherwise replace it.
 let LOGS_SEQ=0,LOGS_TIMER=0;
 function searchLogs(){clearTimeout(LOGS_TIMER);LOGS_TIMER=setTimeout(loadLogs,250)}
-async function loadLogs(){clearTimeout(LOGS_TIMER);const seq=++LOGS_SEQ,p=new URLSearchParams({q:$('q').value,host:$('host').value,max_severity:$('sev').value,rule:$('log_rule').value});BUF=0;
+async function loadLogs(){clearTimeout(LOGS_TIMER);const seq=++LOGS_SEQ,p=new URLSearchParams({q:$('q').value,host:$('host').value,max_severity:$('sev').value,rule:$('log_rule').value});BUF=0;GAP=false;
  const got=await get('/api/v1/logs?'+p);if(seq!==LOGS_SEQ)return;
  const rows=got.slice(0,MAXROWS);LOGS=new Map();BUF=0;
  $('logs').innerHTML=rows.map(m=>lrow(m)).join('')||`<div class="lempty">${$('q').value||$('host').value||$('sev').value!=='7'||$('log_rule').value?'No logs match':'No logs yet'}</div>`;
@@ -207,11 +209,11 @@ function renderHero(s,ig,idle){const recent=ALERTS.filter(x=>!x.recovered&&!x.sh
  if(idle){k='idle';icon=ICON.idle;title='Awaiting logs';sub='No incoming logs yet. Verify the listen address under System › Receive.'}
  else if(crit.length||HEALTH.status==='fail'){k='crit';icon=ICON.warn;
   if(crit.length){title=LBF('{1} critical alerts',crit.length);sub=`${LBF('Latest:')} <b translate="no">${esc(LB.tr(crit[0].rule))}</b> · ${esc(crit[0].key||crit[0].host||'')} · ${ago(crit[0].time)}`}
-  else{title='Logbell itself is unavailable';sub=bad.map(c=>HN[c.name]||esc(c.name)).join(', ')+' · <a href="#system">View details</a>'}}
+  else{title='Logbell itself has a fault';sub=selfTrouble(bad)}}
  else if(open.length||still.length||HEALTH.status==='degraded'){k='warn';icon=ICON.warn;
   if(open.length){title=LBF('{1} alerts need attention',open.length);sub=`${LBF('Latest:')} <b translate="no">${esc(LB.tr(open[0].rule))}</b> · ${esc(open[0].key||open[0].host||'')} · ${ago(open[0].time)}`}
   else if(still.length){title=LBF('{1} problems are not over yet',still.length);sub=`${LBF('Latest:')} <b translate="no">${esc(LB.tr(still[0].rule))}</b> · ${esc(still[0].key||still[0].host||'')} · ${ago(still[0].last_seen)} · <a href="#incidents">${LB.tr('View incidents')}</a>`}
-  else{title='Logbell itself needs attention';sub=bad.map(c=>HN[c.name]||esc(c.name)).join(', ')+' · <a href="#system">View details</a>'}}
+  else{title='Logbell itself needs attention';sub=selfTrouble(bad)}}
  const h=$('hero');h.className='card span4 hero '+k;$('orb').innerHTML=icon;$('heroT').textContent=title;$('heroS').innerHTML=sub;
  $('nalerts').textContent=recent.length;$('kAl').classList.toggle('bad',open.length>0)}
 let REFRESH_SEQ=0;
@@ -224,7 +226,8 @@ async function refresh(){
  INC.open=inc.incidents;const n=inc.stats.firing;$('incN').hidden=!n;$('incN').textContent=n>99?'99+':n;document.title=(n?'('+n+') ':'')+'Logbell';
  if(location.hash==='#incidents')loadIncidents();
  ALERTS=a;$('total').textContent=s.total;
- $('drop').innerHTML=ig.dropped+ig.kernel_dropped?`<span class="bad">${LBF('Dropped in total {1} (received {2})',ig.dropped+ig.kernel_dropped,ig.received)}</span>`:LBF('{1} received since start, none dropped',ig.received);
+ $('drop').innerHTML=ig.dropped+ig.kernel_dropped?`<span class="bad">${LBF('Dropped in total {1} (received {2})',ig.dropped+ig.kernel_dropped,ig.received)}</span>`:LBF(ig.store_dropped?'{1} received since start':'{1} received since start, none dropped',ig.received);
+ if(ig.store_dropped)$('drop').insertAdjacentHTML('beforeend','<br><span class="bad">'+LBF('{1} logs could not be saved; alerts were not affected',ig.store_dropped)+'</span>');
  if(ig.filtered)$('drop').insertAdjacentHTML('beforeend','<br>'+LBF('{1} dropped by rules',ig.filtered));
  if(ig.unrecognized)$('drop').insertAdjacentHTML('beforeend',`<br><a href="#archive">${LB.tr('Unrecognized')} ${ig.unrecognized} </a>`);
  const idle=ig.received===0&&!s.total&&!s.any;
@@ -292,6 +295,8 @@ async function loadMuteOptions(){if(Date.now()-MUTE_OPT_AT<60000)return;MUTE_OPT
   const rn=[...new Set((rules||[]).map(r=>r.name).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
   const hostMap=new Map((srcs||[]).map(x=>[x.host||x.source,x]));
   for(const d of devs||[]){const v=d.name||d.addr;if(v&&!hostMap.has(v))hostMap.set(v,{host:v,source:d.addr})}
+  // a source is known by its latest device only; behind a relay there are many, so those seen in alerts and logs are offered as well
+  for(const x of[...ALERTS,...INC.open,...LOGS.values()])if(x.host&&!hostMap.has(x.host))hostMap.set(x.host,{});
   const hosts=[...hostMap.entries()].filter(([v])=>v).sort((a,b)=>a[0].localeCompare(b[0],'zh-CN'));
   const sig=JSON.stringify([rn,hosts.map(([v])=>v)]);if(sig===MUTE_OPT_SIG)return;MUTE_OPT_SIG=sig;
   const fill=(id,all,items)=>{const el=$(id),cur=el.value;el.innerHTML='<option value="">'+all+'</option>'+items.map(([v,l])=>'<option value="'+esc(v)+'">'+esc(l)+'</option>').join('');el.value=[...el.options].some(o=>o.value===cur)?cur:''};
@@ -332,15 +337,22 @@ async function createMute(){const v=$('m_dur').value;let mins;
 async function delMute(id){if(!await confirmD('End this maintenance window early? Matching alerts will notify again.'))return;
  try{await api('DELETE','/api/v1/mutes?id='+id);loadHandling()}catch(e){toast(e.message,'bad')}}
 ['q','host','sev','log_rule'].forEach(id=>$(id).addEventListener('input',searchLogs));
-function connect(){const es=new EventSource('/api/v1/stream');let lost=false;
- es.onerror=()=>{lost=true}; // the browser connects again by itself; what arrived in between has to be fetched
- es.onopen=()=>{if(lost){lost=false;if(!held())loadLogs()}};
+// The pushed logs take one connection for as long as they are wanted, and over plain HTTP a browser opens only six to one server, all tabs together.
+// So only a tab that shows the Live page right now holds one; if every tab did, the seventh would never load.
+let ES=null,GAP=false; // GAP: logs may have arrived that this page was not told of
+function stream(){
+ if(document.hidden||!$('p-mon').classList.contains('on')){if(ES){ES.close();ES=null;GAP=true}return}
+ if(ES)return;
+ const es=ES=new EventSource('/api/v1/stream');
+ es.onerror=()=>{GAP=true;if(es.readyState===EventSource.CLOSED&&ES===es){ES=null;setTimeout(stream,5000)}}; // mostly the browser connects again by itself, but not after an error page
+ es.onopen=()=>{if(GAP&&!held())loadLogs()};
  // Live-pushed logs are not stored yet and have no server id: give them a local negative id so the row can expand, copy, and create rules (details use only the log itself)
  es.onmessage=e=>{const m=JSON.parse(e.data);if(!match(m))return;m.id=--LID;
   if(held()){BUF++;updateHold();return}
   INQ.push(m);if(!RAF)RAF=requestAnimationFrame(flushLogs)}}
 $('follow').addEventListener('change',()=>{if($('follow').checked){BUF=0;loadLogs()}else updateHold()});
-$('logs').addEventListener('scroll',()=>{if(!held()&&BUF)loadLogs();else if(BUF)updateHold()},{passive:true});
+document.addEventListener('visibilitychange',stream);
+$('logs').addEventListener('scroll',()=>{if(!held()&&(BUF||GAP))loadLogs();else if(BUF)updateHold()},{passive:true});
 $('logs').addEventListener('keydown',e=>{const r=e.target.closest&&e.target.closest('.lrow');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggleLog(+r.id.slice(2))}});
 
 // ---------- Page switching ----------
@@ -357,7 +369,7 @@ function route(){const hash=(location.hash||'#mon').slice(1);
  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+(sys?'system':h)));
  if(sys)document.querySelectorAll('#p-system [data-sec]').forEach(c=>c.classList.toggle('sec-off',c.dataset.sec!==h));
  if(h!=='mon'){const bw=$('aBatchWrap'),bb=$('aBatchBtn');if(bw)bw.style.display='none';if(bb)bb.style.display='none'}
- if(h==='rules')loadRules();if(h==='notify')loadTargets();if(h==='ports')loadPortMon();if(h==='monitored')loadMonitored();if(h==='users')loadUsers();if(h==='audit')loadAudit();if(sys)loadSys();if(h==='incidents')loadIncidents();if(h==='history')histInit()}
+ if(h==='rules')loadRules();if(h==='notify')loadTargets();if(h==='ports')loadPortMon();if(h==='monitored')loadMonitored();if(h==='users')loadUsers();if(h==='audit')loadAudit();if(sys)loadSys();if(h==='incidents')loadIncidents();if(h==='history')histInit();stream()}
 addEventListener('hashchange',route);
 const send=api;
 
@@ -367,7 +379,7 @@ const SEV=['emerg','alert','crit','error','warning','notice','info','debug'];
 const SVN={critical:'Critical',warning:'Warning',info:'Info'};
 const FIELDS={interface:'Port',port_desc:'Port description',state:'State up/down',src_ip:'Source IP (login)',user:'Username',status:'HTTP status',
  method:'HTTP method',path:'URL path',client_ip:'Client IP',duration_ms:'Duration ms',upstream:'Upstream',upstream_status:'Upstream status',
- backend:'Backend',server:'Backend server',host:'Device name',source:'Source IP',vendor:'Vendor format',module:'Module',mnemonic:'Mnemonic',
+ backend:'Backend',server:'Backend server',host:'Device name',source:'Source address',vendor:'Vendor format',module:'Module',mnemonic:'Mnemonic',
  message:'Message',raw:'Log text',severity:'Level number 0-7',level:'Level name',neighbor:'Neighbor'};
 async function catalog(){if(!CAT){CAT=await get('/api/v1/catalog');CAT.by=Object.fromEntries(CAT.events.map(e=>[e.id,e]));
  $('fieldList').innerHTML=Object.entries(FIELDS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}return CAT}
@@ -376,7 +388,7 @@ const evKw=id=>CAT&&CAT.by[id]?(CAT.by[id].keywords||CAT.by[id].hint||''):'';
 function condHtml(x){
  const parts=[];
  if(x.events&&x.events.length){
-  const evs=x.events.map(id=>{const k=evKw(id);return '<b>'+esc(evName(id))+'</b>'+(k?' <code class="kw-inline">'+esc(k)+'</code>':'')}).join('<br>');
+  const evs=x.events.map(id=>{const k=evKw(id),h=CAT?.by[id]?.hint;return '<b title="'+esc(k)+'">'+esc(evName(id))+'</b>'+(h?' <span class="hint">'+esc(LB.tr(h))+'</span>':'')}).join('<br>');
   parts.push(evs);
  }
  if(x.conds&&x.conds.length){parts.push(x.conds.map(c=>esc((FIELDS[c.field]||c.field)+' '+(CAT?CAT.ops[c.op]:c.op)+(c.value?' '+c.value:''))).join('; '))}
@@ -413,8 +425,8 @@ function renderRules(){const ro=ME.role==='viewer';$('tplBtn').hidden=$('newRule
   return c*RULE_SORT.dir});
  $('ruleTbl').innerHTML='<tr>'+th('seq','No.','width:52px')+th('enabled','Enabled','width:50px')+th('name','Name')+th('mode','Mode')+th('severity','Level')+th('cond','Conditions')+th('trig','Trigger')+th('cooldown','Cooldown')+th('health','Health (7d)')+'<th style="width:110px"></th></tr>'+
  rows.map(({x,i})=>`<tr class="${x.enabled?'':'row-off'}"><td><span class="rule-idx">#${i+1}</span></td><td><input type="checkbox" ${x.enabled?'checked':''} ${ro?'disabled':''} data-change="toggleRule" data-arg="${i}" data-checked></td>
- <td>${esc(LB.tr(x.name))}</td><td><span class="tag mode-${ruleModeOf(x)}">${MODE_SHORT[ruleModeOf(x)]}</span></td><td>${x.mode==='drop'?'-':`<span class="lv sv-${esc(x.severity||'warning')}">${SVN[x.severity||'warning']}</span>`}</td><td>${condHtml(x)}</td><td>${x.mode==='drop'?'Drop on match':trig(x)}</td><td>${x.mode==='drop'?'-':(!x.cooldown||x.cooldown==='0s'?'<span class="hint">No silence</span>':esc(durText(x.cooldown)))}</td><td>${healthCell(RULE_HEALTH[x.name])}</td>
- <td>${ro?'':`<button data-click="openRule" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delRule" data-arg="${i}">Delete</button>`}</td></tr>`).join('');
+ <td class="main">${esc(LB.tr(x.name))}</td><td class="mg"><span class="tag mode-${ruleModeOf(x)}">${MODE_SHORT[ruleModeOf(x)]}</span></td><td>${x.mode==='drop'?'-':`<span class="lv sv-${esc(x.severity||'warning')}">${SVN[x.severity||'warning']}</span>`}</td><td class="wide">${condHtml(x)}</td><td class="mg">${x.mode==='drop'?'Drop on match':trig(x)}</td><td class="mg">${x.mode==='drop'?'-':(!x.cooldown||x.cooldown==='0s'?'<span class="hint">No silence</span>':esc(durText(x.cooldown)))}</td><td>${healthCell(RULE_HEALTH[x.name])}</td>
+ <td>${ro?'':`<button data-click="openRule" data-arg="${i}">Edit</button> <button class="btn-d mg" data-click="delRule" data-arg="${i}">Delete</button>`}</td></tr>`).join('');
  if(TPL&&!$('tplBox').hidden)renderTpl();
  if(RULE_NEW){const i=RULES.findIndex(x=>x.name===RULE_NEW),b=$('ruleTbl').querySelector(`[data-click=openRule][data-arg="${i}"]`);RULE_NEW='';
   if(b){const r=b.closest('tr');r.classList.add('row-new');r.scrollIntoView({block:'center'})}}} // show where the rule just saved has gone
@@ -434,7 +446,7 @@ async function addTpl(i){const x=structuredClone(TPL[i].rule);x.enabled=true;try
 const lostDefaults=rs=>{const have=new Set(rs.map(r=>r.name));return TPL.filter(x=>x.default_on&&!have.has(x.rule.name)).map(x=>({...structuredClone(x.rule),enabled:true}))};
 async function addDefaults(){let n=0;try{await saveRules(rs=>{const add=lostDefaults(rs);n=add.length;return[...rs,...add]});toast(LBF('Added {1} rules',n))}catch(e){toast(e.message,'bad')}}
 function healthCell(h){if(!h)return '<span class="mut">-</span>';
- const flag={never_matched:'<span class="bad">Never matched</span>',frequent:'<span class="bad">Firing often</span>',shadow:'<span class="tag">Shadow accumulating</span>'};
+ const flag={never_matched:'<span class="hint">Never matched</span>',frequent:'<span class="txt-warn">Firing often</span>',shadow:'<span class="tag">Shadow accumulating</span>'};
  return LB.tr('Matched')+' '+h.matches_7d+' · '+LB.tr('Alerts')+' '+h.alerts_7d+(h.shadow_7d?' · '+LB.tr('Shadow')+' '+h.shadow_7d:'')+
   (h.last_match?'<br><span class="hint">'+LB.tr('Last match')+' '+t(h.last_match)+'</span>':'')+
   (h.flags&&h.flags.length?'<br>'+h.flags.map(f=>flag[f]||esc(f)).join(' '):'')}
@@ -687,8 +699,8 @@ async function tryLine(){await catalog();try{const d=await send('POST','/api/v1/
 let TARGETS=[],EDIT_T=null,NTYPES=null,NTYPES_P=null;const TN={dingtalk:'DingTalk',feishu:'Feishu',wecom:'WeCom',webhook:'Webhook',mail:'Email (local)',smtp:'Email (SMTP)'};
 async function loadTargets(){loadNtypes();loadDigest();dlStart();TARGETS=await get('/api/v1/notify');
  $('ntTbl').innerHTML=TARGETS.length?'<tr><th style="width:50px">Enabled</th><th>Name</th><th>Type</th><th>Address</th><th>Delivery</th><th style="width:110px"></th></tr>'+
- TARGETS.map((x,i)=>`<tr class="${x.enabled?'':'row-off'}"><td><input type="checkbox" ${x.enabled?'checked':''} data-change="toggleT" data-arg="${i}" data-checked></td><td>${esc(x.name)}${x.mode==='shadow'?' <span class="tag">Shadow</span>':''}</td><td>${TN[x.type]||esc(x.type)}</td>
- <td class="raw">${esc(ntAddr(x))}</td><td><div id="nts${i}">${ntState(x.status,i)}</div></td><td><button data-click="editTarget" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delT" data-arg="${i}">Delete</button></td></tr>`).join('')
+ TARGETS.map((x,i)=>`<tr class="${x.enabled?'':'row-off'}"><td><input type="checkbox" ${x.enabled?'checked':''} data-change="toggleT" data-arg="${i}" data-checked></td><td class="main">${esc(x.name)}${x.mode==='shadow'?' <span class="tag">Shadow</span>':''}</td><td>${TN[x.type]||esc(x.type)}</td>
+ <td class="raw">${esc(ntAddr(x))}</td><td><div id="nts${i}">${ntState(x.status,i)}</div></td><td><button data-click="editTarget" data-arg="${i}">Edit</button> <button class="btn-d mg" data-click="delT" data-arg="${i}">Delete</button></td></tr>`).join('')
  :'<tr><td class="mut">No notification channels yet. Alerts only show in the console; click “Add channel” to configure DingTalk / Feishu / WeCom / Telegram / Slack / email and more.</td></tr>'}
 function ntAddr(x){if(x.url)return x.url.replace(/(token|key)=([^&]{4})[^&]*/i,'$1=$2****');const p=x.params||{};return Object.keys(p).filter(k=>!/token|key|secret|url|spt/i.test(k)).map(k=>p[k]).join(' · ').slice(0,80)}
 // What became of the messages, as far as the delivery log goes back: whoever opens this page wants to know whether alerts arrive.
@@ -696,7 +708,7 @@ function ntState(s,i){if(!s||!(s.sent||s.failed))return '<span class="hint">Noth
  const n='<span class="hint">'+LBF('{1} delivered, {2} failed',s.sent,s.failed)+'</span> <button class="lnk" data-click="dlOfChannel" data-arg="'+i+'">Show</button>',err=s.last_error?'<br><span class="hint" translate="no">'+esc(s.last_error)+'</span>':'';
  if(s.down)return '<span class="bad">Not delivering</span> '+n+err;
  const ok=new Date(s.last_ok||0),bad=new Date(s.last_fail||0);
- return bad>ok?'<span class="txt-warn">Last message failed</span> '+n+err:'<span class="ok">OK</span> '+n+'<br><span class="hint">'+LB.tr('Last delivered')+' '+ago(s.last_ok)+'</span>'}
+ return bad>ok?'<span class="txt-warn">Last message failed</span> '+n+err:'<span class="ok">Normal</span> '+n+'<br><span class="hint">'+LB.tr('Last delivered')+' '+ago(s.last_ok)+'</span>'}
 // The state of the channels moves on while the page is open. The list itself is drawn anew only when it was changed.
 async function ntLive(){const ts=await get('/api/v1/notify');if(!same(ts.map(bare),TARGETS.map(bare))){if(!$('dlgNt').open)loadTargets();return}
  ts.forEach((x,i)=>{const c=$('nts'+i);if(!c||same(x.status,TARGETS[i].status))return;c.innerHTML=ntState(x.status,i)});TARGETS=ts}
@@ -865,7 +877,11 @@ async function dlAlerts(more){const p=DL.rows.find(p=>dlKey(p)===DL.open);if(!p)
 $('dlList').addEventListener('keydown',e=>{const r=e.target.closest('.drow');if(r&&e.target===r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();dlOpen(+r.dataset.arg)}});
 
 // ---------- System ----------
-const HN={storage:'Storage',audit_write:'Audit log writes',syslog_listener:'Syslog listener',processing_queue:'Processing backlog',audit_integrity:'Audit log integrity',notify_channels:'Notifications',inputs:'Inputs',syslog_tls:'Syslog TLS listener',disk:'Executable directory',archive_disk:'Archive disk space',archive:'Log archive writes'};
+const HN={storage:'Storage',audit_write:'Audit log writes',syslog_listener:'Syslog listener',processing_queue:'Processing backlog',audit_integrity:'Audit log integrity',notify_channels:'Notifications',inputs:'Inputs',syslog_tls:'Syslog TLS listener',disk:'Program disk space',archive_disk:'Archive disk space',archive:'Log archive writes'};
+// the page that shows more about a failing check
+const HPAGE={audit_write:'audit',audit_integrity:'audit',notify_channels:'notify',syslog_listener:'receive',inputs:'receive',syslog_tls:'receive'};
+function selfTrouble(bad){const page=HPAGE[bad[0]?.name]||'archive',nav=document.querySelector(`#sub a[href="#${page}"]`),why=bad.map(c=>(/latest error: (.+)/.exec(c.detail)||[])[1]).find(Boolean);
+ return bad.map(c=>esc(LB.tr(HN[c.name]||c.name))).join(' · ')+(why?': <span translate="no">'+esc(why)+'</span>':'')+(nav&&nav.style.display!=='none'?' · <a href="#'+page+'">View details</a>':'')}
 function fmtBytes(n){
  if(!Number.isFinite(n)||n<0)return '—';
  const units=['B','KiB','MiB','GiB','TiB','PiB'];
@@ -876,7 +892,7 @@ function fmtBytes(n){
 function diskSummary(a){
  if(!a.disk_known)return '<span class="bad">Disk space unavailable</span>';
  const pct=a.free_pct>0&&a.free_pct<0.1?'&lt;0.1':a.free_pct.toFixed(1);
- return '<span class="'+(a.disk_low?'bad':'ok')+'">'+pct+'% ('+fmtBytes(a.free_bytes)+' / '+fmtBytes(a.total_bytes)+')</span>'
+ return '<span class="'+(a.disk_low?'bad':'ok')+'">'+LBF('{1}% free ({2} / {3})',pct,fmtBytes(a.free_bytes),fmtBytes(a.total_bytes))+'</span>'
 }
 function volumeRow(label,v){
  return v?`<tr><th>${label}</th><td><code>${esc(v.dir||'—')}</code> · ${diskSummary(v)}</td></tr>`:''
@@ -893,9 +909,9 @@ async function loadSys(){
   `<tr><th>Searchable here</th><td>${a.db_retention_days?LBF('Last {1} days',a.db_retention_days):LB.tr('All (never pruned)')}; ${LB.tr('older logs are in the archive files')}</td></tr>`+
   (a.errors?`<tr><th>Write failures</th><td class="bad">${LBF('{1} times: {2}',a.errors,esc(a.last_error||''))}</td></tr>`:'')}catch(e){$('archDir').textContent='—';$('archTbl').innerHTML='<tr><td class="bad">Archive information unavailable</td></tr>'}
  const srcs=await get('/api/v1/sources');
- $('srcTbl').innerHTML=srcs&&srcs.length?'<tr><th>Source</th><th>Device name</th><th>Last 24h</th><th>Last seen</th><th>Status</th><th>Silence threshold</th></tr>'+srcs.map(x=>`<tr><td>${esc(x.source)}</td><td>${esc(x.host||'-')}</td><td>${x.count_24h} </td><td>${t(x.last_seen)}</td><td>${x.silent?'<span class="bad">Silent</span>':'<span class="ok">OK</span>'}</td><td><select data-change="srcThreshold" data-arg="${esc(x.source)}">${srcThresholdOptions(x)}</select></td></tr>`).join(''):'<tr><td class="hint">No logs received yet</td></tr>';
+ $('srcTbl').innerHTML=srcs&&srcs.length?'<tr><th>Source</th><th>Device name</th><th>Last 24h</th><th>Last seen</th><th>Status</th><th>Silence threshold</th></tr>'+srcs.map(x=>`<tr><td class="main">${esc(x.source)}</td><td>${esc(x.host||'-')}</td><td>${x.count_24h} </td><td>${t(x.last_seen)}</td><td>${x.silent?'<span class="bad">Silent</span>':'<span class="ok">Normal</span>'}</td><td><select data-change="srcThreshold" data-arg="${esc(x.source)}">${srcThresholdOptions(x)}</select></td></tr>`).join(''):'<tr><td class="hint">No logs received yet</td></tr>';
  const u=await get('/api/v1/unrecognized');
- $('unkTbl').innerHTML=u.length?'<tr><th>Source</th><th>Device name</th><th>Inputs</th><th>Count</th><th>Last seen</th><th>Recent samples</th></tr>'+u.map(x=>`<tr><td>${esc(x.source)}</td><td>${esc(x.host||'-')}</td><td>${esc(x.input)}</td><td>${x.count}</td><td>${t(x.last)}</td><td class="raw">${x.sample.map(esc).join('<br>')}</td></tr>`).join(''):'<tr><td class="hint">No unrecognized logs</td></tr>'}
+ $('unkTbl').innerHTML=u.length?'<tr><th>Source</th><th>Device name</th><th>Inputs</th><th>Count</th><th>Last seen</th><th>Recent samples</th></tr>'+u.map(x=>`<tr><td class="main">${esc(x.source)}</td><td>${esc(x.host||'-')}</td><td>${esc(x.input)}</td><td>${x.count}</td><td>${t(x.last)}</td><td class="raw">${x.sample.map(esc).join('<br>')}</td></tr>`).join(''):'<tr><td class="hint">No unrecognized logs</td></tr>'}
 // The address switches should use is computed by the server (when the console was opened via localhost, substitute this machine LAN IP); when it cannot be computed, prompt for this machine IP, never localhost.
 function sendHostOf(x){return (x&&x.send_host)||'this server\'s IP'}
 var LXTARGET=null,LXTIMER=null;
@@ -980,9 +996,9 @@ async function changePw(){if($('pw_new').value!==$('pw_new2').value){$('pw_err')
 function genPw(){const cs='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789-_!@#%',a=crypto.getRandomValues(new Uint8Array(16));return [...a].map(x=>cs[x%cs.length]).join('')+'a1A-'}
 let USERS=[],editingU=-1;
 async function loadUsers(){USERS=(await get('/api/v1/users')).users;
- $('userTbl').innerHTML='<tr><th>Username</th><th>Role</th><th>Status</th><th>Last sign-in</th><th>Password changed</th><th></th></tr>'+USERS.map((u,i)=>`<tr class="${u.disabled?'row-off':''}"><td>${esc(u.name)}</td><td>${{admin:'Admin',operator:'Operator',viewer:'Viewer'}[u.role]}</td>
- <td>${u.disabled?'Disabled':u.must_change?'Must change password':'OK'}</td><td>${u.last_login&&!u.last_login.startsWith('0001')?t(u.last_login):'-'}</td><td>${t(u.pass_changed)}</td>
- <td><button data-click="editUser" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delUser" data-arg="${i}">Delete</button></td></tr>`).join('')}
+ $('userTbl').innerHTML='<tr><th>Username</th><th>Role</th><th>Status</th><th>Last sign-in</th><th>Password changed</th><th></th></tr>'+USERS.map((u,i)=>`<tr class="${u.disabled?'row-off':''}"><td class="main" translate="no">${esc(u.name)}</td><td>${{admin:'Admin',operator:'Operator',viewer:'Viewer'}[u.role]}</td>
+ <td>${u.disabled?'Disabled':u.must_change?'Must change password':'Normal'}</td><td>${u.last_login&&!u.last_login.startsWith('0001')?t(u.last_login):'-'}</td><td class="mg">${t(u.pass_changed)}</td>
+ <td><button data-click="editUser" data-arg="${i}">Edit</button> <button class="btn-d mg" data-click="delUser" data-arg="${i}">Delete</button></td></tr>`).join('')}
 function editUser(i){editingU=i;const u=i<0?{role:'viewer'}:USERS[i];$('uTitle').textContent=i<0?'New account':LBF('Edit account {1}',u.name);
  $('u_name').value=u.name||'';$('u_name').disabled=i>=0;$('u_role').value=u.role;$('u_dis').checked=!!u.disabled;$('u_pw').value=i<0?genPw():'';
  $('u_pwl').textContent=i<0?'Initial password':'Reset password';$('u_pw').placeholder=i<0?'':'Leave empty to keep';$('u_err').textContent='';dlgUser.showModal()}
@@ -990,26 +1006,27 @@ async function saveUser(){const b={name:$('u_name').value.trim(),role:$('u_role'
  try{await api(editingU<0?'POST':'PUT','/api/v1/users',b);dlgUser.close();loadUsers()}catch(e){$('u_err').textContent=e.message}}
 async function delUser(i){if(!await confirmD(LBF('Delete account {1}?',USERS[i].name)))return;try{await api('DELETE','/api/v1/users?name='+encodeURIComponent(USERS[i].name));loadUsers()}catch(e){toast(e.message,'bad')}}
 // Audit details: render the request content as "field: value", long lists as counts only, and the raw text under "raw content", instead of pasting whole JSON into the table.
-const AK={name:'Name',role:'Role',user:'Accounts',username:'Accounts',password:'Password',new_password:'New password',old_password:'Current password',expires_days:'Days valid',scope:'Permission scope',
+const AK={name:'Name',role:'Role',user:'Username',username:'Username',password:'Password',new_password:'New password',old_password:'Current password',expires_days:'Days valid',scope:'Permission scope',
  rule:'Rule',key:'Object',comment:'Note',reason:'Reason',host:'Devices',hours:'Duration (hours)',minutes:'Duration (minutes)',url:'Address',addr:'Address',enabled:'Enabled',disabled:'Disabled',
  source:'Source',threshold_min:'Silence threshold (minutes)',type:'Type',secret:'Secret',community:'Community',version:'Version',id:'ID'};
 const AV={viewer:'Viewer',operator:'Operator',admin:'Admin',read:'Viewer',true:'Yes',false:'No'};
-function auditDetail(d){if(!d)return'';let v;try{v=JSON.parse(d)}catch(e){return `<span class="raw">${esc(d.slice(0,300))}</span>`}
- const val=x=>Array.isArray(x)?LBF('{1} items',x.length):x&&typeof x==='object'?LBF('{1} fields',Object.keys(x).length):x===''?LB.tr('(empty)'):String(AV[String(x)]??x);
- const parts=Array.isArray(v)?[`${v.length} items`]:v&&typeof v==='object'?Object.entries(v).map(([k,x])=>`${esc(AK[k]||k)}: ${esc(val(x))}`):[esc(val(v))];
- return parts.join('; ')+` <details class="hint"><summary>Raw content</summary><span class="raw">${esc(d)}</span></details>`}
+function auditDetail(d){if(!d)return'';let v;try{v=JSON.parse(d)}catch(e){return /^[\[{]/.test(d)?rawText(d):`<span class="raw">${esc(d.slice(0,300))}</span>`} // a long request is stored cut off
+ const val=(x,k)=>Array.isArray(x)?LBF('{1} items',x.length):x&&typeof x==='object'?LBF('{1} fields',Object.keys(x).length):x===''?LB.tr('(empty)'):typeof x==='boolean'||k==='role'||k==='scope'?LB.tr(AV[x]||String(x)):String(x); // an account may be named like a role
+ const parts=Array.isArray(v)?[LBF('{1} items',v.length)]:v&&typeof v==='object'?Object.entries(v).map(([k,x])=>`${esc(LB.tr(AK[k]||k))}: ${esc(val(x,k))}`):[esc(val(v))];
+ return parts.join('; ')+' '+rawText(d)}
+const rawText=d=>`<details class="hint"><summary>Raw content</summary><span class="raw">${esc(d)}</span></details>`;
 // Operations from old versions that had no Chinese name and recorded the API path directly.
 const OLDACT={'PUT /api/v1/sources':'change log source settings','POST /api/v1/rules/backtest':'backtest rule on log history'};
 async function loadAudit(){const a=await get('/api/v1/audit');
- $('auditTbl').innerHTML='<tr><th>#</th><th style="width:150px">Time</th><th>User</th><th>IP</th><th>Action</th><th>Result</th><th>Details</th></tr>'+a.map(e=>`<tr><td>${e.seq}</td><td>${t(e.time)}</td><td>${esc(e.user)}</td><td>${esc(e.ip)}</td><td>${esc(OLDACT[e.action]||e.action)}${e.target?' <span class="tag">'+esc(e.target)+'</span>':''}</td>
- <td>${e.result==='ok'?'<span class="ok">Succeeded</span>':'<span class="bad">Failed</span>'}</td><td style="max-width:520px">${auditDetail(e.detail)}</td></tr>`).join('')}
+ $('auditTbl').innerHTML='<tr><th>#</th><th style="width:150px">Time</th><th>User</th><th>IP</th><th>Action</th><th>Result</th><th>Details</th></tr>'+a.map(e=>`<tr><td>${e.seq}</td><td class="nw">${t(e.time)}</td><td translate="no">${esc(e.user)}</td><td>${esc(e.ip)}</td><td class="main">${esc(OLDACT[e.action]||e.action)}${e.target?' <span class="tag">'+esc(e.target)+'</span>':''}</td>
+ <td>${e.result==='ok'?'<span class="ok">Succeeded</span>':'<span class="bad">Failed</span>'}</td><td class="wide" style="max-width:520px">${auditDetail(e.detail)}</td></tr>`).join('')}
 async function verifyAudit(){const r=await get('/api/v1/audit/verify');$('auditMsg').innerHTML=r.ok?'<span class="ok">✓ '+esc(r.message)+'</span> <span class="hint">'+LB.tr('Last hash')+' '+esc((r.last_hash||'').slice(0,16))+'…</span>':'<span class="bad">✗ '+esc(r.message)+'</span>'}
 
 get('/api/v1/version').then(v=>{const h=$('ovVersion');if(h)h.textContent=v.version||''}).catch(()=>{});
 (async()=>{ME=await get('/api/v1/me');CSRF=ME.csrf;$('who').innerHTML='';$('who').append(ME.user+' (',Object.assign(document.createElement('span'),{textContent:LB.tr(ME.role_name)}),')');
  if(ME.role!=='admin')document.querySelectorAll('.adm').forEach(e=>e.style.display='none');
  if(ME.must_change){$('pwTitle').textContent='First sign-in: please change your password';$('pwCancel').style.display='none';document.body.classList.add('forcepw');dlgPw.show();return}
- route();loadLogs();refresh();connect();setInterval(refresh,5000)})();
+ route();loadLogs();refresh();setInterval(refresh,5000)})();
 
 // ---- Event delegation: pages use no inline event handlers, so the CSP can forbid inline scripts ----
 // data-click / data-change / data-input = global function name; data-arg = argument (pure numbers passed as numbers); data-checked = append the checked state
@@ -1728,7 +1745,7 @@ async function histMore(){const p=histParams(),seq=H.seq;if(H.last)p.set('before
  try{const rows=await get((logs?'/api/v1/logs?':'/api/v1/alerts/history?')+p);
   if(seq!==H.seq)return; // another search was started meanwhile
   if(!H.last)$('hTbl').innerHTML=logs?'<tr><th>Received</th><th>Devices</th><th>Level</th><th>Module</th><th>Content</th></tr>':'<tr><th>Time</th><th>Rule</th><th>Object</th><th>Level</th><th>Content</th></tr>';
-  $('hTbl').insertAdjacentHTML('beforeend',rows.map(r=>logs?row(r):`<tr><td>${t(r.time)}</td><td>${esc(r.rule)}</td><td>${r.host&&r.key!==r.host?esc(r.key)+' '+alertHost(r.host,''):alertHost(r.key)}</td><td>${lv(r.level)}</td><td class="raw">${esc(r.text||r.message)}${r.merged?'<br><span class="hint">'+LB.tr('Related incident:')+' '+esc(r.merged)+'</span>':''}${handlingTags(r)}</td></tr>`).join(''));
+  $('hTbl').insertAdjacentHTML('beforeend',rows.map(r=>logs?row(r):`<tr><td class="nw">${t(r.time)}</td><td class="main">${esc(r.rule)}</td><td>${r.host&&r.key!==r.host?esc(r.key)+' '+alertHost(r.host,''):alertHost(r.key)}</td><td>${lv(r.level)}</td><td class="raw">${esc(r.text||r.message)}${r.merged?'<br><span class="hint">'+LB.tr('Related incident:')+' '+esc(r.merged)+'</span>':''}${handlingTags(r)}</td></tr>`).join(''));
   if(rows.length)H.last=rows[rows.length-1].id;$('hMore').style.display=rows.length<200?'none':'';
   $('hMsg').textContent=rows.length||H.last?'':'No matching records'}catch(e){$('hMsg').textContent=e.message}}
 
@@ -1773,7 +1790,7 @@ function askD(title,body,field,sub){return dlg({title,body,field,sub,ok:'Ack'})}
 function cardify(){document.querySelectorAll('table:not(#monTbl)').forEach(t=>{
  const rows=t.rows;if(rows.length<2){t.classList.remove('cards');return}
  const h=rows[0];if(h.cells.length<3||![...h.cells].some(c=>c.tagName==='TH')||![...h.cells].every(c=>c.tagName==='TH')){t.classList.remove('cards');return}
- const names=[...h.cells].map(c=>c.textContent.trim());
+ const names=[...h.cells].map(c=>c.textContent.replace(/[▲▼]/,'').trim());
  for(let i=1;i<rows.length;i++){const r=rows[i];if(r.dataset.cd)continue;r.dataset.cd=1;
   if(r.cells.length!==names.length)continue;
   [...r.cells].forEach((c,j)=>{if(c.tagName==='TD'&&names[j])c.dataset.l=names[j]})}

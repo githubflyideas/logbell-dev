@@ -76,6 +76,7 @@ type Writer struct {
 	lines, errs atomic.Int64
 	errMu       sync.Mutex
 	lastErr     error
+	lastErrAt   time.Time
 
 	lowAlerted atomic.Bool // Guard writes, Stats reads.
 
@@ -573,7 +574,7 @@ func fileSHA256(p string) (string, error) {
 func (w *Writer) fail(err error) {
 	w.errs.Add(1)
 	w.errMu.Lock()
-	w.lastErr = err
+	w.lastErr, w.lastErrAt = err, w.opt.Now()
 	w.errMu.Unlock()
 }
 
@@ -637,6 +638,7 @@ type Stats struct {
 	Lines   int64   `json:"lines"`  // lines written since this startup
 	Errors  int64   `json:"errors"` // write failure count
 	LastErr string  `json:"last_error,omitempty"`
+	Failing bool    `json:"-"`      // a write failed within the last ten minutes: what is over is no longer a fault of the present
 	Days    int     `json:"days"`   // days covered by the archive
 	Oldest  string  `json:"oldest"` // earliest day
 	Hosts   int     `json:"hosts"`  // device (source) count
@@ -657,7 +659,7 @@ func (w *Writer) Disk() Stats {
 	st := Stats{Dir: w.dir, Lines: w.lines.Load(), Errors: w.errs.Load()}
 	w.errMu.Lock()
 	if w.lastErr != nil {
-		st.LastErr = w.lastErr.Error()
+		st.LastErr, st.Failing = w.lastErr.Error(), w.opt.Now().Sub(w.lastErrAt) < 10*time.Minute
 	}
 	w.errMu.Unlock()
 	st.Program = w.volume(w.programDir)
