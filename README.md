@@ -19,16 +19,17 @@ sudo setcap cap_net_bind_service=+ep ./logbell   # allow port 514
 ./logbell
 ```
 
-Open `https://localhost:8080`, log in as `admin` with the temporary password printed at startup, point your switches' Syslog here. Seven key rules are on by default. Full steps: [quickstart](docs/quickstart.md).
+Open `https://localhost:8080`, log in as `admin` with the temporary password printed at startup, point your switches' Syslog here. Rules for the key faults are on by default. Full steps: [quickstart](docs/quickstart.md).
 
 No rsyslog? Logbell receives Syslog itself (UDP/TCP 514, TLS 6514). Already have rsyslog writing to disk? It can tail those files instead. It does not replace local rsyslog/journald or forward to a SIEM.
 
 ## What it does
 
 - **Recognise** — Cisco, Huawei, H3C, ZTE, Juniper, Fortinet and more; 47 built-in events (port down, BGP/OSPF loss, reboot, power/fan, login failure). Tick, don't write regex.
-- **Alert** — event, field, regex, severity and device rules; "M times in N minutes"; backtest a rule on past logs before saving; shadow mode first if you like. Every hit notifies on its own.
-- **Notify** — 62 channels: DingTalk, Feishu, WeCom, Telegram, Slack, Discord, Teams, email, Webhook, PagerDuty and more.
-- **SNMP probe** — optional. Add a switch by IP, tick ports, get alerted on traffic spikes and drops; pause a port any time without losing its settings. SNMPv2c and v3.
+- **Alert** — event, field, regex, severity and device rules; "M times in N minutes"; a new rule takes one window that says what it will do and how often it would have fired in the last 24 hours; shadow mode first if you like. Every hit is recorded; a burst from one device arrives as one summary message. Rules can also tell you when it is over.
+- **Incidents** — what is broken now and since when, on one timeline. An incident closes by itself when the device logs that the port or neighbor is back.
+- **Notify** — 62 channels: DingTalk, Feishu, WeCom, Telegram, Slack, Discord, Teams, email, Webhook, PagerDuty and more. A delivery log shows every message, the alerts folded into it and the result for each channel, and sends it again to the ones that missed it.
+- **SNMP probe** — optional. Add a switch by IP, tick ports, get alerted when a port goes down and on traffic spikes and drops; every port can have its own interval, from 10 seconds to an hour, and trouble is rechecked every 10 seconds; the alerts also stand among the logs of the device; pause a port any time without losing its settings. SNMPv2c and v3.
 - **Store and search** — raw archive in `data/hosts/<device IP>/<date>.log`, kept long-term; 90 days searchable in the console.
 - **Watches itself** — if it drops logs or disk writes fail, it alerts you through the same channels. Data loss is never hidden.
 

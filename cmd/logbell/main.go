@@ -303,7 +303,7 @@ func bootstrapAdmin(o options, users *auth.Store, aud *audit.Log) error {
 			log.Printf("Created initial administrator %s", o.user)
 		}
 	case o.explicit["user"] || o.explicit["password"]:
-		log.Printf("Note: accounts already exist, so -user and -password apply only on first start and are ignored; see the README to recover a forgotten password")
+		log.Printf("Note: accounts already exist, so -user and -password apply only on first start and are ignored; see the quickstart guide to recover a forgotten password")
 	}
 	return nil
 }
@@ -317,6 +317,7 @@ type housekeeping struct {
 	smart *correlate.Correlator
 	users *auth.Store
 	self  selfGuard
+	udp   net.Addr // where UDP Syslog is received; nil when it is not
 }
 
 // run ticks once a second until ctx ends: it flushes the archive and the
@@ -341,6 +342,8 @@ func (h *housekeeping) tick(i int, now time.Time) {
 	switch i % 60 {
 	case 0:
 		h.users.GC()
+	case 5: // incidents nothing will report the end of
+		h.st.CloseQuiet(now)
 	case 15: // "expected but absent" rules
 		for _, al := range h.eng.CheckAbsent(now) {
 			if al.Shadow {
@@ -357,7 +360,9 @@ func (h *housekeeping) tick(i int, now time.Time) {
 	case 45: // disk space
 		guardDisk(h.arch, h.st, h.aud, h.smart, now)
 	case 50: // Logbell itself losing logs or failing to write
-		if a := h.self.check(now, selfCounters{RecvDropped: syslog.Stats.Dropped.Load(), StoreDropped: h.st.Dropped(),
+		h.aud.Retry()
+		syslog.UpdateKernelDrops(h.udp)
+		if a := h.self.check(now, selfCounters{KernelDropped: syslog.Stats.KernelDropped.Load(), RecvDropped: syslog.Stats.Dropped.Load(), StoreDropped: h.st.Dropped(),
 			StoreErrors: h.st.WriteErrors(), ArchiveErrors: h.arch.Errors()}); a != nil {
 			h.smart.Submit(*a)
 		}
@@ -495,6 +500,8 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 	defer aud.Add("system", "", "service stopped", version, "ok", "")
 
 	notify.Default.Record = st.AddAlert
+	sent := &deliveries{st: st, out: notify.Default, targets: func() []notify.Target { return cfg.Get().Notify }}
+	notify.Default.Journal = sent
 	// correlate.Submit emits synchronously (every alert is emitted at once; there
 	// is no hold/merge queue), so the emit outcome recorded here is already final
 	// when Submit returns and the log handler can pop it into the rule match.
@@ -508,14 +515,16 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 	var emitMu sync.Mutex
 	lastEmit := map[string]emitResult{}
 	aggCfg := digestConfigFromSettings(cfg.Get().Digest)
-	agg, err := correlate.NewDurableAggregator(aggCfg, st.DB(), func(a rules.Alert) {
-		notify.Send(cfg.Get().Notify, a)
+	agg, err := correlate.NewDurableAggregator(aggCfg, st.DB(), func(d rules.Digest) {
+		notify.Default.Deliver(cfg.Get().Notify, d)
 	})
 	if err != nil {
 		closeSyslog()
 		return err
 	}
 	agg.OnError = func(op string, err error) { log.Printf("Alert digest %s failed: %v", op, err) }
+	agg.Hold = func(a *rules.Alert) bool { return st.Held(a, time.Now()) }
+	sent.Resume(time.Now())
 	agg.RecoverPending()
 	smart := correlate.New(func(a rules.Alert) {
 		status, detail := emitAlert(st, cfg.Get().Notify, agg, a)
@@ -543,6 +552,9 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 		}
 	}()
 	hk := &housekeeping{st: st, arch: arch, aud: aud, eng: eng, smart: smart, users: users}
+	if udpConn != nil {
+		hk.udp = udpConn.LocalAddr()
+	}
 	go hk.run(ctx)
 
 	pipe := syslog.NewPipeline(newHandlerWithPush(st, arch, eng, smart, func(a rules.Alert) (string, string, bool) {
@@ -590,11 +602,13 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 	}()
 
 	pm := openPortMon(o.dataDir, time.Now())
-	pm.OnAlert = func(a rules.Alert) { emitAlert(st, cfg.Get().Notify, agg, a) }
+	pm.OnAlert = snmpAlert(st, func() []notify.Target { return cfg.Get().Notify }, agg)
+	pm.OnError = func(err error) { log.Printf("SNMP monitor: %v", err) }
+	resumePortMon(pm, st)
 	pm.Start(ctx)
 
 	ws := &web.Server{Store: st, Engine: eng, Settings: cfg, Ctx: ctx, PortMon: pm,
-		Auth: users, Audit: aud, AuditOK: auditOK, Version: version, DigestStats: func() any { return agg.Stats() }, OnDigestChange: func(d settings.DigestConfig) { agg.SetConfig(digestToAggregatorConfig(d)) }, TLS: webTLS.HTTPS(), WebTLS: webTLS, Pipeline: pipe, FileTailer: ft, Inputs: inputs, Archive: arch}
+		Auth: users, Audit: aud, AuditOK: auditOK, Version: version, DigestStats: func() any { return agg.Stats() }, Waiting: agg.Waiting, Resend: sent.Resend, DigestDefault: digestDefault(), OnDigestChange: func(d settings.DigestConfig) { agg.SetConfig(digestToAggregatorConfig(d)) }, TLS: webTLS.HTTPS(), WebTLS: webTLS, Pipeline: pipe, FileTailer: ft, Inputs: inputs, Archive: arch}
 	srv := &http.Server{Addr: o.httpAddr, ReadHeaderTimeout: 10 * time.Second, Handler: ws.Handler()}
 	go func() {
 		<-ctx.Done()
@@ -624,13 +638,14 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 // emitAlert is the alert outlet: apply alert handling (maintenance windows, explicit ack
 // silence and permanent ack suppress notification only, not recording), store the alert,
 // then decide from the handling result whether to notify. It returns the push outcome
-// (status, detail) for the triggering log's rule match. An incident mark (Merged) never
-// suppresses: every hit notifies on its own, so there is no merged/held outcome. Shadow
-// alerts and no-notify info records (e.g. source silence) are recorded only, never pushed.
+// (status, detail) for the triggering log's rule match: "queued" when the alert waits for the
+// next digest, "pushed" when it was sent at once. An incident mark (Merged) never suppresses,
+// it only groups. Shadow alerts and no-notify info records (e.g. source silence) are recorded
+// only, never pushed.
 func emitAlert(st *store.Store, targets []notify.Target, agg *correlate.Aggregator, a rules.Alert) (string, string) {
 	shouldNotify := st.PrepareAlert(&a)
 	alertLog.Printf("ALERT [%s] %s: %s", a.Rule, a.Key, firstNonEmpty(a.Text, a.Message))
-	st.AddAlert(a)
+	a.StoreID = st.AddAlert(a)
 	switch {
 	case a.Shadow:
 		return "shadow", "Shadow mode (recorded, not pushed)"
@@ -743,7 +758,7 @@ func newHandler(st *store.Store, arch *archive.Writer, eng *rules.Engine, smart 
 
 // newHandlerWithPush is newHandler plus popPush, which returns the emit
 // outcome recorded synchronously during smart.Submit (correlate.Submit emits
-// before it returns; there is no hold/merge queue), so each match's push
+// before it returns, even when the digest then holds the message), so each match's push
 // status is the real outcome, not a guess. A mutex serializes Submit+pop so
 // concurrent handlers firing the same rule+key cannot pop each other's
 // outcome; logs that fire no alert never take it. With popPush nil (tests
@@ -780,6 +795,19 @@ func newHandlerWithPush(st *store.Store, arch *archive.Writer, eng *rules.Engine
 					matches[i].PushStatus, matches[i].PushDetail = status, detail
 					break
 				}
+			}
+		}
+		back := m.Up()
+		for i := range matches {
+			if matches[i].Fault != "" {
+				back = append(back, matches[i].Fault)
+			}
+		}
+		for _, in := range st.Recover(back, m.Received) {
+			if a, ok := eng.Recovery(in.Rule, in.Key, in.Host, in.Addr, in.FirstSeen, &m); ok && !in.Silenced {
+				submitMu.Lock()
+				smart.Submit(a)
+				submitMu.Unlock()
 			}
 		}
 		m.Matches = matches
@@ -908,6 +936,21 @@ func openPortMon(dataDir string, now time.Time) *portmon.Monitor {
 	return portmon.New(path)
 }
 
+// resumePortMon hands the open incidents of the SNMP monitor back to it after a restart, and closes those
+// about ports and devices it no longer watches, now and whenever the monitored ports change.
+func resumePortMon(pm *portmon.Monitor, st *store.Store) {
+	pm.OnEnd = func(ref portmon.Ref) { st.EndUnwatched(ref.Rule, ref.Key, time.Now()) }
+	var open []portmon.Ref
+	for _, rule := range portmon.Rules {
+		for _, in := range st.OpenOf(rule) {
+			open = append(open, portmon.Ref{Rule: rule, Key: in.Key})
+		}
+	}
+	for _, ref := range pm.Resume(open) {
+		pm.OnEnd(ref)
+	}
+}
+
 func digestToAggregatorConfig(d settings.DigestConfig) correlate.AggregatorConfig {
 	cfg := correlate.DefaultAggregatorConfig()
 	if !d.Enabled {
@@ -926,6 +969,13 @@ func digestConfigFromSettings(saved *settings.DigestConfig) correlate.Aggregator
 		return digestToAggregatorConfig(*saved)
 	}
 	return digestConfigFromEnv()
+}
+
+// digestDefault is what digestConfigFromEnv yields, in the form the page shows.
+func digestDefault() settings.DigestConfig {
+	cfg := digestConfigFromEnv()
+	sec := func(d time.Duration) int { return int((d + time.Second - 1) / time.Second) }
+	return settings.DigestConfig{Enabled: cfg.GroupWait > 0, WaitSec: sec(cfg.GroupWait), IntervalSec: sec(cfg.GroupInterval)}
 }
 
 func digestConfigFromEnv() correlate.AggregatorConfig {

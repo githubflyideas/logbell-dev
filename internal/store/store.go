@@ -88,7 +88,8 @@ CREATE TABLE IF NOT EXISTS alerts (
 	severity TEXT,
 	text     TEXT,
 	merged   TEXT,
-	data     TEXT NOT NULL      -- full alert JSON
+	data     TEXT NOT NULL,     -- full alert JSON
+	push_id  INTEGER            -- the notification it went out with, see pushes; NULL when none did
 );
 CREATE INDEX IF NOT EXISTS alerts_ts ON alerts(ts);
 `
@@ -118,6 +119,9 @@ type Store struct {
 	errMu    sync.Mutex
 	lastErr  error
 	lastErrT time.Time
+
+	faultMu sync.RWMutex
+	faults  map[string]map[int64]bool // what is down, see syslog.Message.Down, to the active incidents that wait for its return
 
 	healthMu        sync.Mutex
 	flushMu         sync.Mutex // serializes flushHealth, see there
@@ -160,18 +164,22 @@ func Open(dir string, retentionDays int) (*Store, error) {
 	// now 16 MB, and connections idle for two minutes are closed, releasing their cache.
 	db.SetMaxOpenConns(4)
 	db.SetConnMaxIdleTime(2 * time.Minute)
-	if _, err := db.Exec(schema + healthSchema + silenceSchema + handlingSchema + incidentSchema); err != nil {
+	if _, err := db.Exec(schema + healthSchema + silenceSchema + handlingSchema + incidentSchema + pushSchema); err != nil {
 		return nil, errors.Join(fmt.Errorf("cannot initialize the database: %w", err), db.Close())
 	}
 	// Backfill columns added after the tables first shipped; on a fresh database the
 	// CREATE TABLE above already has them and the ALTER is a duplicate-column no-op.
-	for _, stmt := range []string{
+	for _, stmt := range append([]string{
 		`ALTER TABLE alert_acks ADD COLUMN permanent INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE logs ADD COLUMN matches TEXT`,
-	} {
+		`ALTER TABLE alerts ADD COLUMN push_id INTEGER`,
+	}, incidentColumns...) {
 		if err := addColumn(db, stmt); err != nil {
 			return nil, errors.Join(fmt.Errorf("cannot migrate the database: %w", err), db.Close())
 		}
+	}
+	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS alerts_push ON alerts(push_id) WHERE push_id IS NOT NULL`); err != nil {
+		return nil, errors.Join(fmt.Errorf("cannot index the delivery log: %w", err), db.Close())
 	}
 	// FTS5 merges every 4 segments by default, and under continuous writes merging dominates the cost; relaxing to 16 segments before merging
 	// clearly raises write throughput, while queries scan at most a dozen-odd extra segments. Set on every Open, so old DBs benefit too.
@@ -184,6 +192,9 @@ func Open(dir string, retentionDays int) (*Store, error) {
 	s := &Store{db: db, retention: retentionDays, q: make(chan queued, queueCap), qbytes: syslog.NewBudget(queueBytes), flushc: make(chan chan struct{}), done: make(chan struct{}),
 		buckets: map[int64]*Bucket{}, subs: map[chan syslog.Message]struct{}{}}
 	if err := s.loadAlerts(); err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
+	if err := s.loadFaults(); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
 	if err := migrate(db); err != nil {
@@ -641,6 +652,7 @@ func (s *Store) purgeBefore(cut int64) {
 	if _, err := s.db.Exec(`DELETE FROM alerts WHERE ts < ?`, cut); err != nil {
 		s.fail("prune expired alerts", err)
 	}
+	s.purgePushesBefore(cut)
 }
 
 // refreshLegacy re-reads the old-log range in the main DB; once emptied it leaves the shard list.
@@ -718,23 +730,28 @@ func (s *Store) flushQueue() {
 	}
 }
 
-// AddAlert saves an alert; on failure it records a write error and returns it.
-func (s *Store) AddAlert(a rules.Alert) {
+// AddAlert saves an alert and returns its number; on failure it records a write error and returns 0.
+func (s *Store) AddAlert(a rules.Alert) int64 {
 	s.mu.Lock()
 	s.alerts = append(s.alerts, a)
 	if len(s.alerts) > alertSize {
 		s.alerts = s.alerts[len(s.alerts)-alertSize:]
 	}
 	s.mu.Unlock()
+	var id int64
 	b, err := json.Marshal(a)
 	if err == nil {
-		_, err = s.db.Exec(`INSERT INTO alerts(ts,rule,key,host,addr,severity,text,merged,data) VALUES(?,?,?,?,?,?,?,?,?)`,
-			a.Time.UnixMilli(), a.Rule, a.Key, a.Host, a.Addr, a.Severity, firstNonEmpty(a.Text, a.Message), a.Merged, string(b))
+		var res sql.Result
+		if res, err = s.db.Exec(`INSERT INTO alerts(ts,rule,key,host,addr,severity,text,merged,data) VALUES(?,?,?,?,?,?,?,?,?)`,
+			a.Time.UnixMilli(), a.Rule, a.Key, a.Host, a.Addr, a.Severity, firstNonEmpty(a.Text, a.Message), a.Merged, string(b)); err == nil {
+			id, err = res.LastInsertId()
+		}
 	}
 	if err != nil {
 		s.fail("write alert", err)
 	}
 	s.recordAlertHealth(a)
+	return id
 }
 
 func (s *Store) loadAlerts() error {
@@ -765,6 +782,7 @@ func (s *Store) Alerts() []rules.Alert {
 	}
 	s.mu.Unlock()
 	s.overlayAcks(out, time.Now())
+	s.overlayRecoveries(out)
 	return out
 }
 
@@ -823,13 +841,56 @@ func (s *Store) QueryLogs(ctx context.Context, q LogQuery) ([]LogRow, error) {
 	if !q.To.IsZero() {
 		to = q.To.UnixMilli()
 	}
+	// The first way of searching that finds anything decides, for all files and all pages. Deciding for each
+	// file or page anew mixed exact hits with loose ones, and an exact search went on with loose hits at its end.
+	for _, search := range searches(q.Text) {
+		out, err := s.queryShards(ctx, q, from, to, search)
+		if err != nil || len(out) > 0 {
+			return out, err
+		}
+		if q.BeforeID > 0 {
+			first := q
+			first.BeforeID, first.Limit = 0, 1
+			if hits, err := s.queryShards(ctx, first, from, to, search); err != nil || len(hits) > 0 {
+				return []LogRow{}, err // this was the end of the list
+			}
+		}
+	}
+	return []LogRow{}, nil
+}
+
+type shardSearch func(context.Context, *sql.DB, LogQuery) ([]LogRow, error)
+
+// searches lists the ways to look for a text, strictest first.
+func searches(text string) []shardSearch {
+	exact := func(ctx context.Context, db *sql.DB, q LogQuery) ([]LogRow, error) {
+		return queryShardMode(ctx, db, q, false)
+	}
+	toks := strings.Fields(text)
+	if len(toks) == 0 || hasLiteralFTSOp(toks) {
+		return []shardSearch{exact}
+	}
+	out := []shardSearch{exact}
+	if len(toks) > 1 {
+		// "bgp down" should find "%BGP-5-ADJCHANGE: neighbor ... Down" even though the words are not adjacent in the raw line.
+		out = append(out, func(ctx context.Context, db *sql.DB, q LogQuery) ([]LogRow, error) {
+			return queryShardMode(ctx, db, q, true)
+		})
+	}
+	// The words may only exist in the matched rule's name or keywords (e.g. searching a Chinese rule name), recorded in logs.matches.
+	return append(out, func(ctx context.Context, db *sql.DB, q LogQuery) ([]LogRow, error) {
+		return queryShardByMatches(ctx, db, q, strings.TrimSpace(q.Text))
+	})
+}
+
+func (s *Store) queryShards(ctx context.Context, q LogQuery, from, to int64, search shardSearch) ([]LogRow, error) {
 	out := []LogRow{}
 	// Shards by descending maxID; stop once Limit entries are gathered and later shards all have ids below the Limit-th entry (usually only today's file is queried).
 	for _, sh := range s.shardsFor(from, to, q.BeforeID) {
 		if len(out) >= q.Limit && s.shardMaxID(sh) <= out[q.Limit-1].ID {
 			break
 		}
-		rows, err := queryShard(ctx, sh.db, q)
+		rows, err := search(ctx, sh.db, q)
 		if err != nil {
 			return nil, err
 		}
@@ -853,37 +914,7 @@ func hasLiteralFTSOp(toks []string) bool {
 	return false
 }
 
-// queryShard queries one DB (shard or main) by condition, newest first.
-// The text search first tries the input as one phrase; only when that finds
-// nothing does it fall back to a multi-token AND search, and then to searching
-// the matched rule names/keywords recorded in logs.matches.
-func queryShard(ctx context.Context, db *sql.DB, q LogQuery) ([]LogRow, error) {
-	out, err := queryShardMode(ctx, db, q, false)
-	if err != nil || len(out) > 0 {
-		return out, err
-	}
-	if t := strings.TrimSpace(q.Text); t != "" {
-		toks := strings.Fields(t)
-		if hasLiteralFTSOp(toks) {
-			return out, nil
-		}
-		// Multi-token fallback: "bgp down" should find "%BGP-5-ADJCHANGE: neighbor ... Down"
-		// even though the two words are not adjacent in the raw line.
-		if len(toks) > 1 {
-			if out2, err2 := queryShardMode(ctx, db, q, true); err2 == nil && len(out2) > 0 {
-				return out2, nil
-			}
-		}
-		// Rule-name fallback: the words may only exist in the matched rule's name or
-		// keywords (e.g. searching a Chinese rule name), recorded in logs.matches.
-		if out3, err3 := queryShardByMatches(ctx, db, q, t); err3 == nil && len(out3) > 0 {
-			return out3, nil
-		}
-	}
-	return out, nil
-}
-
-// queryShardMode is queryShard's phrase search; with multiToken set, each
+// queryShardMode queries one DB by condition, newest first. The text is one phrase; with multiToken set, each
 // whitespace-separated token must match somewhere in the raw line (AND).
 func queryShardMode(ctx context.Context, db *sql.DB, q LogQuery, multiToken bool) ([]LogRow, error) {
 	where, args := []string{"1=1"}, []any{}
@@ -1046,6 +1077,10 @@ type AlertQuery struct {
 	Host     string
 	BeforeID int64
 	Limit    int
+
+	// These look only at the alerts of a notification, and there Text is a list of words that may also be in the log lines.
+	Push int64   // the notification they went out with
+	IDs  []int64 // these alerts, when not nil
 }
 
 // AlertRow is one alert in a query result.
@@ -1067,7 +1102,21 @@ func (s *Store) QueryAlerts(ctx context.Context, q AlertQuery) ([]AlertRow, erro
 	if q.Host != "" {
 		add("(host = ? OR addr = ?)", q.Host, q.Host)
 	}
-	if t := strings.TrimSpace(q.Text); t != "" {
+	if q.Push > 0 {
+		add("push_id = ?", q.Push)
+	}
+	if q.IDs != nil {
+		ids, err := json.Marshal(q.IDs)
+		if err != nil {
+			return nil, err
+		}
+		add("id IN (SELECT value FROM json_each(?))", string(ids))
+	}
+	if q.Push > 0 || q.IDs != nil {
+		for _, w := range strings.Fields(q.Text) {
+			add(alertWords, repeat("%"+likeEscape(w)+"%", 6)...)
+		}
+	} else if t := strings.TrimSpace(q.Text); t != "" {
 		p := "%" + likeEscape(t) + "%"
 		add(`(rule LIKE ? ESCAPE '\' OR key LIKE ? ESCAPE '\' OR text LIKE ? ESCAPE '\')`, p, p, p)
 	}
@@ -1077,7 +1126,7 @@ func (s *Store) QueryAlerts(ctx context.Context, q AlertQuery) ([]AlertRow, erro
 	if q.Limit <= 0 || q.Limit > 5000 {
 		q.Limit = 200
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, data FROM alerts WHERE `+strings.Join(where, " AND ")+` ORDER BY id DESC LIMIT ?`, append(args, q.Limit)...)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, data FROM alerts a WHERE `+strings.Join(where, " AND ")+` ORDER BY id DESC LIMIT ?`, append(args, q.Limit)...)
 	if err != nil {
 		return nil, err
 	}
@@ -1102,7 +1151,9 @@ func (s *Store) QueryAlerts(ctx context.Context, q AlertQuery) ([]AlertRow, erro
 		alerts[i] = out[i].Alert
 	}
 	s.overlayAcks(alerts, time.Now())
+	s.overlayRecoveries(alerts)
 	for i := range out {
+		out[i].RecoveredAt = alerts[i].RecoveredAt
 		out[i].AckedBy, out[i].AckNote, out[i].AckPermanent = alerts[i].AckedBy, alerts[i].AckNote, alerts[i].AckPermanent
 	}
 	return out, nil

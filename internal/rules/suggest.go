@@ -40,6 +40,7 @@ type Suggestion struct {
 	Events   []string       `json:"events"`
 	Fields   []SuggestField `json:"fields"`
 	Keywords []Keyword      `json:"keywords"`
+	Message  string         `json:"message"`      // The text of the log without its header, for picking words
 	Name     string         `json:"name"`         // Suggested rule name
 	KB       *kb.Hit        `json:"kb,omitempty"` // Matched vendor KB explanation (includes benign flag and official doc link)
 }
@@ -47,7 +48,7 @@ type Suggestion struct {
 // Suggest splits one log line.
 func Suggest(m syslog.Message) Suggestion {
 	s := Suggestion{Host: m.Host, Source: m.Source, Vendor: m.Vendor, Module: m.Module, Mnemonic: m.Mnemonic,
-		Severity: m.Severity, Level: m.Level, Events: append([]string{}, m.Events...), Fields: []SuggestField{}, Keywords: []Keyword{}}
+		Severity: m.Severity, Level: m.Level, Message: m.Message, Events: append([]string{}, m.Events...), Fields: []SuggestField{}, Keywords: []Keyword{}}
 	if s.Host == "" {
 		s.Host = m.Source
 	}

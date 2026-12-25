@@ -1,7 +1,9 @@
 package rules
 
 import (
+	"cmp"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,7 +15,7 @@ var fieldNames = map[string]string{
 	"interface": "Port", "port_desc": "Port description", "state": "State", "src_ip": "Source IP",
 	"user": "User name", "status": "HTTP status", "host": "Device", "source": "Source address",
 	"vendor": "Vendor", "module": "Module", "mnemonic": "Mnemonic", "level": "Level",
-	"severity": "Severity", "message": "Message", "input": "Received via",
+	"severity": "Severity", "message": "Message", "raw": "Log text", "input": "Received via",
 }
 
 func fieldName(f string) string {
@@ -23,130 +25,170 @@ func fieldName(f string) string {
 	return f
 }
 
+// Phrase is one piece of a rule's description: an English sentence with {1}, {2}… for its values. The
+// console looks the sentence up in its dictionary, so the description reads the same in every language.
+type Phrase struct {
+	Text  string `json:"t,omitempty"`
+	Args  []any  `json:"a,omitempty"` // a string is shown as it is; a Phrase is a part of its own
+	Field string `json:"f,omitempty"` // instead of Text: a log field, which the console shows by its own name
+}
+
+func say(text string, args ...any) Phrase { return Phrase{Text: text, Args: args} }
+
+// String is the phrase in English.
+func (p Phrase) String() string {
+	if p.Field != "" {
+		return fieldName(p.Field)
+	}
+	var pairs []string
+	for i, a := range p.Args {
+		pairs = append(pairs, fmt.Sprintf("{%d}", i+1), fmt.Sprint(a))
+	}
+	return strings.NewReplacer(pairs...).Replace(p.Text)
+}
+
+// join puts phrases into one: "{1} or {2}" makes "a or b or c" of a, b and c.
+func join(with string, ps []Phrase) Phrase {
+	all := ps[0]
+	for _, p := range ps[1:] {
+		all = say(with, all, p)
+	}
+	return all
+}
+
+func eventNames(ids []string) Phrase {
+	names := make([]Phrase, len(ids))
+	for i, e := range ids {
+		names[i] = say(`"{1}"`, say(syslog.EventName(e)))
+	}
+	return join("{1} or {2}", names)
+}
+
 // humanDuration renders a duration in plain language (seconds/minutes/hours).
-func humanDuration(d Duration) string {
+func humanDuration(d Duration) Phrase {
 	v := time.Duration(d)
-	switch {
+	switch n := strconv.Itoa; {
 	case v <= 0:
-		return "0 seconds"
+		return say("{1} seconds", "0")
 	case v < time.Minute:
-		return fmt.Sprintf("%d seconds", int(v.Seconds()))
+		return say("{1} seconds", n(int(v.Seconds())))
 	case v < time.Hour:
 		if v%time.Minute == 0 {
-			return fmt.Sprintf("%d minutes", int(v.Minutes()))
+			return say("{1} minutes", n(int(v.Minutes())))
 		}
-		return fmt.Sprintf("%d min %d s", int(v.Minutes()), int(v.Seconds())%60)
+		return say("{1} min {2} s", n(int(v.Minutes())), n(int(v.Seconds())%60))
 	case v%time.Hour == 0:
-		return fmt.Sprintf("%d hours", int(v.Hours()))
+		return say("{1} hours", n(int(v.Hours())))
 	default:
-		return fmt.Sprintf("%d h %d min", int(v.Hours()), int(v.Minutes())%60)
+		return say("{1} h {2} min", n(int(v.Hours())), n(int(v.Minutes())%60))
 	}
 }
 
 var severityNames = map[string]string{"critical": "Critical", "warning": "Warning", "info": "Info"}
 
-// Summary renders a rule's logic in plain language, generated directly from the Rule struct so it always matches the actual logic.
-// Example: event, per-device+port counting, alert on first occurrence, group cooldown only when set, warning severity.
+// Summary renders a rule's logic in plain English, see Explain.
 func Summary(r Rule) string {
-	var parts []string
+	parts := Explain(r)
+	text := make([]string, len(parts))
+	for i, p := range parts {
+		text[i] = p.String()
+	}
+	return strings.Join(text, "; ")
+}
+
+// Explain puts a rule's logic into plain words, generated directly from the Rule struct so it always matches the actual logic.
+// Example: event, per-device+port counting, alert on first occurrence, group cooldown only when set, warning severity.
+func Explain(r Rule) []Phrase {
+	var parts []Phrase
 	if len(r.Events) > 0 {
-		names := make([]string, len(r.Events))
-		for i, e := range r.Events {
-			names[i] = "\"" + syslog.EventName(e) + "\""
-		}
-		parts = append(parts, "event "+strings.Join(names, " or "))
+		parts = append(parts, say("event {1}", eventNames(r.Events)))
 	}
 	if r.Match != "" {
-		parts = append(parts, "text matches regex "+r.Match)
+		parts = append(parts, say("text matches regex {1}", r.Match))
 	}
 	if r.Exclude != "" {
-		parts = append(parts, "excluding matches of "+r.Exclude+" logs")
+		parts = append(parts, say("excluding logs that match {1}", r.Exclude))
 	}
 	if r.Module != "" {
-		parts = append(parts, "module is "+r.Module)
+		parts = append(parts, say("module is {1}", r.Module))
 	}
 	if r.Mnemonic != "" {
-		parts = append(parts, "mnemonic is "+r.Mnemonic)
+		parts = append(parts, say("mnemonic is {1}", r.Mnemonic))
 	}
 	if r.MaxSeverity != nil {
-		parts = append(parts, fmt.Sprintf("severity ≤ %d (0 is most severe)", *r.MaxSeverity))
+		parts = append(parts, say("severity ≤ {1} (0 is most severe)", strconv.Itoa(*r.MaxSeverity)))
 	}
 	if len(r.Hosts) > 0 {
-		parts = append(parts, "only devices "+strings.Join(r.Hosts, ", "))
+		parts = append(parts, say("only devices {1}", strings.Join(r.Hosts, ", ")))
 	}
 	if len(r.Conds) > 0 {
-		cs := make([]string, len(r.Conds))
+		cs := make([]Phrase, len(r.Conds))
 		for i, c := range r.Conds {
-			op := Ops[c.Op]
-			if op == "" {
-				op = c.Op
-			}
+			op := say(cmp.Or(Ops[c.Op], c.Op))
 			if c.Op == "exists" || c.Op == "nexists" {
-				cs[i] = fieldName(c.Field) + " " + op
+				cs[i] = say("{1} {2}", Phrase{Field: c.Field}, op)
 			} else {
-				cs[i] = fieldName(c.Field) + " " + op + " \"" + c.Value + "\""
+				cs[i] = say(`{1} {2} "{3}"`, Phrase{Field: c.Field}, op, c.Value)
 			}
 		}
-		joiner := ", and "
+		joiner := "{1}, and {2}"
 		if r.Logic == "any" {
-			joiner = ", or "
+			joiner = "{1}, or {2}"
 		}
-		parts = append(parts, "field conditions: "+strings.Join(cs, joiner))
+		parts = append(parts, say("field conditions: {1}", join(joiner, cs)))
 	}
 
 	if r.Mode == "drop" {
-		parts = append(parts, "Drop mode: matching logs are discarded and are not archived, stored or alerted")
-		return strings.Join(parts, "; ")
+		return append(parts, say("Drop mode: matching logs are discarded and are not archived, stored or alerted"))
 	}
 
 	// Grouping
-	group := "counted per device"
+	group := say("counted per device")
 	switch r.GroupBy {
 	case "source":
-		group = "counted per source address"
+		group = say("counted per source address")
 	case "none":
-		group = "counted across all devices"
+		group = say("counted across all devices")
 	}
 	if len(r.GroupFields) > 0 {
-		fs := make([]string, len(r.GroupFields))
+		fs := make([]Phrase, len(r.GroupFields))
 		for i, f := range r.GroupFields {
-			fs[i] = fieldName(f)
+			fs[i] = Phrase{Field: f}
 		}
-		group += ", further split by " + strings.Join(fs, ", ") + ""
+		group = say("{1}, further split by {2}", group, join("{1}, {2}", fs))
 	}
 	parts = append(parts, group)
 
 	// Trigger
 	switch {
 	case r.Absent > 0:
-		parts = append(parts, "after being seen, more than "+humanDuration(r.Absent)+" without recurring raises one alert")
+		parts = append(parts, say("after being seen, more than {1} without recurring raises one alert", humanDuration(r.Absent)))
 	case r.RatioPct > 0:
-		base := "all logs of the group"
+		base := say("all logs of the group")
 		if len(r.RatioBase) > 0 {
-			names := make([]string, len(r.RatioBase))
-			for i, e := range r.RatioBase {
-				names[i] = "\"" + syslog.EventName(e) + "\""
-			}
-			base = strings.Join(names, " or ")
+			base = eventNames(r.RatioBase)
 		}
-		s := fmt.Sprintf("alert when, within %s, matches make up at least %[3]g%% of %[2]s", humanDuration(r.Window), base, r.RatioPct)
+		ratio := say("alert when, within {1}, matches make up at least {2}% of {3}", humanDuration(r.Window), fmt.Sprintf("%g", r.RatioPct), base)
 		if r.RatioMin > 0 {
-			s += fmt.Sprintf(" (evaluated only with at least %d entries)", r.RatioMin)
+			ratio = say("{1} (evaluated only with at least {2} entries)", ratio, strconv.Itoa(r.RatioMin))
 		}
-		parts = append(parts, s)
+		parts = append(parts, ratio)
 	case r.Count > 1:
-		parts = append(parts, fmt.Sprintf("alert when it occurs at least %[2]d times within %[1]s", humanDuration(r.Window), r.Count))
+		parts = append(parts, say("alert when it occurs at least {1} times within {2}", strconv.Itoa(r.Count), humanDuration(r.Window)))
 	default:
-		parts = append(parts, "alert on the first occurrence")
+		parts = append(parts, say("alert on the first occurrence"))
 	}
 	if r.Absent <= 0 && r.Cooldown > 0 {
-		parts = append(parts, "after triggering, the same group is silent for "+humanDuration(r.Cooldown))
+		parts = append(parts, say("after triggering, the same group is silent for {1}", humanDuration(r.Cooldown)))
 	}
 	if sev, ok := severityNames[r.Severity]; ok {
-		parts = append(parts, "severity: "+sev)
+		parts = append(parts, say("severity: {1}", say(sev)))
 	}
-	if r.Mode == "shadow" {
-		parts = append(parts, "Shadow mode: record only, no notification")
+	switch {
+	case r.Mode == "shadow":
+		parts = append(parts, say("Shadow mode: record only, no notification"))
+	case r.NotifyUp:
+		parts = append(parts, say("also notifies when it is over"))
 	}
-	return strings.Join(parts, "; ")
+	return parts
 }

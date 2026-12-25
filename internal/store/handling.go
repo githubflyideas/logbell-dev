@@ -321,8 +321,18 @@ func (s *Store) DeleteMute(id int64) bool {
 	return n > 0
 }
 
-func (s *Store) mutedAt(a *rules.Alert) bool {
-	rows, err := s.db.Query(`SELECT rule,host FROM alert_mutes WHERE starts_at<=? AND ends_at>?`, ms(a.Time), ms(a.Time))
+// Held reports whether an alert waiting to be sent has been silenced meanwhile: by a maintenance window, or by an
+// acknowledgement that asks for silence.
+func (s *Store) Held(a *rules.Alert, now time.Time) bool {
+	if s.mutedAt(a, now) {
+		return true
+	}
+	_, silenced := s.ackFor(a.Rule, a.Key, now)
+	return silenced
+}
+
+func (s *Store) mutedAt(a *rules.Alert, at time.Time) bool {
+	rows, err := s.db.Query(`SELECT rule,host FROM alert_mutes WHERE starts_at<=? AND ends_at>?`, ms(at), ms(at))
 	if err != nil {
 		s.note("read maintenance windows", err) // fail open: an unreadable window does not mute the alert
 		return false
@@ -356,7 +366,7 @@ func (s *Store) PrepareAlert(a *rules.Alert) bool {
 	if a.Shadow || a.NoNotify {
 		return false
 	}
-	if s.mutedAt(a) {
+	if s.mutedAt(a, a.Time) {
 		a.Muted = true
 	}
 	silenced := false

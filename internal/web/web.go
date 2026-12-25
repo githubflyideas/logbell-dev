@@ -10,11 +10,13 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/githubflyideas/logbell/internal/archive"
 	"github.com/githubflyideas/logbell/internal/audit"
 	"github.com/githubflyideas/logbell/internal/auth"
+	"github.com/githubflyideas/logbell/internal/correlate"
 	"github.com/githubflyideas/logbell/internal/health"
 	"github.com/githubflyideas/logbell/internal/kb"
 	"github.com/githubflyideas/logbell/internal/notify"
@@ -45,7 +47,14 @@ type Server struct {
 	Archive        *archive.Writer             // raw-text file archive; not shown when nil (tests)
 	Version        string                      // program version, returned by /api/v1/version
 	DigestStats    func() any                  // optional pre-notify aggregator telemetry
+	Waiting        func() []correlate.Waiting  // digests that are still being collected
+	Resend         func(id int64, n int) error // sends a notification again to its n-th channel
+	DigestDefault  settings.DigestConfig       // in force until one is saved: the built-in values, or those of the environment
 	OnDigestChange func(settings.DigestConfig) // hot-applies alert digest toggle/windows
+
+	portsMu   sync.Mutex // one change of the port monitor configuration at a time
+	revisions revisions  // tags that let a client replace a list only if it is still the one it read
+	editMu    sync.Mutex // held while a list is compared with the client's tag, saved and applied
 }
 
 func diskCheck(name string, a archive.Volume) health.Check {
@@ -59,16 +68,17 @@ func diskCheck(name string, a archive.Volume) health.Check {
 // Health summarises the health checks.
 func (s *Server) Health() health.Report {
 	q := syslog.Stats.Queue.Load()
+	down := notify.Default.Down(s.Settings.Get().Notify)
 	checks := []health.Check{
 		{Name: "syslog_listener", OK: syslog.Stats.Up.Load() || (s.FileTailer != nil && s.FileTailer.Status().Enabled), Fatal: true},
 		{Name: "processing_queue", OK: q < syslog.QueueCap*8/10, Detail: fmt.Sprintf("%d/%d", q, syslog.QueueCap)},
 		{Name: "audit_integrity", OK: s.AuditOK, Fatal: true},
 		storageCheck(s.Store),
 		auditWriteCheck(s.Audit),
-		{Name: "notify_channels", OK: notify.Default.Down() == 0, Detail: fmt.Sprintf("%d down", notify.Default.Down())},
+		{Name: "notify_channels", OK: down == 0, Detail: fmt.Sprintf("%d down", down)},
 	}
 	if s.Archive != nil {
-		a := s.Archive.Stats()
+		a := s.Archive.Disk()
 		checks = append(checks,
 			diskCheck("disk", a.Program),
 			diskCheck("archive_disk", archive.Volume{Known: a.Known, Low: a.Low, Free: a.Free, Total: a.Total, FreePct: a.FreePct}),
@@ -116,11 +126,13 @@ func (s *Server) Handler() http.Handler {
 			jsonErr(w, http.StatusNotFound, "not_found", "no such endpoint")
 			return
 		}
-		files.ServeHTTP(w, r)
+		if !serveAsset(w, r) {
+			files.ServeHTTP(w, r)
+		}
 	})
 	mux.HandleFunc("GET /api/v1/stats", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"store": s.Store.Stats(time.Now()), "ingest": map[string]int64{
-			"received": syslog.Stats.Received.Load(), "dropped": syslog.Stats.Dropped.Load(), "store_dropped": s.Store.Dropped(), "queue": syslog.Stats.Queue.Load(),
+			"received": syslog.Stats.Received.Load(), "dropped": syslog.Stats.Dropped.Load(), "kernel_dropped": syslog.Stats.KernelDropped.Load(), "store_dropped": s.Store.Dropped(), "queue": syslog.Stats.Queue.Load(),
 			"filtered": syslog.Stats.Filtered.Load(), "unrecognized": syslog.Stats.Unrecognized.Load()}})
 	})
 	mux.HandleFunc("GET /api/v1/alerts", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Store.Alerts()) })
@@ -133,11 +145,16 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/alerts/ack", s.unackAlert)
 	mux.HandleFunc("POST /api/v1/mutes", s.createMute)
 	mux.HandleFunc("DELETE /api/v1/mutes", s.deleteMute)
-	mux.HandleFunc("GET /api/v1/rules", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Settings.Get().Rules) })
+	mux.HandleFunc("GET /api/v1/rules", func(w http.ResponseWriter, r *http.Request) {
+		rs := s.Settings.Get().Rules
+		w.Header().Set("ETag", s.revisions.tag(rs))
+		writeJSON(w, rs)
+	})
 	mux.HandleFunc("PUT /api/v1/rules", s.putRules)
 	mux.HandleFunc("POST /api/v1/rules/test", s.testRules)
 	mux.HandleFunc("POST /api/v1/rules/summary", s.ruleSummary)
 	mux.HandleFunc("POST /api/v1/rules/suggest", s.suggestRule)
+	mux.HandleFunc("POST /api/v1/rules/preview", s.previewRule)
 	mux.HandleFunc("POST /api/v1/rules/backtest", s.backtestRules)
 	mux.HandleFunc("GET /api/v1/sources", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, s.Store.Sources(time.Now()))
@@ -161,27 +178,9 @@ func (s *Server) Handler() http.Handler {
 		writeJSON(w, s.Store.RuleHealthFor(s.Settings.Get().Rules, time.Now()))
 	})
 	mux.HandleFunc("GET /api/v1/notify", func(w http.ResponseWriter, r *http.Request) {
-		st := map[string]notify.Status{}
-		for _, x := range notify.Default.Statuses() {
-			st[x.Key] = x
-		}
-		type view struct {
-			notify.Target
-			Status *notify.Status `json:"status,omitempty"`
-		}
-		out := []view{}
-		for _, t := range s.Settings.Get().Notify {
-			v := view{Target: t}
-			if t.Type == "smtp" && t.Secret != "" {
-				v.Secret = maskedSecret // the SMTP password is never sent back to the page
-			}
-			maskParams(&v.Target)
-			if x, ok := st[notify.Key(t)]; ok {
-				v.Status = &x
-			}
-			out = append(out, v)
-		}
-		writeJSON(w, out)
+		ts := s.Settings.Get().Notify
+		w.Header().Set("ETag", s.revisions.tag(ts))
+		writeJSON(w, notifyView(ts))
 	})
 	mux.HandleFunc("GET /api/v1/notify/types", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"groups": notify.Groups(), "types": notify.Types()})
@@ -229,6 +228,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/notify/status", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, notify.Default.Statuses()) })
 	mux.HandleFunc("GET /api/v1/notify/digest", s.getDigest)
 	mux.HandleFunc("PUT /api/v1/notify/digest", s.putDigest)
+	mux.HandleFunc("GET /api/v1/notify/log", s.listPushes)
+	mux.HandleFunc("GET /api/v1/notify/log/alerts", s.pushAlerts)
+	mux.HandleFunc("GET /api/v1/notify/log/{id}", s.getPush)
+	mux.HandleFunc("POST /api/v1/notify/resend", s.resendPush)
 	mux.HandleFunc("POST /api/v1/login", s.login)
 	mux.HandleFunc("POST /api/v1/logout", s.logout)
 	mux.HandleFunc("GET /api/v1/me", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.me(sessionOf(r))) })
@@ -335,8 +338,10 @@ func (s *Server) Handler() http.Handler {
 
 const maxBody = 1 << 20
 
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
+func decode(w http.ResponseWriter, r *http.Request, v any) bool { return decodeUpTo(w, r, v, maxBody) }
+
+func decodeUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(v); err != nil {
 		jsonErr(w, http.StatusBadRequest, ErrInvalidJSON, "malformed request: "+err.Error())
 		return false
 	}
@@ -348,7 +353,8 @@ func httpErr(w http.ResponseWriter, msg string) {
 	jsonErr(w, http.StatusBadRequest, ErrValidation, msg)
 }
 
-// putRules replaces the whole rule list: validate -> hot-load into the engine -> write to disk.
+// putRules replaces the whole rule list: validate -> write to disk -> hot-load into the engine.
+// Nothing changes in the running engine when the list cannot be saved.
 func (s *Server) putRules(w http.ResponseWriter, r *http.Request) {
 	var rs []rules.Rule
 	if !decode(w, r, &rs) {
@@ -362,15 +368,21 @@ func (s *Server) putRules(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, err.Error())
 		return
 	}
-	if err := s.Engine.Load(rs); err != nil {
-		httpErr(w, err.Error())
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
+	if !s.revisions.current(w, r, s.Settings.Get().Rules) {
 		return
 	}
-	s.Store.SyncRules(rs, time.Now())
 	if err := s.Settings.SetRules(rs); err != nil {
 		jsonErr(w, http.StatusInternalServerError, ErrSaveFailed, "cannot save: "+err.Error())
 		return
 	}
+	if err := s.Engine.Load(rs); err != nil { // Validate above ran the same checks
+		httpErr(w, err.Error())
+		return
+	}
+	s.Store.SyncRules(rs, time.Now())
+	w.Header().Set("ETag", s.revisions.tag(s.Settings.Get().Rules))
 	// Logic warnings (contradiction / always-fires / redundancy, etc.) do not block saving; with no warnings the old array response is kept,
 	// with warnings it returns {rules, warnings}, so old clients saving normal rules are unaffected.
 	if ws := rules.Warnings(rs); len(ws) > 0 {
@@ -433,7 +445,7 @@ func (s *Server) ruleSummary(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	writeJSON(w, map[string]any{"summary": rules.Summary(req.Rule)})
+	writeJSON(w, map[string]any{"summary": rules.Summary(req.Rule), "parts": rules.Explain(req.Rule)})
 }
 
 // suggestRule splits one log line into tickable candidate conditions for "create rule from this log". Parse only; it reads and writes no data.
@@ -500,18 +512,29 @@ func maskParams(t *notify.Target) {
 	}
 }
 
-// keepParams: for parameters the page sent back as placeholders, reuse the saved value from the same-name, same-type channel; if none is found, clear it -- never save the placeholder as a secret.
+// keepParams: for parameters the page sent back as placeholders, reuse the saved value from the same-name, same-type channel,
+// or from the only channel of that type (it was renamed); if none is found, clear it -- never save the placeholder as a secret.
 func keepParams(t *notify.Target, old []notify.Target) {
+	var from map[string]string
+	kind := 0
+	for _, o := range old {
+		if o.Type != t.Type {
+			continue
+		}
+		if o.Name == t.Name {
+			from, kind = o.Params, 1
+			break
+		}
+		from = o.Params
+		kind++
+	}
 	for k, v := range t.Params {
 		if v != maskedSecret {
 			continue
 		}
 		t.Params[k] = ""
-		for _, o := range old {
-			if o.Type == t.Type && o.Name == t.Name {
-				t.Params[k] = o.Params[k]
-				break
-			}
+		if kind == 1 {
+			t.Params[k] = from[k]
 		}
 	}
 }
@@ -537,12 +560,43 @@ func keepSecret(t notify.Target, old []notify.Target) string {
 	return ""
 }
 
+// channelView is a channel as the page sees it: credentials masked, delivery status added.
+type channelView struct {
+	notify.Target
+	Status *notify.Status `json:"status,omitempty"`
+}
+
+func notifyView(ts []notify.Target) []channelView {
+	st := map[string]notify.Status{}
+	for _, x := range notify.Default.Statuses() {
+		st[x.Key] = x
+	}
+	out := make([]channelView, 0, len(ts))
+	for _, t := range ts {
+		v := channelView{Target: t}
+		if x, ok := st[notify.Key(t)]; ok { // before masking: the key is derived from the target as saved
+			v.Status = &x
+		}
+		if t.Type == "smtp" && t.Secret != "" {
+			v.Secret = maskedSecret // the SMTP password is never sent back to the page
+		}
+		maskParams(&v.Target)
+		out = append(out, v)
+	}
+	return out
+}
+
 func (s *Server) putNotify(w http.ResponseWriter, r *http.Request) {
 	var ts []notify.Target
 	if !decode(w, r, &ts) {
 		return
 	}
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	old := s.Settings.Get().Notify
+	if !s.revisions.current(w, r, old) {
+		return
+	}
 	for i := range ts {
 		ts[i].Secret = keepSecret(ts[i], old)
 		keepParams(&ts[i], old)
@@ -555,7 +609,9 @@ func (s *Server) putNotify(w http.ResponseWriter, r *http.Request) {
 		jsonErr(w, http.StatusInternalServerError, ErrSaveFailed, "cannot save: "+err.Error())
 		return
 	}
-	writeJSON(w, ts)
+	saved := s.Settings.Get().Notify // a copy: masking must not reach the saved list
+	w.Header().Set("ETag", s.revisions.tag(saved))
+	writeJSON(w, notifyView(saved))
 }
 
 func (s *Server) testNotify(w http.ResponseWriter, r *http.Request) {
@@ -578,6 +634,9 @@ func (s *Server) testNotify(w http.ResponseWriter, r *http.Request) {
 }
 
 // stream pushes live logs over Server-Sent Events.
+// streamTick is how often an open live view is told that the connection is alive, and its login checked.
+var streamTick = 20 * time.Second
+
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
@@ -590,7 +649,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	fl.Flush()
 	c, cancel := s.Store.Subscribe()
 	defer cancel()
-	tick := time.NewTicker(20 * time.Second)
+	tick := time.NewTicker(streamTick)
 	defer tick.Stop()
 	for {
 		select {
@@ -601,6 +660,9 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprintf(w, "data: %s\n\n", b)
 			fl.Flush()
 		case <-tick.C:
+			if !s.stillSignedIn(r) {
+				return // signed out, expired, disabled or without the right: the login is checked only when a request begins
+			}
 			fmt.Fprint(w, ": ping\n\n")
 			fl.Flush()
 		}

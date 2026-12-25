@@ -13,6 +13,7 @@ import (
 // survive saves; a separate due flag drives the prompt re-poll.
 func TestLastPollSurvivesSaveAndUpdatesOnSelectedPortPoll(t *testing.T) {
 	m := New(filepath.Join(t.TempDir(), "portmon.json"))
+	m.timeout = 20 * time.Millisecond
 	d := DeviceConfig{ID: "sw1", Name: "core", Addr: "127.0.0.1:9", Community: "public",
 		Enabled: true, IntervalSec: 3600, Confirm: 99,
 		Ports: []PortRule{{Index: 1, Name: "GE1", Enabled: true}, {Index: 2, Name: "GE2", Enabled: false}}}

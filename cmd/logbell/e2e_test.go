@@ -48,7 +48,7 @@ func start(t *testing.T) *e2e {
 		e.hooked = append(e.hooked, string(b))
 		e.hookMu.Unlock()
 	}))
-	t.Cleanup(hook.Close)
+	t.Cleanup(func() { notify.Default.Wait(); hook.Close() }) // a delivery cut off here would be tried again for minutes, and later tests wait for it
 	targets := []notify.Target{{Enabled: true, Name: "ops", Type: "webhook", URL: hook.URL}}
 
 	eng := rules.NewEngine()

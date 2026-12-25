@@ -18,7 +18,7 @@ func TestSummary(t *testing.T) {
 		{"Multi-event count", Rule{Name: "x", Events: []string{"port_down", "port_up"}, Count: 4, Window: Duration(10 * time.Minute), Cooldown: Duration(30 * time.Minute)},
 			[]string{" or ", "at least 4 times within 10 minutes", "silent for 30 minutes"}},
 		{"Regex excluding module", Rule{Name: "x", Match: "(?i)down", Exclude: "test", Module: "IFNET", Mnemonic: "LINK_STATE", MaxSeverity: &sev, Hosts: []string{"sw1", "10.0.0.1"}},
-			[]string{"text matches regex (?i)down", "excluding matches of test", "module is IFNET", "mnemonic is LINK_STATE", "severity ≤ 3", "only devices sw1, 10.0.0.1"}},
+			[]string{"text matches regex (?i)down", "excluding logs that match test", "module is IFNET", "mnemonic is LINK_STATE", "severity ≤ 3", "only devices sw1, 10.0.0.1"}},
 		{"field conditions", Rule{Name: "x", Conds: []Cond{{Field: "interface", Op: "contains", Value: "Gi"}, {Field: "state", Op: "eq", Value: "down"}}},
 			[]string{"Port contains \"Gi\", and State equals \"down\""}},
 		{"any field condition", Rule{Name: "x", Logic: "any", Conds: []Cond{{Field: "src_ip", Op: "exists"}, {Field: "user", Op: "nexists"}}},
@@ -63,7 +63,7 @@ func TestHumanDuration(t *testing.T) {
 		Duration(3*time.Hour + time.Minute): "3 h 1 min",
 	}
 	for in, want := range cases {
-		if got := humanDuration(in); got != want {
+		if got := humanDuration(in).String(); got != want {
 			t.Errorf("humanDuration(%v)=%q, want %q", time.Duration(in), got, want)
 		}
 	}
@@ -105,5 +105,31 @@ func TestSummarySeverityLevels(t *testing.T) {
 	got := Summary(Rule{Name: "x", Severity: "bogus", Events: []string{"reboot"}})
 	if strings.Contains(got, "severity: ") {
 		t.Errorf("unknown severity must not get a severity description: %q", got)
+	}
+}
+
+func TestSummaryTellsAboutTheRecoveryNotice(t *testing.T) {
+	const notice = "also notifies when it is over"
+	r := Rule{Name: "x", Events: []string{"port_down"}, NotifyUp: true}
+	if got := Summary(r); !strings.Contains(got, notice) {
+		t.Errorf("Summary=%q is missing %q", got, notice)
+	}
+	for _, mode := range []string{"shadow", "drop"} { // neither notifies about anything
+		if r.Mode = mode; strings.Contains(Summary(r), notice) {
+			t.Errorf("mode %s: %q", mode, Summary(r))
+		}
+	}
+}
+
+// What an operator typed is shown as it is, even when it looks like a place holder or a word of ours.
+func TestSummaryLeavesValuesAlone(t *testing.T) {
+	r := Rule{Name: "x", Exclude: "{1}{2}", Hosts: []string{"Port", "{1}"}, Conds: []Cond{{Field: "user", Op: "eq", Value: "{2} {1}"}}}
+	if got, want := Summary(r), `excluding logs that match {1}{2}; only devices Port, {1}; field conditions: User name equals "{2} {1}"; `; !strings.HasPrefix(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	for _, p := range Explain(r)[:2] {
+		if _, ok := p.Args[0].(string); !ok {
+			t.Errorf("%v: a typed value must be a string, not a phrase to translate", p)
+		}
 	}
 }

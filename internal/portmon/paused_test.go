@@ -14,9 +14,10 @@ import (
 
 // A paused port is not polled and cannot alert; when every monitored port
 // of a device is paused the device sends no SNMP at all and reports no
-// unreachable error, even though the address does not answer.
+// error, even though the address does not answer.
 func TestPausedPortsAreNotPolledOrAlerted(t *testing.T) {
 	m := New(filepath.Join(t.TempDir(), "portmon.json"))
+	m.timeout = 20 * time.Millisecond
 	alerts := 0
 	m.OnAlert = func(rules.Alert) { alerts++ }
 	d := DeviceConfig{ID: "sw1", Name: "core", Addr: "127.0.0.1:9", Community: "public",
@@ -36,27 +37,26 @@ func TestPausedPortsAreNotPolledOrAlerted(t *testing.T) {
 		t.Fatalf("all-paused device was polled or alerted: alerts=%d snap=%+v", alerts, snap[0])
 	}
 
-	// Resuming one port polls again: the unreachable device errors and
-	// alerts exactly as before pausing existed.
+	// Resuming one port polls again: the page says that the device does not
+	// answer, which is no alert.
 	d.Ports[1].Paused = false
 	if err := m.Save([]DeviceConfig{d}); err != nil {
 		t.Fatal(err)
 	}
 	m.tick(context.Background(), now.Add(2*time.Minute))
 	snap = m.Snapshot()
-	if alerts != 1 || snap[0].LastError == "" {
-		t.Fatalf("resumed port did not poll/alert: alerts=%d snap=%+v", alerts, snap[0])
+	if alerts != 0 || snap[0].LastError == "" {
+		t.Fatalf("resumed port was not polled, or alerted: alerts=%d snap=%+v", alerts, snap[0])
 	}
 
-	// Pausing everything again clears the stale error and stops alerts;
-	// no recovery alert is invented for an operator pause either.
+	// Pausing everything again clears the stale error.
 	d.Ports[1].Paused = true
 	if err := m.Save([]DeviceConfig{d}); err != nil {
 		t.Fatal(err)
 	}
 	m.tick(context.Background(), now.Add(4*time.Minute))
 	snap = m.Snapshot()
-	if alerts != 1 || snap[0].LastError != "" {
+	if alerts != 0 || snap[0].LastError != "" {
 		t.Fatalf("pause-all kept error/alerts: alerts=%d snap=%+v", alerts, snap[0])
 	}
 }

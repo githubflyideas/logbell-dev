@@ -140,6 +140,9 @@ func checkUpgrade(t *testing.T, dir string) {
 				continue // every fixture source is older than the window
 			}
 		}
+		if strings.HasPrefix(path, "/api/v1/incidents") {
+			agedIncidents(want, time.Now())
+		}
 		got := upgradeGet(t, admin, base+path)
 		if w, ok := windowed[path]; ok && outsideWindow(want, w) {
 			if _, isList := got.([]any); !isList {
@@ -321,6 +324,24 @@ func recentSources(want any, now time.Time) any {
 		return nil
 	}
 	return keep
+}
+
+// agedIncidents drops the state of the open incidents that nothing was heard of for almost a day.
+// The program closes those by design (store.CloseQuiet), so a fixture's open incidents end once it is
+// a day old. The incident itself, with everything else about it, must still be there. An acknowledgement
+// for good is kept apart from the incident and is compared through /api/v1/handling.
+func agedIncidents(want any, now time.Time) {
+	m, _ := want.(map[string]any)
+	list, _ := m["incidents"].([]any)
+	for _, e := range list {
+		in, _ := e.(map[string]any)
+		seen, _ := in["last_seen"].(string)
+		at, err := time.Parse(time.RFC3339Nano, seen)
+		if err == nil && in["state"] != "resolved" && now.Sub(at) > 23*time.Hour {
+			delete(in, "state")
+			delete(in, "version") // counts the changes of state
+		}
+	}
 }
 
 // upgradeContains: everything visible before upgrade must still be there after. The new version may add fields and records.

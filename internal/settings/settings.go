@@ -332,15 +332,25 @@ func (s *Store) Replace(n Settings) (Settings, error) {
 func (s *Store) SetRules(r []rules.Rule) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.cur.Rules = r
-	return s.save()
+	old := s.cur.Rules
+	s.cur.Rules = append([]rules.Rule{}, r...)
+	if err := s.save(); err != nil {
+		s.cur.Rules = old
+		return err
+	}
+	return nil
 }
 
 func (s *Store) SetNotify(t []notify.Target) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.cur.Notify = t
-	return s.save()
+	old := s.cur.Notify
+	s.cur.Notify = cloneNotify(t)
+	if err := s.save(); err != nil {
+		s.cur.Notify = old
+		return err
+	}
+	return nil
 }
 
 // save writes a temp file then renames it, avoiding corruption from a power loss mid-write.

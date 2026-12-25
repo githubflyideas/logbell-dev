@@ -3,6 +3,7 @@ package syslog
 import (
 	"bytes"
 	"context"
+	"errors"
 	"log"
 	"net"
 	"runtime"
@@ -13,13 +14,14 @@ import (
 
 // Counters are receive statistics for the monitoring page. Drops must be counted, never silent.
 type Counters struct {
-	Received     atomic.Int64 // logs received (all receive methods combined)
-	Dropped      atomic.Int64 // logs dropped when the processing queue is full (only UDP-like receivers drop)
-	Filtered     atomic.Int64 // logs actively filtered out by drop rules
-	Queue        atomic.Int64 // currently queued
-	Unrecognized atomic.Int64 // unrecognized-format count
-	Up           atomic.Bool  // whether the Syslog listener is healthy
-	TLSUp        atomic.Bool  // whether the Syslog over TLS listener is healthy
+	Received      atomic.Int64 // logs received (all receive methods combined)
+	Dropped       atomic.Int64 // logs dropped when the processing queue is full (only UDP-like receivers drop)
+	KernelDropped atomic.Int64 // UDP packets the system discarded before they could be read (Linux only)
+	Filtered      atomic.Int64 // logs actively filtered out by drop rules
+	Queue         atomic.Int64 // currently queued
+	Unrecognized  atomic.Int64 // unrecognized-format count
+	Up            atomic.Bool  // whether the Syslog listener is healthy
+	TLSUp         atomic.Bool  // whether the Syslog over TLS listener is healthy
 }
 
 // QueueCap is the processing queue capacity; health checks judge backlog by it.
@@ -42,9 +44,11 @@ type raw struct {
 	at    time.Time
 }
 
-// Pipeline is the processing queue shared by all receive methods: receiver goroutines only enqueue, several workers parse in parallel and call handle.
+// Pipeline is the processing queue shared by all receive methods: receiver goroutines only enqueue, several workers
+// parse in parallel and call handle. Logs of one source are handled one after the other, in the order received.
 type Pipeline struct {
-	q       chan raw
+	lanes   []*lane
+	slots   *Budget // number of logs waiting
 	handle  func(Message)
 	wg      sync.WaitGroup
 	mu      sync.RWMutex // guards closed: no enqueueing after close
@@ -57,31 +61,38 @@ type Pipeline struct {
 // rawCost is the bytes one queued raw log occupies: the content plus the raw struct and source string overhead.
 func rawCost(r raw) int64 { return int64(len(r.b)+len(r.src)) + 96 }
 
-// NewPipeline starts the workers. handle is called concurrently and must be concurrency-safe.
+// NewPipeline starts the workers. handle is called concurrently for different sources and must be concurrency-safe.
 func NewPipeline(handle func(Message)) *Pipeline {
-	p := &Pipeline{q: make(chan raw, queueSize), handle: handle, bytes: NewBudget(queueBytes), Unknown: NewUnrecognized()}
-	for i := 0; i < runtime.NumCPU(); i++ {
+	p := &Pipeline{lanes: newLanes(runtime.NumCPU()), handle: handle, bytes: NewBudget(queueBytes), slots: NewBudget(queueSize), Unknown: NewUnrecognized()}
+	for _, l := range p.lanes {
 		p.wg.Add(1)
 		go func() {
 			defer p.wg.Done()
-			for r := range p.q {
-				Stats.Queue.Add(-1)
-				p.bytes.Give(rawCost(r))
-				m := Parse(Decode(r.b), r.src, r.at)
-				m.Input = r.input
-				if p.Drop != nil && p.Drop(m) {
-					Stats.Filtered.Add(1)
-					continue
+			for batch := l.take(nil); len(batch) > 0; batch = l.take(batch) {
+				for _, r := range batch {
+					p.process(r)
 				}
-				if !m.Recognized() {
-					Stats.Unrecognized.Add(1)
-					p.Unknown.Add(m)
-				}
-				p.handle(m)
 			}
 		}()
 	}
 	return p
+}
+
+func (p *Pipeline) process(r raw) {
+	Stats.Queue.Add(-1)
+	p.bytes.Give(rawCost(r))
+	p.slots.Give(1)
+	m := Parse(Decode(r.b), r.src, r.at)
+	m.Input = r.input
+	if p.Drop != nil && p.Drop(m) {
+		Stats.Filtered.Add(1)
+		return
+	}
+	if !m.Recognized() {
+		Stats.Unrecognized.Add(1)
+		p.Unknown.Add(m)
+	}
+	p.handle(m)
 }
 
 // Close stops receiving and returns after queued logs are processed. Logs submitted afterwards are ignored.
@@ -89,7 +100,9 @@ func (p *Pipeline) Close() {
 	p.mu.Lock()
 	if !p.closed {
 		p.closed = true
-		close(p.q)
+		for _, l := range p.lanes {
+			l.close()
+		}
 	}
 	p.mu.Unlock()
 	p.wg.Wait()
@@ -103,25 +116,18 @@ func (p *Pipeline) put(r raw, block bool) bool {
 	}
 	Stats.Received.Add(1)
 	cost := rawCost(r)
-	if block { // reliable transport: blocking is backpressure
-		p.bytes.Take(cost, true)
-		Stats.Queue.Add(1)
-		p.q <- r
-		return true
-	}
-	if !p.bytes.Take(cost, false) {
+	if !p.bytes.Take(cost, block) { // block is for reliable transports: waiting here is backpressure
 		Stats.Dropped.Add(1)
 		return false
 	}
-	select {
-	case p.q <- r:
-		Stats.Queue.Add(1)
-		return true
-	default:
+	if !p.slots.Take(1, block) {
 		p.bytes.Give(cost)
 		Stats.Dropped.Add(1)
 		return false
 	}
+	Stats.Queue.Add(1)
+	laneOf(p.lanes, r.src).push(r)
+	return true
 }
 
 // Line submits one raw log. With block true a full queue waits (TCP); otherwise it drops and counts (UDP).
@@ -145,6 +151,7 @@ func Listen(addr string) (net.PacketConn, net.Listener, error) {
 		if err := u.SetReadBuffer(udpBuffer); err != nil {
 			log.Printf("cannot set the UDP receive buffer: %v", err)
 		}
+		warnSmallBuffer()
 	}
 	return pc, ln, nil
 }
@@ -168,14 +175,21 @@ func ServeListeners(ctx context.Context, addr string, pc net.PacketConn, ln net.
 	return ServeStream(ctx, ln, p, "tcp")
 }
 
-// ServeUDP reads UDP Syslog until the connection closes.
+// ServeUDP reads UDP Syslog until the socket is closed. A failed read does not end reception:
+// Windows, for one, reports an earlier reply that could not be delivered as an error of the next read.
 func ServeUDP(pc net.PacketConn, p *Pipeline) {
 	buf := make([]byte, 64*1024)
+	var trouble backoff
 	for {
 		n, raddr, err := pc.ReadFrom(buf)
 		if err != nil {
-			return
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
+			trouble.wait("Syslog UDP reception", err)
+			continue
 		}
+		trouble.reset()
 		src, now := hostOf(raddr), time.Now()
 		// some devices put several logs in one UDP packet (separated by newline or \0)
 		for _, l := range bytes.FieldsFunc(buf[:n], func(r rune) bool { return r == '\n' || r == 0 }) {
@@ -186,27 +200,52 @@ func ServeUDP(pc net.PacketConn, p *Pipeline) {
 	}
 }
 
-// streamIdleTimeout is how long a stream Syslog (TCP/TLS) connection may stay idle before it is dropped.
-var streamIdleTimeout = 10 * time.Minute
+// backoff paces retries of an operation that keeps failing, and reports it at most once a minute.
+type backoff struct {
+	pause  time.Duration
+	logged time.Time
+}
+
+func (b *backoff) wait(what string, err error) {
+	if time.Since(b.logged) >= time.Minute {
+		b.logged = time.Now()
+		log.Printf("%s: %v; trying again", what, err)
+	}
+	b.pause = min(max(2*b.pause, 5*time.Millisecond), time.Second)
+	time.Sleep(b.pause)
+}
+
+func (b *backoff) reset() { b.pause = 0 }
+
+// streamIdleTimeout is how long a stream Syslog (TCP/TLS) connection may stay silent. A quiet device can
+// have nothing to say for hours, and one that is cut off loses the first log it sends afterwards.
+// A peer that is gone is noticed much sooner by TCP keepalive, which Go enables on accepted connections.
+var streamIdleTimeout = 24 * time.Hour
 
 // ServeStream receives Syslog on a stream listener, supporting newline framing and RFC6587 length prefixes. Returns when ctx ends.
 func ServeStream(ctx context.Context, ln net.Listener, p *Pipeline, input string) error {
+	return serveConns(ctx, ln, p, input, func(c net.Conn) (string, bool) { return hostOf(c.RemoteAddr()), true })
+}
+
+// serveConns accepts stream connections until ctx ends or the listener is closed. identify names the
+// sender of a new connection, or refuses it. A failed accept, such as running out of file
+// descriptors for a moment, must not end reception for good.
+func serveConns(ctx context.Context, ln net.Listener, p *Pipeline, input string, identify func(net.Conn) (string, bool)) error {
 	go func() { <-ctx.Done(); _ = ln.Close() }() // closing unblocks Accept at shutdown
 	var conns sync.WaitGroup
 	defer conns.Wait()
 	lim := newConnLimiter(maxStreamConns, maxStreamConnsPerIP)
+	var trouble backoff
 	for {
 		c, err := ln.Accept()
 		if err != nil {
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
 				return nil
 			}
-			if ne, ok := err.(net.Error); ok && ne.Timeout() {
-				time.Sleep(50 * time.Millisecond)
-				continue
-			}
-			return nil
+			trouble.wait("Syslog "+input+" connections cannot be accepted", err)
+			continue
 		}
+		trouble.reset()
 		release, ok := lim.admit(c)
 		if !ok {
 			continue
@@ -218,10 +257,13 @@ func ServeStream(ctx context.Context, ln net.Listener, p *Pipeline, input string
 			defer func() { _ = c.Close() }()                         // the reader is done with the connection
 			stop := context.AfterFunc(ctx, func() { _ = c.Close() }) // unblocks the read at shutdown
 			defer stop()
-			src := hostOf(c.RemoteAddr())
+			src, ok := identify(c)
+			if !ok {
+				return
+			}
 			f := NewFrameReader(c)
 			for {
-				_ = c.SetReadDeadline(time.Now().Add(streamIdleTimeout)) // idle stream connections are dropped
+				_ = c.SetReadDeadline(time.Now().Add(streamIdleTimeout)) // silent connections are dropped eventually
 				b, err := f.Next()
 				if err != nil {
 					return

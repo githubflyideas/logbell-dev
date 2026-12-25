@@ -64,12 +64,40 @@ type Notifier struct {
 	// with Wait once the count can reach zero.
 	inflight int
 	idle     *sync.Cond
-	// Record stores system-generated alerts (channel failure / recovery) so they also appear in the console alert list.
-	Record func(rules.Alert)
+	// Record stores system-generated alerts (channel failure / recovery) so they also appear in the console alert list,
+	// and returns the number each got there.
+	Record func(rules.Alert) int64
+	// Journal keeps what is sent and how every channel took it; nil keeps nothing.
+	Journal Journal
+}
+
+// The states of one channel's delivery of one notification.
+const (
+	Sending   = "sending"
+	Retrying  = "retrying" // an attempt failed, the next one follows
+	Delivered = "ok"
+	Failed    = "failed" // given up after all attempts
+)
+
+// Outcome is how far one channel got with one notification.
+type Outcome struct {
+	State string
+	Parts int    // messages delivered so far
+	Tries int    // attempts made, for all messages together
+	Error string // of the latest failed attempt, without secrets; empty once everything is delivered
+}
+
+// Journal records notifications. Open is told what goes to which channels and returns where to report how each of them,
+// by its place in ts, gets on. Reports for different channels arrive at the same time.
+type Journal interface {
+	Open(d rules.Digest, ts []Target) (report func(i int, o Outcome))
 }
 
 // Default is the process-wide deliverer.
-var Default = &Notifier{status: map[string]*Status{}, sleep: time.Sleep, send: send}
+var Default = New()
+
+// New returns a deliverer that knows no channel yet.
+func New() *Notifier { return &Notifier{status: map[string]*Status{}, sleep: time.Sleep, send: send} }
 
 // key identifies a channel; it digests the address so the status API does not expose tokens.
 func key(t Target) string {
@@ -82,24 +110,42 @@ func key(t Target) string {
 	return hex.EncodeToString(h[:8])
 }
 
-// Send delivers asynchronously to all enabled channels.
+// Send delivers one alert asynchronously to all enabled channels.
 func Send(targets []Target, a rules.Alert) { Default.Send(targets, a) }
 
-// Send delivers asynchronously to all enabled channels, each retrying independently.
-func (n *Notifier) Send(targets []Target, a rules.Alert) {
-	text := Text(a)
+// Send delivers one alert asynchronously to all enabled channels, each retrying independently.
+func (n *Notifier) Send(targets []Target, a rules.Alert) { n.Deliver(targets, rules.Single(a)) }
+
+// Deliver sends a notification asynchronously to all enabled channels, each retrying independently.
+func (n *Notifier) Deliver(targets []Target, d rules.Digest) {
+	var on []Target
 	for _, t := range targets {
-		if !t.Enabled {
-			continue
+		if t.Enabled {
+			on = append(on, t)
 		}
-		n.mu.Lock()
-		n.inflight++
-		n.mu.Unlock()
-		go func(t Target) {
-			defer n.finished()
-			n.deliver(t, text, a, targets)
-		}(t)
 	}
+	if len(d.Parts) == 0 {
+		return
+	}
+	report := func(int, Outcome) {}
+	if n.Journal != nil {
+		report = n.Journal.Open(d, on)
+	}
+	for i, t := range on {
+		n.Start(t, d.Parts, 0, targets, func(o Outcome) { report(i, o) })
+	}
+}
+
+// Start sends the messages from number from on to one channel, in the background; all are the channels that
+// hear about it when this one fails or works again.
+func (n *Notifier) Start(t Target, parts []rules.Alert, from int, all []Target, report func(Outcome)) {
+	n.mu.Lock()
+	n.inflight++
+	n.mu.Unlock()
+	go func() {
+		defer n.finished()
+		n.deliver(t, parts, from, all, report)
+	}()
 }
 
 func (n *Notifier) finished() {
@@ -124,27 +170,56 @@ func (n *Notifier) Wait() {
 	}
 }
 
-func (n *Notifier) deliver(t Target, text string, a rules.Alert, all []Target) {
+// deliver sends the messages in order and stops at the first one that cannot be delivered: the rest of a list
+// is of no use without its beginning, and Start can take it up again from there.
+func (n *Notifier) deliver(t Target, parts []rules.Alert, from int, all []Target, report func(Outcome)) {
+	o := Outcome{State: Sending, Parts: from}
 	var err error
-	for i := 0; ; i++ {
-		if err = n.send(t, text, a); err == nil {
+	for o.Parts < len(parts) {
+		if err = n.attempts(t, parts[o.Parts], &o, report); err != nil {
 			break
 		}
-		err = scrubbed(err, t)
+		if o.Parts++; o.Parts < len(parts) {
+			o.State, o.Error = Sending, ""
+			report(o)
+		}
+	}
+	if o.State, o.Error = Delivered, ""; err != nil {
+		o.State, o.Error = Failed, err.Error()
+	}
+	report(o)
+	n.settle(t, parts[min(o.Parts, len(parts)-1)].Rule, o.Parts-from, err, all)
+}
+
+// attempts tries to deliver one message until it works or trying again is pointless.
+func (n *Notifier) attempts(t Target, a rules.Alert, o *Outcome, report func(Outcome)) error {
+	text := Text(a)
+	for i := 0; ; i++ {
+		o.Tries++
+		err := scrubbed(n.send(t, text, a), t)
+		if err == nil {
+			return nil
+		}
 		if isPermanent(err) {
 			log.Printf("Notification %s (%s) failed and retrying cannot succeed; giving up: %v", t.Name, t.Type, err)
-			break
+			return err
 		}
 		if i >= len(Retry) {
-			break
+			return err
 		}
 		wait := Retry[i]
 		if w := min(retryWait(err), maxRetryWait); w > wait {
 			wait = w // the service asked for a longer wait (rate limit); wait as it says
 		}
 		log.Printf("Notification %s (%s) attempt %d failed; retrying in %s: %v", t.Name, t.Type, i+1, wait, err)
+		o.State, o.Error = Retrying, err.Error()
+		report(*o)
 		n.sleep(wait)
 	}
+}
+
+// settle updates the channel's state after a notification about rule, and tells the other channels when the state changed.
+func (n *Notifier) settle(t Target, rule string, sent int, err error, all []Target) {
 	now := time.Now()
 	n.mu.Lock()
 	st := n.status[key(t)]
@@ -154,8 +229,8 @@ func (n *Notifier) deliver(t Target, text string, a rules.Alert, all []Target) {
 	}
 	st.Name, st.Type = t.Name, t.Type
 	wasDown := st.Down
+	st.Sent += int64(sent)
 	if err == nil {
-		st.Sent++
 		st.LastOK, st.Down = now, false
 	} else {
 		st.Failed++
@@ -163,7 +238,7 @@ func (n *Notifier) deliver(t Target, text string, a rules.Alert, all []Target) {
 	}
 	n.mu.Unlock()
 
-	if a.Rule == ruleChannel { // a channel-state alert must not itself trigger channel-state alerts, avoiding a loop
+	if rule == ruleChannel { // a channel-state alert must not itself trigger channel-state alerts, avoiding a loop
 		if err != nil {
 			log.Printf("Notification %s: cannot send the channel status alert: %v", t.Name, err)
 		}
@@ -172,9 +247,13 @@ func (n *Notifier) deliver(t Target, text string, a rules.Alert, all []Target) {
 	switch {
 	case err != nil && !wasDown:
 		log.Printf("Notification channel %s (%s) is failing: %v", t.Name, t.Type, err)
+		how := fmt.Sprintf("failed %d times in a row", len(Retry)+1)
+		if isPermanent(err) {
+			how = "refuses messages"
+		}
 		n.system(others(all, t), rules.Alert{Time: now, Rule: ruleChannel, Key: t.Name, Severity: "critical", Level: "crit",
-			Source: "system", Count: 1, Text: fmt.Sprintf("Notification channel \"%s\" (%s) failed %d times in a row; alerts raised meanwhile may not have been delivered: %v\nUndelivered alert: %s",
-				t.Name, TypeName(t.Type), len(Retry)+1, err, a.Rule)})
+			Source: "system", Count: 1, Text: fmt.Sprintf("Notification channel \"%s\" (%s) %s; alerts raised meanwhile may not have been delivered: %v\nUndelivered alert: %s",
+				t.Name, TypeName(t.Type), how, err, rule)})
 	case err == nil && wasDown:
 		n.system(others(all, t), rules.Alert{Time: now, Rule: ruleChannel, Key: t.Name, Severity: "info", Level: "info",
 			Source: "system", Count: 1, Recovered: true, Text: fmt.Sprintf("Notification channel \"%s\" (%s) has recovered", t.Name, TypeName(t.Type))})
@@ -183,9 +262,11 @@ func (n *Notifier) deliver(t Target, text string, a rules.Alert, all []Target) {
 
 func (n *Notifier) system(targets []Target, a rules.Alert) {
 	if n.Record != nil {
-		n.Record(a)
+		a.StoreID = n.Record(a)
 	}
-	n.Send(targets, a)
+	if len(targets) > 0 {
+		n.Send(targets, a)
+	}
 }
 
 const ruleChannel = "Notification channel failure"
@@ -225,13 +306,24 @@ func (n *Notifier) Statuses() []Status {
 	return out
 }
 
-// Down returns how many channels are currently failing (used by the health check).
-func (n *Notifier) Down() int {
+// Restore takes over what is known about channels from before this start.
+func (n *Notifier) Restore(old []Status) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, s := range old {
+		if n.status[s.Key] == nil {
+			n.status[s.Key] = &s
+		}
+	}
+}
+
+// Down returns how many of these channels are switched on and failing (used by the health check).
+func (n *Notifier) Down(targets []Target) int {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	c := 0
-	for _, s := range n.status {
-		if s.Down {
+	for _, t := range targets {
+		if s := n.status[key(t)]; t.Enabled && s != nil && s.Down {
 			c++
 		}
 	}

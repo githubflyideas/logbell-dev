@@ -77,6 +77,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: release notes from the changelog
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p notes
+          # The section of this version, each entry on one line: a release page shows every line end.
+          awk -v head="## [${TAG#v}]" 'index($0, head) == 1 {on = 1; next} on && /^## \[/ {exit} on' CHANGELOG.md |
+            awk '/^  [^ ]/ && buf != "" {sub(/^ +/, " "); buf = buf $0; next} NR > 1 {print buf} {buf = $0} END {print buf}' > notes/notes.md
+          if ! grep -q '[^[:space:]]' notes/notes.md; then echo "::error::CHANGELOG.md has no section for ${TAG#v}"; exit 1; fi
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.27.5"
@@ -119,6 +128,12 @@ jobs:
           path: out/
           if-no-files-found: error
           retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notes
+          path: notes/
+          if-no-files-found: error
+          retention-days: 1
   release:
     # The only job that can write to the repository, and it runs no build code.
     needs: build
@@ -130,6 +145,10 @@ jobs:
         with:
           name: release
           path: out
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
+          path: notes
       - name: publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -139,5 +158,5 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" out/* --clobber
           else
-            gh release create "$TAG" out/* --title "Logbell $TAG" --generate-notes
+            gh release create "$TAG" out/* --title "Logbell $TAG" --notes "$(cat notes/notes.md)" --generate-notes
           fi

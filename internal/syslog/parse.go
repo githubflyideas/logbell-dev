@@ -35,6 +35,9 @@ type Message struct {
 	low, lowMsg string // lowercase text for event matching (module + mnemonic + body / body only)
 }
 
+// InputSNMP marks a log Logbell wrote itself from an alert of the port monitor: the device did not send it.
+const InputSNMP = "snmp"
+
 // RuleMatch records one alert rule a log line matched, the keywords that
 // matched, and whether the hit was pushed as a notification.
 type RuleMatch struct {
@@ -46,6 +49,7 @@ type RuleMatch struct {
 	Keywords   []string `json:"keywords,omitempty"`    // fragments of this line that matched (for highlighting)
 	PushStatus string   `json:"push_status,omitempty"` // pushed / cooldown / threshold / shadow / muted / acked / no_channel / absent_reset / suppressed; "pending" is transient until the caller resolves the push outcome
 	PushDetail string   `json:"push_detail,omitempty"` // why it was or was not pushed
+	Fault      string   `json:"-"`                     // a fault this line ends: the log an "expected but absent" rule was waiting for
 }
 
 var (

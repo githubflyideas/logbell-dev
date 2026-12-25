@@ -79,6 +79,12 @@ func sessionOf(r *http.Request) *auth.Session {
 	return s
 }
 
+// stillSignedIn reports whether the session a long request began with is still good. It does not count as activity.
+func (s *Server) stillSignedIn(r *http.Request) bool {
+	c, err := r.Cookie(cookieName)
+	return err == nil && s.Auth.Valid(c.Value)
+}
+
 type statusWriter struct {
 	http.ResponseWriter
 	code int
@@ -138,7 +144,7 @@ func auditDetail(body []byte) string {
 
 // Operation names used in the audit log.
 var actions = map[string]string{
-	"PUT /api/v1/rules": "change log rules", "PUT /api/v1/notify": "change notification channels", "PUT /api/v1/notify/digest": "change alert digest settings", "POST /api/v1/notify/test": "send test notification",
+	"PUT /api/v1/rules": "change log rules", "PUT /api/v1/notify": "change notification channels", "PUT /api/v1/notify/digest": "change alert digest settings", "POST /api/v1/notify/test": "send test notification", "POST /api/v1/notify/resend": "send notification again",
 	"POST /api/v1/users": "create account", "PUT /api/v1/users": "change account", "DELETE /api/v1/users": "delete account",
 	"POST /api/v1/password": "change own password", "POST /api/v1/rules/test": "test rule", "POST /api/v1/rules/summary": "view rule description", "POST /api/v1/rules/suggest": "suggest conditions from a log",
 	"PUT /api/v1/syslog-addr": "change syslog listen address", "PUT /api/v1/web-tls": "change web HTTPS settings", "PUT /api/v1/syslog-tls": "change syslog TLS settings", "PUT /api/v1/file-watch": "change local log file watching", "POST /api/v1/restore": "restore configuration backup", "DELETE /api/v1/unrecognized": "clear unrecognized log statistics",
@@ -146,6 +152,10 @@ var actions = map[string]string{
 	"POST /api/v1/alerts/ack": "acknowledge alert", "POST /api/v1/alerts/ack/batch": "acknowledge alerts", "DELETE /api/v1/alerts/ack": "cancel alert acknowledgement", "POST /api/v1/mutes": "create maintenance window", "DELETE /api/v1/mutes": "end maintenance window",
 	"PUT /api/v1/sources": "change log source settings", "PUT /api/v1/portmon": "change port traffic monitoring", "POST /api/v1/portmon/discover": "discover switch ports over SNMP", "POST /api/v1/rules/backtest": "backtest rule on log history",
 }
+
+// asks holds the requests that are a question sent as a POST. The rule window sends them after every change, which would
+// bury the audit entries that matter.
+var asks = map[string]bool{"/api/v1/rules/preview": true, "/api/v1/rules/summary": true}
 
 // protect is the login, permission, CSRF, and audit middleware.
 func (s *Server) protect(next http.Handler) http.Handler {
@@ -189,7 +199,7 @@ func (s *Server) protect(next http.Handler) http.Handler {
 			return
 		}
 		r = r.WithContext(contextWith(r, sess))
-		if !mutating {
+		if !mutating || asks[p] {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -205,7 +215,11 @@ func (s *Server) protect(next http.Handler) http.Handler {
 		if act == "" {
 			act = r.Method + " " + p
 		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+		limit := int64(maxBody)
+		if p == "/api/v1/restore" {
+			limit = maxBackup
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 		if err != nil {
 			// never hand a truncated body to the handler: it could apply half a change
 			status, code, msg := http.StatusBadRequest, ErrInvalidJSON, "cannot read the request"

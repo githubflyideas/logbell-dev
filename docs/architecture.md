@@ -5,7 +5,7 @@ Logbell is one static Go binary that receives Syslog, matches it against alert r
 ## Data flow
 
 ```
- devices ──UDP/TCP 514, TLS 6514──▶ syslog ──▶ parse + events ──▶ rules ──▶ correlate ──▶ notify ──▶ 52 channels
+ devices ──UDP/TCP 514, TLS 6514──▶ syslog ──▶ parse + events ──▶ rules ──▶ correlate ──▶ notify ──▶ 62 channels
  rsyslog files ──tail───────────────▲              │                         │
                                                    ├──▶ archive  data/hosts/<ip>/<date>.log[.gz]
                                                    └──▶ store    data/logs/<week>.db, data/logbell.db (alerts)
@@ -17,9 +17,11 @@ Logbell is one static Go binary that receives Syslog, matches it against alert r
 3. **Archive** (`internal/archive`): every line, recognised or not, is appended to the per-device daily file before anything can drop it from the database path. Yesterday's files are gzipped and their SHA-256 recorded.
 4. **Store** (`internal/store`): logs go to weekly SQLite shards with a full-text index; alerts, acknowledgements, mutes and rule health live in `logbell.db`. A bounded queue sits in front of the disk: when it is full, lines are dropped from the database (never from the archive) and counted.
 5. **Rules** (`internal/rules`): single-line matching, "at least M in N minutes" windows, proportions, cooldown, shadow mode.
-6. **Correlate** (`internal/correlate`): recognises incidents (a reboot, a line card, a bulk outage) and marks related alerts with the incident title for grouping. It never holds or merges away an alert: every hit notifies separately, immediately.
-7. **Notify** (`internal/notify`): per-channel senders with retry (5 s, 30 s, 2 min), rate-limit waiting and truncation; a channel that stays down is reported through the others.
-8. **Web** (`internal/web`): the embedded console (static files, strict CSP, no inline script) and the JSON API, with CSRF and Origin checks, role checks and audit on every change.
+6. **Correlate** (`internal/correlate`): recognises incidents (a reboot, a line card, a bulk outage) and marks related alerts with the incident title for grouping. Marking never suppresses an alert. The digest (`aggregator.go`) collects alerts of the same device and rule for 15 seconds and sends them as one message that lists every target; it can be switched off.
+7. **Incidents** (`internal/store`): everything one rule reports about the same thing is one incident. A log that says the port, neighbor or other named fault is back ends it, as does the log an "expected but absent" rule was waiting for. An incident nothing can end closes after 24 hours without another alert; one whose recovery log never came closes after 7 days.
+8. **Notify** (`internal/notify`): per-channel senders with retry (5 s, 30 s, 2 min), rate-limit waiting and truncation; a channel that stays down is reported through the others.
+9. **SNMP probe** (`internal/portmon`, optional): polls ticked ports and alerts on link, traffic and reachability. After a device restarts it follows its ports by name, because their numbers can change. Its alerts are also stored as logs of the device (input `snmp`); they are not written to `data/hosts`, which holds only what devices sent.
+10. **Web** (`internal/web`): the embedded console (static files, strict CSP, no inline script) and the JSON API, with CSRF and Origin checks, role checks and audit on every change. Lists that are saved as a whole (rules, channels, SNMP devices) carry an ETag, so one administrator cannot undo another's change.
 
 ## Packages
 
@@ -29,7 +31,7 @@ Logbell is one static Go binary that receives Syslog, matches it against alert r
 | `internal/syslog` | Listeners, framing, decoding, parsing, events | `kb` |
 | `internal/kb` | Vendor log reference library (data) | — |
 | `internal/rules` | Rule model, matching, windows, cooldown | `syslog` |
-| `internal/correlate` | Incident recognition (marking only, never suppressing) | `rules` |
+| `internal/correlate` | Incident recognition (marking only, never suppressing) and the alert digest | `rules` |
 | `internal/notify` | Channels and delivery | — |
 | `internal/archive` | Raw per-device files, compression, checksums | — |
 | `internal/store` | SQLite: log shards, alerts, statistics | `syslog` |
@@ -44,7 +46,7 @@ Dependencies point one way; nothing under `internal/` imports `cmd`. Direct thir
 
 ## Where state lives
 
-See the README's "Data directory". In short: configuration in `settings.json` (credentials encrypted with `secret.key`), accounts in `users.json`, audit in `audit.jsonl`, alerts in `logbell.db`, logs in `logs/`, raw lines in `hosts/`. JSON files are written atomically (temporary file, fsync, rename).
+Everything is in the data directory (`-data`, default `data/`): configuration in `settings.json` and SNMP devices in `portmon.json` (credentials encrypted with `secret.key`), accounts in `users.json`, audit in `audit.jsonl`, alerts in `logbell.db`, logs in `logs/`, raw lines in `hosts/`. JSON files are written atomically (temporary file, fsync, rename).
 
 ## Failure behaviour
 

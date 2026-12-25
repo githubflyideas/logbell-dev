@@ -22,7 +22,7 @@ Once committed, a fixture does not change. If a new version cannot read old data
 
 ## Adding a fixture after a release
 
-After releasing `vX.Y.Z` and before the next version ships, add `vX.Y.Z/`. The release pipeline checks: when a new tag is pushed, the previous release must already have a fixture, otherwise it does not release.
+After releasing `vX.Y.Z` and before the next version ships, add `vX.Y.Z/`. `TestThePreviousReleaseHasAFixture` fails from the first entry under "Unreleased" in `CHANGELOG.md` until it is there, and so does the gate.
 
 ```bash
 # 1. Start the just-released version in an empty directory (default ports 8080 / 514).

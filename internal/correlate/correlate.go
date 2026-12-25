@@ -1,22 +1,22 @@
 // Package correlate is the incident-recognition layer: it sits between the rule engine and notifications.
 //
-// It never holds, merges away, or silences an alert: every rule hit is emitted
-// immediately and notified on its own. What it adds is context only:
+// It never drops or silences an alert: every rule hit is emitted immediately.
+// What it adds is context only:
 //   - after a parent event (reboot, board failure, bulk outage), network alerts
-//     from the same device are marked with the incident title (Alert.Merged)
-//     so the console can group them, but each one still notifies separately;
+//     from the same device are marked with the incident title (Alert.Merged),
+//     by which the console and the notification digest (Aggregator) group them;
 //   - many ports down in one slot in a short time is judged a board failure;
 //     many down across slots is a bulk outage. That judgement is an extra
-//     alert of its own, sent immediately, on top of the per-port alerts.
+//     alert of its own, on top of the per-port alerts.
 package correlate
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/githubflyideas/logbell/internal/rules"
 	"github.com/githubflyideas/logbell/internal/syslog"
@@ -62,7 +62,7 @@ type device struct {
 
 // Correlator recognises incidents and marks related alerts; it is safe for concurrent use.
 type Correlator struct {
-	Emit func(rules.Alert) // output: store it and notify it (Merged is only a grouping mark, never a reason to skip)
+	Emit func(rules.Alert) // output: store it and hand it to the digest (Merged is only a grouping mark, never a reason to skip)
 
 	mu   sync.Mutex
 	devs map[string]*device
@@ -91,6 +91,10 @@ func New(emit func(rules.Alert)) *Correlator {
 
 // Observe processes every log line (called before the rule engine), recognising reboots, board failures, and bulk outages.
 func (c *Correlator) Observe(m *syslog.Message) {
+	down, up := m.HasEvent("port_down"), m.HasEvent("port_up")
+	if !down && !up && !m.HasEvent("reboot") && !m.HasEvent("stack_split") {
+		return // nearly every log; no state is kept for its sender
+	}
 	c.mu.Lock()
 	var out []rules.Alert
 	defer func() {
@@ -100,6 +104,12 @@ func (c *Correlator) Observe(m *syslog.Message) {
 		}
 	}()
 	now := m.Received
+	if up && !down { // back before the port was counted as one of many
+		if d := c.devs[key(m.Source, m.Host)]; d != nil {
+			delete(d.downs, syslog.CanonInterface(m.Fields["interface"]))
+		}
+		return
+	}
 	d := c.dev(key(m.Source, m.Host), m.Host)
 	if m.HasEvent("reboot") {
 		c.open(d, now, fmt.Sprintf("%s restart", d.name), incidentMin*time.Minute)
@@ -107,7 +117,7 @@ func (c *Correlator) Observe(m *syslog.Message) {
 	if m.HasEvent("stack_split") {
 		c.open(d, now, fmt.Sprintf("%s stack / MLAG split", d.name), boardMin*time.Minute)
 	}
-	if m.HasEvent("port_down") {
+	if down {
 		out = append(out, c.portDown(d, m)...)
 	}
 }
@@ -145,7 +155,7 @@ func (c *Correlator) detectPorts(d *device, m *syslog.Message) []rules.Alert {
 	}
 	now := m.Received
 	win := time.Duration(massWindowSec) * time.Second
-	canon := canonIface(name)
+	canon := syslog.CanonInterface(name)
 	d.downs[canon] = portDown{t: now, name: name, slot: slotOfCanon(canon)}
 	bySlot := map[string]map[string]string{}
 	all := map[string]string{}
@@ -163,14 +173,15 @@ func (c *Correlator) detectPorts(d *device, m *syslog.Message) []rules.Alert {
 	incDur := time.Duration(incidentMin) * time.Minute
 	var out []rules.Alert
 	mk := func(rule, text string, ports map[string]string) rules.Alert {
-		names := make([]string, 0, len(ports))
+		names, faults := make([]string, 0, len(ports)), make([]string, 0, len(ports))
 		for _, n := range ports {
 			names = append(names, n)
+			faults = append(faults, syslog.PortFault(m.Source, m.Host, n))
 		}
 		sortPorts(names)
 		return rules.Alert{Time: now, Rule: rule, Key: d.name, Host: d.name, Addr: m.Source, Source: "smart", Level: "crit",
 			Severity: "critical", Count: len(ports), Window: win.String(), Text: text, Message: text, Details: names,
-			Events: []string{"port_down"}}
+			Events: []string{"port_down"}, Faults: faults} // over when all of them are up again
 	}
 	if d.inc != nil && strings.Contains(d.inc.title, "restart") {
 		return nil // ports down after a reboot belong to the reboot incident
@@ -234,7 +245,7 @@ func (c *Correlator) find(a *rules.Alert, now time.Time) *device {
 
 // Submit receives alerts produced by the rule engine. Every alert is emitted
 // at once; while an incident is active on the device, network alerts are
-// marked with the incident title for grouping, and still notify separately.
+// marked with the incident title for grouping.
 func (c *Correlator) Submit(a rules.Alert) {
 	if isNetwork(&a) {
 		c.mu.Lock()
@@ -283,14 +294,19 @@ func digits(s string) int {
 
 func sortPorts(s []string) { sort.Slice(s, func(i, j int) bool { return natLess(s[i], s[j]) }) }
 
-// Tick is called every second: expire incidents whose window has ended.
-// No summary is sent: every related alert already notified on its own.
+// Tick is called every second: expire incidents whose window has ended, and
+// forget devices nothing is known about any more.
 func (c *Correlator) Tick(now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for _, d := range c.devs {
+	for k, d := range c.devs {
 		if d.inc != nil && !d.inc.until.IsZero() && !now.Before(d.inc.until) {
 			d.inc = nil
+		}
+		maps.DeleteFunc(d.downs, func(_ string, p portDown) bool { return now.Sub(p.t) > massWindowSec*time.Second })
+		maps.DeleteFunc(d.reported, func(_ string, t time.Time) bool { return now.Sub(t) >= incidentMin*time.Minute })
+		if d.inc == nil && len(d.downs) == 0 && len(d.reported) == 0 {
+			delete(c.devs, k)
 		}
 	}
 }
@@ -303,39 +319,4 @@ func fmtDur(d time.Duration) string {
 		return fmt.Sprintf("%d minutes", int(d.Minutes()))
 	}
 	return fmt.Sprintf("%.1f hours", d.Hours())
-}
-
-var ifacePrefix = map[string]string{
-	"gigabitethernet": "gi", "gi": "gi", "ge": "gi", "gige": "gi",
-	"tengigabitethernet": "te", "te": "te", "tengige": "te", "xgigabitethernet": "te", "xge": "te", "10ge": "te", "xe": "te",
-	"twentyfivegige": "twe", "twe": "twe", "25ge": "twe",
-	"fortygigabitethernet": "fo", "fortygige": "fo", "fo": "fo", "40ge": "fo",
-	"hundredgigabitethernet": "hu", "hundredgige": "hu", "hu": "hu", "100ge": "hu",
-	"fastethernet": "fa", "fa": "fa",
-	"ethernet": "eth", "eth": "eth", "et": "eth",
-	"port-channel": "agg", "po": "agg", "eth-trunk": "agg", "bridge-aggregation": "agg", "aggregateport": "agg", "ae": "agg",
-	"vlanif": "vlan", "vlan-interface": "vlan", "vlan": "vlan", "vl": "vlan",
-	"loopback": "lo", "lo": "lo",
-}
-
-// canonIface returns the canonical form of a port name: TenGigabitEthernet 0/1, Te0/1, and XGE0/1 all give "te0/1".
-func canonIface(s string) string {
-	s = strings.ToLower(strings.ReplaceAll(s, " ", ""))
-	var prefix, rest string
-	for _, p := range []string{"100ge", "40ge", "25ge", "10ge"} {
-		if strings.HasPrefix(s, p) {
-			prefix, rest = p, s[len(p):]
-		}
-	}
-	if prefix == "" {
-		i := strings.IndexFunc(s, unicode.IsDigit)
-		if i <= 0 {
-			return s
-		}
-		prefix, rest = strings.TrimRight(s[:i], "-_"), s[i:]
-	}
-	if c, ok := ifacePrefix[prefix]; ok {
-		prefix = c
-	}
-	return prefix + rest
 }

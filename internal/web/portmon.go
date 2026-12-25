@@ -13,7 +13,22 @@ func (s *Server) getPortMon(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, []portmon.DeviceStatus{})
 		return
 	}
-	writeJSON(w, s.PortMon.Snapshot())
+	list := s.PortMon.Snapshot()
+	w.Header().Set("ETag", s.portsTag(list))
+	writeJSON(w, list)
+}
+
+// portsTag identifies the saved configuration, without the live figures around it.
+func (s *Server) portsTag(list []portmon.DeviceStatus) string {
+	return s.revisions.tag(portConfigs(list))
+}
+
+func portConfigs(list []portmon.DeviceStatus) []portmon.DeviceConfig {
+	out := make([]portmon.DeviceConfig, len(list))
+	for i := range list {
+		out[i] = list[i].DeviceConfig
+	}
+	return out
 }
 
 func (s *Server) putPortMon(w http.ResponseWriter, r *http.Request) {
@@ -25,11 +40,18 @@ func (s *Server) putPortMon(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &devs) {
 		return
 	}
+	s.portsMu.Lock()
+	defer s.portsMu.Unlock()
+	if !s.revisions.current(w, r, portConfigs(s.PortMon.Snapshot())) {
+		return
+	}
 	if err := s.PortMon.Save(devs); err != nil {
 		httpErr(w, err.Error())
 		return
 	}
-	writeJSON(w, s.PortMon.Snapshot())
+	list := s.PortMon.Snapshot()
+	w.Header().Set("ETag", s.portsTag(list))
+	writeJSON(w, list)
 }
 
 func (s *Server) discoverPortMon(w http.ResponseWriter, r *http.Request) {

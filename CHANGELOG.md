@@ -4,6 +4,164 @@ All notable changes to Logbell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [Unreleased]
+
+### Fixed
+
+- Creating a rule from a log on the Live page no longer replaces all
+  alert rules with the new one when the rules page had not been opened
+  yet. Rules, notification channels and SNMP devices are now changed on
+  top of what the server has, so two administrators cannot undo each
+  other's work. Before the update, open the rules page once before you
+  create a rule from a log. Rules that were lost can be put back with
+  one click under "Common rules".
+- The raw archive no longer loses lines around midnight and when a disk
+  write fails: a daily file is compressed only once it is complete, and
+  the original is removed only after the compressed copy was verified.
+- SNMP probe: an unticked port is no longer monitored after saving. Up
+  to 3.7.2 unticking a port had no effect, and "Delete selected ports"
+  deleted the ports that were ticked to be monitored.
+- SNMP probe: the switch that turns a device on or off is visible, and
+  the reason for a refused save is shown in the editor.
+- SNMP probe: after a device restarts, ports are followed by name when
+  their numbers changed; a counter that was reset is no longer reported
+  as traffic; the alerts of a port that is paused or removed end.
+- A settings backup contains the SNMP devices with their ports and
+  limits, and restoring it brings them back. Backups made up to 3.7.2 do
+  not have them and leave the devices alone when restored.
+- History search returns the same results on every page and in every
+  weekly database file.
+- A source that is silent is noticed however many sources there are.
+- The live stream stops as soon as the login ends.
+- The console says when it cannot reach the server instead of showing
+  old numbers, and loads what it missed after reconnecting.
+- The description of a rule is shown in the chosen language, and says
+  whether the rule also notifies when it is over.
+- The fields of the change-password form and of the rule editor are
+  named for screen readers.
+- Creating a rule: searching for a fault finds it by its name in the
+  shown language, not only in English; words typed into it match in
+  upper and lower case; "Advanced settings" keeps what was entered; the
+  words of a log are no longer translated; and "only this device" uses
+  the address of the source when the log has no device name.
+- A confirmation that is asked while a window is open is shown on top of
+  it instead of behind it.
+- Read-only accounts no longer see buttons for rules that would be
+  refused.
+- A message that was waiting for its next attempt when Logbell stopped
+  is sent after the restart instead of being lost.
+- A channel that refuses messages for good is reported as such, and not
+  as having "failed 4 times in a row" after a single attempt.
+- A digest counts every log line once. A port that went down ten times
+  was reported with "55 hits", because the counts of overlapping windows
+  were added up.
+- History: the "No channel" mark is shown in the chosen language.
+
+### Added
+
+- Delivery log on the notification channels page: every notification with
+  the time, the device, the rule, the number of alerts folded into it
+  and the result for each channel. A line opens to all of its alerts
+  with their logs and to the text that was sent. It can be searched by
+  any alert in it and filtered by device, rule, channel and result.
+  Notifications that are still being collected are listed with the
+  seconds left. It starts with this version and is kept as long as the
+  logs are.
+- Delivery log: a notification that did not reach a channel can be sent
+  again to that channel alone, or to all that lack it; a message in
+  several parts continues with the first missing one. Channels that have
+  it already do not get it twice.
+- Port traffic: every port has its own interval, from 10 seconds to an
+  hour, for one port or for several at once; a port without one follows
+  its device as before. The page shows the interval of each port and when
+  it was last read.
+- SNMP probe: when something looks wrong, the port is read every 10
+  seconds until that is certain, and again until it is over. With the
+  default settings a port that is down is reported after 10 to 70 seconds
+  instead of up to two minutes. It can be switched off for a device, and
+  is off for devices whose confirm count was raised above two before the
+  update, because they were meant to be slow.
+- `GET /api/v1/notify/log`, `/notify/log/{id}`, `/notify/log/alerts` and
+  `POST /api/v1/notify/resend`.
+- New rule: one window instead of a three-step wizard and a separate
+  one for rules from a log. Click a fault, type words, paste a line or
+  pick a recent log and click the words that matter; severity, count and
+  silence are filled in from the built-in rule for that fault. The
+  window says in one sentence what the rule will do and how many alerts
+  it would have raised in the last 24 hours, and points out a rule that
+  reports the same already, too many alerts (with a button that limits
+  them) and that no notification channel is switched on.
+- `POST /api/v1/rules/preview` returns those numbers and hints. It is
+  not recorded in the audit log, because it changes nothing and is asked
+  after every change; the same now goes for `rules/summary`.
+- Rule conditions can look at the whole log line (field `raw`), which
+  includes the program name and the `%MODULE-3-NAME` part.
+- Incidents page: everything one rule reports about the same thing is one
+  incident, shown on a timeline with its duration, with acknowledge,
+  close and a link to the logs around it.
+- An incident ends by itself when the device logs that the port,
+  neighbor or other fault is over. A rule can also notify about that
+  ("Also notify when it is over"); new installations do so for BGP and
+  OSPF / IS-IS neighbors. An incident that nothing can end closes after
+  24 hours without another alert, and one whose recovery was never
+  logged after 7 days. This includes those left open by 3.7.
+- SNMP port alerts are also recorded as logs of the device (module
+  `SNMP`), in the live stream, in the history and in the filter by
+  device. They do not count as a sign of life of a silent log source.
+- `GET /api/v1/incidents` takes `since`. `PUT` of rules, channels and
+  SNMP devices accepts `If-Match` and answers 412 when the list was
+  changed since it was read. The rule summary also returns its `parts`.
+
+### Changed
+
+- SNMP probe: a device that does not answer raises an alert only when
+  that is switched on for it ("Alert when the device does not answer").
+  It is off for all devices, also after an update, because an outage of
+  the network between Logbell and the switches raised one alert for each
+  of them; those that are open at the update are closed.
+- Port traffic: a port that cannot be read says "No SNMP data" instead of
+  showing its last values. The red list above the table is gone; the line
+  of the device names the reason and the next attempt, and a small label
+  at the top narrows the list to such devices.
+- Port traffic: the ports stand below their device, in rows that
+  alternate between light and tinted, with the status as a coloured
+  label. On a phone the page only shows the ports and their rates;
+  settings, and the SNMP probe page, are for a larger screen.
+- SNMP probe editor: the device has a panel of its own with its settings
+  in groups, and the limits of a port are in a second line below it, so
+  that the table fits the page and Save and Delete stay close to the
+  port. Changed rows are highlighted.
+- SNMP probe: a port whose status the device itself calls unknown is no
+  longer reported as down.
+- SNMP probe: a device that does not answer is asked again after 10
+  seconds; after about 30 seconds the attempts become less frequent, down
+  to every 5 minutes, and take two small requests each. Any number of
+  devices that are down no longer delays the others. The page says when
+  the next attempt is, and saving the device tries at once.
+- SNMP probe: polls are spread over time instead of all starting in the
+  same second, and ports with different intervals share requests. A
+  change to one device no longer polls all the others.
+- SNMP probe: a counter that stands still is taken for "no traffic" only
+  after 30 seconds. Many devices bring their counters up to date only
+  every 10 to 30 seconds, and read faster than that they seemed to stop
+  and to surge in turns.
+- SNMP alerts say how long the problem was observed, such as "70s",
+  instead of the interval times the count.
+- SNMP probe editor: a ticked port is monitored. A changed port has its
+  own Save and Undo in its row (Enter saves it too), the device settings
+  have theirs, and "Save all changes" does everything at once. Saving
+  stays on the page, at the same row; leaving with changes asks first.
+  Only what was changed is sent, so changes made elsewhere stay.
+- SNMP probe editor: an unticked port keeps its settings. A single port,
+  or all that are not monitored, can be deleted; that is asked about and
+  done at once. The traffic of the ports is refreshed while editing.
+- Port traffic: "Edit" changes one port in a dialog on the same page
+  instead of opening the editor of the whole device.
+- The notification channels page shows whether messages are delivered,
+  and the last error.
+- Static files are compressed and revalidated, and the log source list
+  and archive statistics no longer read the whole data set.
+
 ## [3.7.2] - 2026-12-25
 
 ### Fixed

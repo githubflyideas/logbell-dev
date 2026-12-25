@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -36,6 +37,9 @@ type fileOffset struct {
 
 type tailState struct {
 	Files map[string]fileOffset `json:"files"`
+	// Patterns are the watched paths whose existing files have all been recorded. After a restart with the same
+	// paths, a file that is not in Files was created while Logbell was down and is read from its beginning.
+	Patterns []string `json:"patterns,omitempty"`
 }
 
 // FileTailer tracks rsyslog log files spread over multiple directories, with globs (including **),
@@ -56,6 +60,7 @@ type FileTailer struct {
 	gen       uint64 // Reload generation, so concurrent scans do not overwrite seeded
 	dirty     bool
 	state     tailState
+	byID      map[fileID]tracked // files as recorded before this scan; only used by the scanning goroutine
 	filesCnt  int
 	linesCnt  int64
 	lastRead  time.Time
@@ -88,9 +93,12 @@ func (t *FileTailer) Reload(enabled bool, patterns []string) {
 	t.mu.Lock()
 	t.enabled = enabled
 	t.patterns = clean
-	t.seeded = false
+	t.seeded = enabled && len(clean) > 0 && slices.Equal(t.state.Patterns, clean)
 	t.gen++
 	if !enabled {
+		if t.state.Patterns != nil { // what is written while watching is off is not wanted later
+			t.state.Patterns, t.dirty = nil, true
+		}
 		t.filesCnt = 0
 		t.lastError = ""
 	}
@@ -174,6 +182,7 @@ func (t *FileTailer) scanOnce(ctx context.Context) {
 	}
 	addErr(errMsg)
 
+	t.indexByID()
 	for _, path := range t.withRotations(files) {
 		if ctx.Err() != nil {
 			break
@@ -187,8 +196,11 @@ func (t *FileTailer) scanOnce(ctx context.Context) {
 	errMsg = strings.Join(errMsgs, "; ")
 
 	t.mu.Lock()
-	if t.gen == gen {
+	if t.gen == gen && ctx.Err() == nil {
 		t.seeded = true
+		if !slices.Equal(t.state.Patterns, patterns) {
+			t.state.Patterns, t.dirty = patterns, true
+		}
 	}
 	t.filesCnt = len(files)
 	t.lastError = errMsg
@@ -214,17 +226,14 @@ func (t *FileTailer) tailFile(ctx context.Context, path string, seekEOF bool, no
 	skipping := rec.Skipping
 	var offset int64
 	switch {
-	case !known:
+	case !known || (hasID && rec.ID != id):
 		skipping = false
-		if seekEOF {
+		// A new file, or logrotate rename/create: read it from the start, unless it is one read before under another name.
+		if was, ok := t.renamedFrom(path, id, size); hasID && ok {
+			offset, skipping = was.Offset, was.Skipping
+		} else if !known && seekEOF {
 			offset = size
-		} else {
-			offset = 0
 		}
-	case hasID && rec.ID != id:
-		skipping = false
-		// logrotate rename/create: inode changed, read the new file from the start
-		offset = 0
 	case size < rec.Offset:
 		skipping = false
 		// logrotate copytruncate: file truncated, read from 0
@@ -296,6 +305,45 @@ func (t *FileTailer) tailFile(ctx context.Context, path string, seekEOF bool, no
 	return readLines, submitErr
 }
 
+// tracked is a recorded file together with the name it had.
+type tracked struct {
+	fileOffset
+	path string
+}
+
+func (t *FileTailer) indexByID() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.byID = make(map[fileID]tracked, len(t.state.Files))
+	for p, r := range t.state.Files {
+		if old, ok := t.byID[r.ID]; !ok || r.LastSeen.After(old.LastSeen) {
+			t.byID[r.ID] = tracked{r, p}
+		}
+	}
+}
+
+// renamedFrom finds how far a file was read before it was rotated to path. When a directory is watched, the
+// rotated file matches too (a.log.2, or a.log-20261225 with logrotate's dateext) and would be read again whole.
+// The file system reuses the identity of deleted files, so the name must be a rotated form of the earlier one.
+func (t *FileTailer) renamedFrom(path string, id fileID, size int64) (tracked, bool) {
+	was, ok := t.byID[id]
+	return was, ok && was.path != path && size >= was.Offset && rotatedName(filepath.Base(was.path), filepath.Base(path))
+}
+
+// rotatedName reports whether a file called from can have become to by rotation: a.log or a.log.1 to a.log.2, a.log-20261225 or a-20261225.log.
+func rotatedName(from, to string) bool {
+	for _, stem := range []string{strings.TrimRight(from, "0123456789"), from} {
+		stem = strings.TrimRight(stem, ".-_")
+		for _, s := range []string{stem, strings.TrimSuffix(stem, filepath.Ext(stem))} {
+			if rest, ok := strings.CutPrefix(to, s); ok && s != "" && len(rest) > 1 && strings.IndexByte(".-_", rest[0]) >= 0 &&
+				rest[1] >= '0' && rest[1] <= '9' && to != from {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (t *FileTailer) loadState() {
 	if t.statePath == "" {
 		return
@@ -338,7 +386,7 @@ func (t *FileTailer) saveStateIfDirty() {
 		return
 	}
 	cutoff := time.Now().Add(-7 * 24 * time.Hour)
-	cp := tailState{Files: make(map[string]fileOffset, len(t.state.Files))}
+	cp := tailState{Files: make(map[string]fileOffset, len(t.state.Files)), Patterns: t.state.Patterns}
 	for k, v := range t.state.Files {
 		if v.LastSeen.IsZero() || v.LastSeen.After(cutoff) {
 			cp.Files[k] = v
@@ -363,8 +411,8 @@ func (t *FileTailer) saveStateIfDirty() {
 		t.saveError = "file checkpoint: " + err.Error()
 		return
 	}
-	t.state = cp
-	t.dirty = false
+	t.state.Files = cp.Files
+	t.dirty = !slices.Equal(t.state.Patterns, cp.Patterns) // changed on the settings page while the file was written
 	t.saveError = ""
 }
 

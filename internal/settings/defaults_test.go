@@ -31,3 +31,17 @@ func TestDefaultRules(t *testing.T) {
 		}
 	}
 }
+
+// A lost routing neighbor is reported again when it is back. Ports are not: they come and go all day.
+func TestDefaultRulesThatReportTheEnd(t *testing.T) {
+	want := map[string]bool{"BGP neighbor down": true, "OSPF / IS-IS neighbor down": true}
+	for _, r := range DefaultRules() {
+		if r.NotifyUp != want[r.Name] {
+			t.Errorf("%s: notify when it is over = %v", r.Name, r.NotifyUp)
+		}
+		delete(want, r.Name)
+	}
+	if len(want) != 0 {
+		t.Errorf("missing: %v", want)
+	}
+}

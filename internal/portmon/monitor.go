@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -21,44 +22,52 @@ const secretMask = "******"
 
 // PortRule defines monitoring thresholds for one interface on a switch.
 type PortRule struct {
-	Index      int     `json:"index"`
-	Name       string  `json:"name"`
-	Alias      string  `json:"alias,omitempty"`
-	Tag        string  `json:"tag,omitempty"` // user tag shown in alerts
-	Enabled    bool    `json:"enabled"`
-	Paused     bool    `json:"paused,omitempty"` // operator pause: not polled, no alerts, settings kept
-	MinMbps    float64 `json:"min_mbps"`         // floor: only fire when current or baseline rate >= this
-	UpPct      float64 `json:"up_pct"`           // spike percent, 0 = off
-	DownPct    float64 `json:"down_pct"`         // drop percent, 0 = off
-	AbsUp      float64 `json:"abs_up_mbps"`      // spike absolute Mbps, 0 = off
-	AbsDown    float64 `json:"abs_down_mbps"`    // drop absolute Mbps, 0 = off
-	SpeedMbps  int64   `json:"speed_mbps,omitempty"`
-	OperStatus int     `json:"oper_status,omitempty"`
+	Index   int     `json:"index"`
+	Name    string  `json:"name"`
+	Alias   string  `json:"alias,omitempty"`
+	Tag     string  `json:"tag,omitempty"` // user tag shown in alerts
+	Enabled bool    `json:"enabled"`
+	Paused  bool    `json:"paused,omitempty"` // operator pause: not polled, no alerts, settings kept
+	MinMbps float64 `json:"min_mbps"`         // floor: only fire when current or baseline rate >= this
+	UpPct   float64 `json:"up_pct"`           // spike percent, 0 = off
+	DownPct float64 `json:"down_pct"`         // drop percent, 0 = off
+	AbsUp   float64 `json:"abs_up_mbps"`      // spike absolute Mbps, 0 = off
+	AbsDown float64 `json:"abs_down_mbps"`    // drop absolute Mbps, 0 = off
+	// IntervalSec is how often the port is read, 0 = as often as the device says.
+	IntervalSec int   `json:"interval_sec,omitempty"`
+	SpeedMbps   int64 `json:"speed_mbps,omitempty"`
+	OperStatus  int   `json:"oper_status,omitempty"`
 }
 
 // DeviceConfig is one SNMP switch (v2c by default, or v3 USM) configured
 // for port traffic spike/drop monitoring.
 type DeviceConfig struct {
-	ID             string     `json:"id"`
-	Name           string     `json:"name"`
-	Addr           string     `json:"addr"`           // switch IP or host; the UDP port is Port
-	Port           int        `json:"port,omitempty"` // SNMP UDP port, 0 = 161
-	Community      string     `json:"community"`
-	SNMPVersion    string     `json:"snmp_version,omitempty"` // "v2c" (default) or "v3"
-	V3User         string     `json:"v3_user,omitempty"`
-	V3AuthProto    string     `json:"v3_auth_proto,omitempty"`
-	V3AuthPass     string     `json:"v3_auth_pass,omitempty"`
-	V3PrivProto    string     `json:"v3_priv_proto,omitempty"`
-	V3PrivPass     string     `json:"v3_priv_pass,omitempty"`
-	Enabled        bool       `json:"enabled"`
-	IntervalSec    int        `json:"interval_sec"`
-	Confirm        int        `json:"confirm"`
-	DefaultMin     float64    `json:"default_min_mbps"`
-	DefaultUp      float64    `json:"default_up_pct"`
-	DefaultDown    float64    `json:"default_down_pct"`
-	DefaultAbsUp   float64    `json:"default_abs_up_mbps"`
-	DefaultAbsDown float64    `json:"default_abs_down_mbps"`
-	Ports          []PortRule `json:"ports"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Addr        string `json:"addr"`           // switch IP or host; the UDP port is Port
+	Port        int    `json:"port,omitempty"` // SNMP UDP port, 0 = 161
+	Community   string `json:"community"`
+	SNMPVersion string `json:"snmp_version,omitempty"` // "v2c" (default) or "v3"
+	V3User      string `json:"v3_user,omitempty"`
+	V3AuthProto string `json:"v3_auth_proto,omitempty"`
+	V3AuthPass  string `json:"v3_auth_pass,omitempty"`
+	V3PrivProto string `json:"v3_priv_proto,omitempty"`
+	V3PrivPass  string `json:"v3_priv_pass,omitempty"`
+	Enabled     bool   `json:"enabled"`
+	IntervalSec int    `json:"interval_sec"`
+	Confirm     int    `json:"confirm"`
+	// QuickConfirm reads a port every 10 seconds while something looks wrong. Not set in a configuration from
+	// before 3.8.0: then it is on, unless more confirmations than usual were asked for.
+	QuickConfirm *bool `json:"quick_confirm,omitempty"`
+	// AlertUnreachable also raises an alert when the device does not answer, which the page shows in any case.
+	// It is off unless set: an outage between Logbell and the switches raises one for every device.
+	AlertUnreachable bool       `json:"alert_unreachable"`
+	DefaultMin       float64    `json:"default_min_mbps"`
+	DefaultUp        float64    `json:"default_up_pct"`
+	DefaultDown      float64    `json:"default_down_pct"`
+	DefaultAbsUp     float64    `json:"default_abs_up_mbps"`
+	DefaultAbsDown   float64    `json:"default_abs_down_mbps"`
+	Ports            []PortRule `json:"ports"`
 }
 
 // Credentials returns the SNMP credentials for this device.
@@ -102,7 +111,7 @@ type PortStatus struct {
 	Index      int        `json:"index"`
 	Name       string     `json:"name"`
 	Alias      string     `json:"alias,omitempty"`
-	OperStatus int        `json:"oper_status"`
+	OperStatus int        `json:"oper_status"` // 0 = not known, also while the device does not answer
 	SpeedMbps  int64      `json:"speed_mbps"`
 	InMbps     float64    `json:"in_mbps"`
 	OutMbps    float64    `json:"out_mbps"`
@@ -114,6 +123,7 @@ type PortStatus struct {
 	BaseOut    float64    `json:"base_out_mbps"`
 	InState    string     `json:"in_state,omitempty"`   // "", "spike", "drop"
 	OutState   string     `json:"out_state,omitempty"`  // "", "spike", "drop"
+	EverySec   int        `json:"every_sec"`            // how often the port is read at the moment
 	UpdatedAt  *time.Time `json:"updated_at,omitempty"` // nil until first sample; a zero time.Time would still marshal
 }
 
@@ -124,6 +134,7 @@ type DeviceStatus struct {
 	HasV3Auth    bool         `json:"has_v3_auth,omitempty"`
 	HasV3Priv    bool         `json:"has_v3_priv,omitempty"`
 	LastPoll     *time.Time   `json:"last_poll,omitempty"` // nil until first poll; a zero time.Time would still marshal
+	NextPoll     *time.Time   `json:"next_poll,omitempty"`
 	LastError    string       `json:"last_error,omitempty"`
 	Live         []PortStatus `json:"live,omitempty"`
 }
@@ -135,11 +146,22 @@ type dirState struct {
 	alerting string // "", "spike", "drop"
 	lastRate float64
 	lastBase float64
+	since    time.Time // when the alert was raised, or taken over after a restart
+	at       time.Time // the latest reading
+	from     time.Time // where the deviation began: the last reading without it
+	okRun    int       // normal readings at the quick pace while the alert lasts
+	recent   []float64 // the latest rates while the alert lasts
 }
 
 type portRuntime struct {
 	downRun      int  // consecutive polls with the link down
 	downAlerting bool // a link-down alert is outstanding
+	upRun        int  // consecutive polls with the link up again while the alert lasts
+	linkAt       time.Time
+	downFrom     time.Time // the last reading with the link up
+	downSince    time.Time // when the alert was raised
+	inMoved      time.Time // when the counter was last seen to change
+	outMoved     time.Time
 	lastInTime   time.Time
 	lastOutTime  time.Time
 	lastIn       uint64
@@ -152,20 +174,29 @@ type portRuntime struct {
 }
 
 type deviceRuntime struct {
-	lastPoll     time.Time // last selected-port poll; display only, never a scheduling flag
-	due          bool      // config changed: poll on the next tick instead of waiting a full interval
+	lastPoll     time.Time         // last selected-port poll; display only, never a scheduling flag
+	next         time.Time         // when something is due again
+	read         map[int]time.Time // when each port was last read
+	due          bool              // config changed: poll on the next tick instead of waiting a full interval
 	lastError    string
 	polling      bool
 	failRun      int
-	downAlerting bool
+	failSince    time.Time
+	retry        time.Duration // the current wait between attempts on a device that does not answer
+	downAlerting bool          // an alert about that is outstanding
 	ports        map[int]*portRuntime
 	cancel       context.CancelFunc // cancels the in-flight poll, if any
+	uptime       uint64             // sysUpTime at the last poll; a smaller value means that the device restarted
+	named        time.Time          // when the interface numbers were last checked against the names
+	gone         map[int]string     // ports the device no longer has
 }
 
 // Monitor runs periodic SNMP polling and emits spike/drop alerts via OnAlert.
 type Monitor struct {
 	path    string
 	OnAlert func(rules.Alert)
+	OnEnd   func(Ref)   // an alert was open for something that is no longer monitored
+	OnError func(error) // a problem that has no place on the page
 
 	saveMu  sync.Mutex // serializes Save: concurrent double-submits share one tmp path
 	boxMu   sync.Mutex
@@ -174,13 +205,16 @@ type Monitor struct {
 	mu      sync.Mutex
 	devices []DeviceConfig
 	rt      map[string]*deviceRuntime
+	slots   chan struct{} // bounded parallelism: one slow switch must not delay the rest
+	slow    chan struct{} // the same for devices that did not answer: many of them must not delay the others
+	timeout time.Duration // how long a device has to answer one request
 }
 
 // New creates a Monitor storing its configuration at path.
 func New(path string) *Monitor {
 	return &Monitor{
 		path: path,
-		rt:   map[string]*deviceRuntime{},
+		rt:   map[string]*deviceRuntime{}, slots: make(chan struct{}, 32), slow: make(chan struct{}, 8), timeout: 3 * time.Second,
 	}
 }
 
@@ -229,18 +263,9 @@ func (m *Monitor) Load() error {
 	if err := json.Unmarshal(b, &devs); err != nil {
 		return err
 	}
-	box, err := m.sealer()
+	plain, err := m.unseal(devs)
 	if err != nil {
 		return err
-	}
-	plain := false
-	for i := range devs {
-		if err := credentials(&devs[i], func(v string) (string, error) {
-			plain = plain || (v != "" && !secret.Sealed(v))
-			return box.Open(v)
-		}); err != nil {
-			return fmt.Errorf("SNMP credentials of switch %s: %w", devs[i].Addr, err)
-		}
 	}
 	// Older builds could save the same switch twice (slow page refresh,
 	// operator added it again). Merge duplicates by address before
@@ -335,17 +360,19 @@ func normalizeDevice(d *DeviceConfig) {
 	if d.Name == "" {
 		d.Name = d.Addr
 	}
-	if d.IntervalSec < 10 {
+	if d.IntervalSec < minInterval {
 		d.IntervalSec = 60
 	}
-	if d.IntervalSec > 3600 {
-		d.IntervalSec = 3600
-	}
+	d.IntervalSec = min(d.IntervalSec, maxInterval)
 	if d.Confirm < 1 {
 		d.Confirm = 2
 	}
 	if d.Confirm > 20 {
 		d.Confirm = 20
+	}
+	if d.QuickConfirm == nil {
+		on := d.Confirm <= 2
+		d.QuickConfirm = &on
 	}
 	if d.DefaultMin < 0 {
 		d.DefaultMin = 0
@@ -436,6 +463,9 @@ func validateDevices(devs []DeviceConfig) error {
 			if len(pr.Name) > maxStringLen || len(pr.Alias) > maxStringLen || len(pr.Tag) > maxNameLen {
 				return errors.New("port name, description or tag is too long")
 			}
+			if s := pr.IntervalSec; s != 0 && (s < minInterval || s > maxInterval) {
+				return fmt.Errorf("the interval of a port must be %d to %d seconds, or 0 to follow the device", minInterval, maxInterval)
+			}
 			for _, v := range []float64{pr.MinMbps, pr.UpPct, pr.DownPct, pr.AbsUp, pr.AbsDown} {
 				if !finiteNonNeg(v) {
 					return errors.New("invalid port threshold (must be a finite non-negative number)")
@@ -449,14 +479,9 @@ func validateDevices(devs []DeviceConfig) error {
 // write persists devs atomically with every credential sealed; devs itself
 // keeps the plaintext the poller uses. The caller holds saveMu.
 func (m *Monitor) write(devs []DeviceConfig) error {
-	box, err := m.sealer()
+	sealed, err := m.seal(devs)
 	if err != nil {
 		return err
-	}
-	sealed := make([]DeviceConfig, len(devs))
-	for i, d := range devs {
-		_ = credentials(&d, func(v string) (string, error) { return box.Seal(v), nil }) // Seal cannot fail, so neither can this
-		sealed[i] = d
 	}
 	b, err := json.MarshalIndent(sealed, "", "  ")
 	if err != nil {
@@ -541,7 +566,7 @@ func (m *Monitor) Save(in []DeviceConfig) error {
 			// from a fresh counter baseline, so the first sample after a
 			// resume only seeds the baseline and cannot false-alert on
 			// traffic that flowed while paused.
-			if pr.Enabled && !pr.Paused {
+			if d.Enabled && pr.Enabled && !pr.Paused {
 				km[pr.Index] = true
 			}
 		}
@@ -557,14 +582,22 @@ func (m *Monitor) Save(in []DeviceConfig) error {
 	// Config changed: poll on the next tick, do not wait a full interval.
 	// Mark due instead of zeroing lastPoll: zeroing made every enabled
 	// device read "never polled" after any save, even though its selected
-	// ports had just been polled.
-	for _, dr := range m.rt {
-		dr.due = true
+	// ports had just been polled. Other devices keep their pace, except one
+	// that does not answer: saving is how to say "try again now".
+	for id, dr := range m.rt {
+		if dr.failRun > 0 || !reflect.DeepEqual(existing[id], byID[id]) {
+			dr.due = true
+			dr.named = time.Time{} // the page may have sent interface numbers from before a restart of the device
+		}
 	}
 	ctx := m.ctx
+	ended := map[Ref]bool{}
 	for id, dr := range m.rt {
 		cur, ok := byID[id]
 		prev := existing[id]
+		for ref := range dr.open(prev) {
+			ended[ref] = true
+		}
 		if !ok || prev.Endpoint() != cur.Endpoint() || prev.Credentials() != cur.Credentials() {
 			// Deleted, or pointed at another switch/community: stop the
 			// in-flight poll now. A stale poller keeps hammering the
@@ -576,31 +609,57 @@ func (m *Monitor) Save(in []DeviceConfig) error {
 			delete(m.rt, id)
 			continue
 		}
+		if prev.Name != cur.Name || !sameNames(prev.Ports, cur.Ports) {
+			dr.silent() // alerts are told apart by these names
+		}
 		keep := portKeep[id]
 		for idx := range dr.ports {
 			if !keep[idx] {
 				delete(dr.ports, idx)
+				delete(dr.read, idx)
 			}
 		}
-		if len(cur.activePorts()) == 0 {
-			// Nothing is polled any more (all ports paused or off): a
-			// stale poll error must not keep showing, and no unreachable
-			// alert state may linger into a later resume.
+		if len(keep) == 0 {
+			// Nothing is polled any more (device or all ports paused or off): a
+			// stale poll error must not keep showing.
 			dr.lastError = ""
-			dr.failRun = 0
+			dr.failRun, dr.retry = 0, 0
+		}
+		if len(keep) == 0 || !cur.AlertUnreachable {
 			dr.downAlerting = false
+		}
+		for ref := range dr.open(cur) {
+			delete(ended, ref)
 		}
 	}
 	m.mu.Unlock()
 	for _, cancel := range cancels {
 		cancel()
 	}
+	if m.OnEnd != nil {
+		for ref := range ended {
+			m.OnEnd(ref)
+		}
+	}
 	if ctx != nil {
 		// Poll the selected ports now, not at the next 5s tick, so a
 		// just-saved device shows a real last_poll right away.
-		go m.tick(ctx, time.Now())
+		m.launch(ctx, time.Now())
 	}
 	return nil
+}
+
+func sameNames(a, b []PortRule) bool {
+	names := map[int]string{}
+	for _, p := range a {
+		names[p.Index] = p.Name
+	}
+	for _, p := range b {
+		if name, ok := names[p.Index]; ok && name != p.Name {
+			return false
+		}
+	}
+	return true
 }
 
 // ResolveCommunity returns the community to discover with. A typed value
@@ -709,9 +768,17 @@ func (m *Monitor) Snapshot() []DeviceStatus {
 				ds.LastPoll = &lp
 			}
 			ds.LastError = dr.lastError
+			if d.Enabled && !dr.next.IsZero() && len(d.activePorts()) > 0 {
+				next := dr.next.UTC()
+				ds.NextPoll = &next
+			}
 			live := make([]PortStatus, 0, len(dr.ports))
-			for _, pr := range dr.ports {
-				live = append(live, pr.status)
+			for _, p := range d.Ports {
+				if pr := dr.ports[p.Index]; pr != nil {
+					st := pr.status
+					st.EverySec = int(d.pace(p, pr, time.Now()) / time.Second)
+					live = append(live, st)
+				}
 			}
 			sort.Slice(live, func(i, j int) bool { return live[i].Index < live[j].Index })
 			ds.Live = live
@@ -727,72 +794,84 @@ func (m *Monitor) Start(ctx context.Context) {
 	m.ctx = ctx
 	m.mu.Unlock()
 	go func() {
-		m.tick(ctx, time.Now())
-		tk := time.NewTicker(5 * time.Second)
+		m.launch(ctx, time.Now())
+		tk := time.NewTicker(time.Second)
 		defer tk.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case now := <-tk.C:
-				m.tick(ctx, now)
+				m.launch(ctx, now)
 			}
 		}
 	}()
 }
 
-func (m *Monitor) tick(ctx context.Context, now time.Time) {
+// tick polls what is due and waits for the results.
+func (m *Monitor) tick(ctx context.Context, now time.Time) { m.launch(ctx, now).Wait() }
+
+// launch starts polling what is due. A device that is still being polled is left out, so that one which
+// does not answer delays nobody else.
+func (m *Monitor) launch(ctx context.Context, now time.Time) *sync.WaitGroup {
 	m.mu.Lock()
 	var due []DeviceConfig
+	slots := map[string]chan struct{}{}
 	for _, d := range m.devices {
+		dr := m.rt[d.ID]
+		if dr != nil && (dr.polling || !dr.due && now.Before(dr.next)) {
+			continue
+		}
 		if !d.Enabled || len(d.activePorts()) == 0 {
 			continue // disabled, or every monitored port paused: no SNMP at all
 		}
-		dr := m.rt[d.ID]
-		if dr == nil || dr.due || now.Sub(dr.lastPoll) >= time.Duration(d.IntervalSec)*time.Second {
-			due = append(due, d)
+		dr = m.runtime(d.ID)
+		dr.polling = true
+		due = append(due, d)
+		slots[d.ID] = m.slots
+		if dr.failRun > 0 {
+			slots[d.ID] = m.slow
 		}
 	}
 	m.mu.Unlock()
 
-	// Bounded parallelism: one slow switch must not delay the rest.
-	sem := make(chan struct{}, 8)
+	begin := time.Now()
 	var wg sync.WaitGroup
 	for _, d := range due {
-		if ctx.Err() != nil {
-			break
-		}
-		wg.Add(1)
-		sem <- struct{}{}
-		go func(d DeviceConfig) {
-			defer wg.Done()
-			defer func() { <-sem }()
-			m.pollOne(ctx, d, now)
-		}(d)
+		wg.Go(func() {
+			slot := slots[d.ID]
+			slot <- struct{}{}
+			defer func() { <-slot }()
+			m.pollOne(ctx, d, now.Add(time.Since(begin).Truncate(100*time.Millisecond))) // rates need the time of the reading
+		})
 	}
-	wg.Wait()
+	return &wg
 }
 
+// pollOne polls a device that launch marked as being polled.
 func (m *Monitor) pollOne(ctx context.Context, d DeviceConfig, now time.Time) {
-	enabled := d.activePorts()
-	if len(enabled) == 0 {
-		return // all ports paused or off: send no SNMP, report nothing
-	}
+	pctx, cancel := context.WithTimeout(ctx, 60*time.Second) // 300 enabled ports = 20 batched GETs, more when the agent caps PDU size
 	m.mu.Lock()
-	dr0 := m.rt[d.ID]
-	if dr0 == nil {
-		dr0 = &deviceRuntime{ports: map[int]*portRuntime{}}
-		m.rt[d.ID] = dr0
+	cur, same := m.current(d)
+	dr0 := m.runtime(d.ID)
+	var due []PortRule
+	if same && cur.Enabled {
+		due = cur.duePorts(dr0, now)
 	}
-	if dr0.polling {
+	if len(due) == 0 { // changed while this poll waited for its turn, or read a moment ago
+		dr0.polling = false
+		if same {
+			dr0.due, dr0.next = false, cur.nextRead(dr0, now)
+		}
 		m.mu.Unlock()
+		cancel()
 		return
 	}
-	dr0.polling = true
+	d = cur
 	dr0.due = false
-	dr0.lastPoll = now                                       // selected-port poll only; discovery never touches this
-	pctx, cancel := context.WithTimeout(ctx, 60*time.Second) // 300 enabled ports = 20 batched GETs, more when the agent caps PDU size
-	dr0.cancel = cancel                                      // Save cancels this when the device is deleted or repointed
+	dr0.lastPoll = now  // selected-port poll only; discovery never touches this
+	dr0.cancel = cancel // Save cancels this when the device is deleted or repointed
+	up, named, gone, failing := dr0.uptime, dr0.named, dr0.gone, dr0.failRun > 0
 	m.mu.Unlock()
 	defer func() {
 		cancel()
@@ -801,52 +880,48 @@ func (m *Monitor) pollOne(ctx context.Context, d DeviceConfig, now time.Time) {
 		dr0.cancel = nil
 		m.mu.Unlock()
 	}()
-	ports, err := PollPortsAuth(pctx, d.Endpoint(), d.Credentials(), enabled, 3*time.Second)
+	res, err := pollDevice(pctx, d.Endpoint(), d.Credentials(), request{
+		ports: due, all: d.activePorts(), lastUp: up, failing: failing,
+		check: named.IsZero() || len(gone) > 0 && now.Sub(named) >= goneRecheck, gone: gone,
+	}, m.timeout)
+	ports := res.ports
 
 	var alerts []rules.Alert
 	m.mu.Lock()
-	stillExists := false
-	for _, cur := range m.devices {
-		if cur.ID == d.ID && cur.Endpoint() == d.Endpoint() && cur.Credentials() == d.Credentials() {
-			d, stillExists = cur, true
-			break
-		}
-	}
-	if !stillExists {
+	d, same = m.current(d)
+	if !same {
 		m.mu.Unlock()
 		return
 	}
-	if len(d.activePorts()) == 0 {
+	if !d.Enabled || len(d.activePorts()) == 0 {
 		// Every port was paused while this poll was in flight: its result
-		// must not alert (not even device-unreachable) or revive the
-		// error state Save just cleared.
-		if dr := m.rt[d.ID]; dr != nil {
-			dr.lastError = ""
-			dr.failRun = 0
-			dr.downAlerting = false
-		}
+		// must not alert or revive the state Save just cleared.
 		m.mu.Unlock()
 		return
 	}
-	dr := m.rt[d.ID]
-	if dr == nil {
-		dr = &deviceRuntime{ports: map[int]*portRuntime{}}
-		m.rt[d.ID] = dr
-	}
+	dr := m.runtime(d.ID)
 	dr.lastPoll = now
 	if err != nil {
+		if silent(err) {
+			err = errNoAnswer
+		}
 		dr.lastError = err.Error()
-		dr.failRun++
-		if !dr.downAlerting && dr.failRun >= d.Confirm {
+		for _, pr := range dr.ports {
+			pr.unknown()
+		}
+		if d.failed(dr, now) && d.AlertUnreachable && !dr.downAlerting {
 			dr.downAlerting = true
 			alerts = append(alerts, rules.Alert{
 				Time:     now,
-				Rule:     "SNMP device unreachable",
+				Rule:     RuleUnreachable,
 				Severity: "warning",
 				Level:    "warning",
-				Key:      d.Name + "/snmp",
+				Key:      d.snmpKey(),
+				Source:   "traffic",
+				Host:     d.Name,
+				Addr:     d.Addr,
 				Count:    dr.failRun,
-				Window:   fmt.Sprintf("%ds×%d", d.IntervalSec, d.Confirm),
+				Window:   lasted(dr.failSince, now),
 				Message:  fmt.Sprintf("%s (%s): %d consecutive SNMP polls failed: %s", d.Name, d.Addr, dr.failRun, err.Error()),
 			})
 		}
@@ -859,20 +934,61 @@ func (m *Monitor) pollOne(ctx context.Context, d DeviceConfig, now time.Time) {
 		return
 	}
 	dr.lastError = ""
-	dr.failRun = 0
+	dr.failRun, dr.retry = 0, 0
+	if dr.read == nil {
+		dr.read = map[int]time.Time{}
+	}
+	for _, p := range due {
+		dr.read[p.Index] = now
+	}
 	if dr.downAlerting {
 		dr.downAlerting = false
 		alerts = append(alerts, rules.Alert{
 			Time:      now,
-			Rule:      "SNMP device unreachable",
+			Rule:      RuleUnreachable,
 			Severity:  "info",
 			Level:     "info",
-			Key:       d.Name + "/snmp",
+			Key:       d.snmpKey(),
+			Source:    "traffic",
+			Host:      d.Name,
+			Addr:      d.Addr,
 			Recovered: true,
 			Message:   fmt.Sprintf("%s (%s): SNMP polling has recovered", d.Name, d.Addr),
 		})
 	}
+	if res.restarted {
+		for _, pr := range dr.ports { // the counters began at zero: the first reading only sets the start
+			pr.hasLastIn, pr.hasLastOut = false, false
+		}
+	}
+	dr.uptime = res.uptime
+	if res.named {
+		dr.named, dr.gone = now, nil
+	}
+	if res.index != nil { // read under numbers that no longer hold: poll again under the right ones
+		m.mu.Unlock()
+		gone := m.renumber(d.ID, res.index)
+		m.mu.Lock()
+		dr.gone, dr.due, dr.read = gone, len(gone) == 0, map[int]time.Time{}
+		if len(gone) > 0 {
+			for idx := range dr.ports {
+				dr.read[idx] = now
+			}
+			for idx := range gone {
+				dr.read[idx] = now
+			}
+		}
+		d, _ = m.current(d)
+		for _, pr := range dr.ports {
+			pr.hasLastIn, pr.hasLastOut = false, false
+		}
+		ports = nil
+	}
+	if len(dr.gone) > 0 {
+		dr.lastError = goneText(dr.gone)
+	}
 	alerts = append(alerts, m.ingestLocked(d, dr, ports, now)...)
+	dr.next = d.nextRead(dr, now)
 	m.mu.Unlock()
 
 	if m.OnAlert != nil {
@@ -880,6 +996,16 @@ func (m *Monitor) pollOne(ctx context.Context, d DeviceConfig, now time.Time) {
 			m.OnAlert(a)
 		}
 	}
+}
+
+// current returns the device as configured now, and whether it is still the same switch. The caller holds mu.
+func (m *Monitor) current(d DeviceConfig) (DeviceConfig, bool) {
+	for _, cur := range m.devices {
+		if cur.ID == d.ID && cur.Endpoint() == d.Endpoint() && cur.Credentials() == d.Credentials() {
+			return cur, true
+		}
+	}
+	return d, false
 }
 
 func deltaMbps(prev, cur uint64, counter64 bool, dt float64) (float64, bool) {
@@ -902,6 +1028,12 @@ func deltaMbps(prev, cur uint64, counter64 bool, dt float64) (float64, bool) {
 	return math.Round(mbps*100) / 100, true
 }
 
+// plausible rejects the rate of a counter that went back when the port cannot carry that much: it did
+// not pass its end, it was reset. Read as a wrap, that is a surge of up to 34 Gbit in one interval.
+func plausible(prev, cur uint64, mbps float64, speed int64) bool {
+	return cur >= prev || speed <= 0 || mbps <= float64(speed)*1.1
+}
+
 func median(xs []float64) float64 {
 	if len(xs) == 0 {
 		return 0
@@ -919,6 +1051,9 @@ func median(xs []float64) float64 {
 const (
 	baselineWindow = 10
 	minBaselinePts = 3
+	// levelShift is how long traffic has to stay at another level until that is what is normal. Without an
+	// end, a port whose traffic changed for good would be alerting forever and never report anything again.
+	levelShift = 24 * time.Hour
 )
 
 func (m *Monitor) ingestLocked(d DeviceConfig, dr *deviceRuntime, ports []PortInfo, now time.Time) []rules.Alert {
@@ -932,7 +1067,7 @@ func (m *Monitor) ingestLocked(d DeviceConfig, dr *deviceRuntime, ports []PortIn
 			continue // paused mid-poll: no runtime state, no alerts
 		}
 		info, ok := byIdx[rule.Index]
-		if !ok {
+		if !ok || dr.gone[rule.Index] != "" {
 			continue
 		}
 		pr := dr.ports[rule.Index]
@@ -962,12 +1097,16 @@ func (m *Monitor) ingestLocked(d DeviceConfig, dr *deviceRuntime, ports []PortIn
 		if !info.NoIn {
 			inC64 := info.InCounter64 || info.Counter64
 			if !pr.hasLastIn {
-				pr.lastInTime = now
+				pr.lastInTime, pr.inMoved = now, now
 				pr.lastIn = info.InOctets
 				pr.hasLastIn = true
-			} else {
+			} else if pr.lastIn != info.InOctets || pr.stands(info, &pr.in, pr.inMoved, now) {
+				if pr.lastIn != info.InOctets {
+					pr.inMoved = now
+				}
 				dt := now.Sub(pr.lastInTime).Seconds()
 				inRate, inOK := deltaMbps(pr.lastIn, info.InOctets, inC64, dt)
+				inOK = inOK && plausible(pr.lastIn, info.InOctets, inRate, info.SpeedMbps)
 				pr.lastInTime = now
 				pr.lastIn = info.InOctets
 				if inOK {
@@ -984,12 +1123,16 @@ func (m *Monitor) ingestLocked(d DeviceConfig, dr *deviceRuntime, ports []PortIn
 		if !info.NoOut {
 			outC64 := info.OutCounter64 || info.Counter64
 			if !pr.hasLastOut {
-				pr.lastOutTime = now
+				pr.lastOutTime, pr.outMoved = now, now
 				pr.lastOut = info.OutOctets
 				pr.hasLastOut = true
-			} else {
+			} else if pr.lastOut != info.OutOctets || pr.stands(info, &pr.out, pr.outMoved, now) {
+				if pr.lastOut != info.OutOctets {
+					pr.outMoved = now
+				}
 				dt := now.Sub(pr.lastOutTime).Seconds()
 				outRate, outOK := deltaMbps(pr.lastOut, info.OutOctets, outC64, dt)
+				outOK = outOK && plausible(pr.lastOut, info.OutOctets, outRate, info.SpeedMbps)
 				pr.lastOutTime = now
 				pr.lastOut = info.OutOctets
 				if outOK {
@@ -1007,8 +1150,19 @@ func (m *Monitor) ingestLocked(d DeviceConfig, dr *deviceRuntime, ports []PortIn
 	return alerts
 }
 
+// stands reports whether a counter that has not changed may be taken for no traffic.
+func (pr *portRuntime) stands(info PortInfo, st *dirState, moved, now time.Time) bool {
+	idle := len(st.samples) >= minBaselinePts && st.lastBase == 0
+	return idle || info.OperStatus > 1 || now.Sub(moved) >= stillFor
+}
+
 func evalDirection(d DeviceConfig, rule PortRule, info PortInfo, dir string, st *dirState, cur float64, now time.Time) *rules.Alert {
 	st.lastRate = cur
+	before := st.at
+	st.at = now
+	// A reading at the quick pace covers little time. It confirms what the one before showed, but it neither
+	// says what is normal nor ends an alert by itself.
+	full := now.Sub(before) >= d.every(rule)/2
 	if len(st.samples) < minBaselinePts {
 		st.samples = append(st.samples, cur)
 		st.lastBase = math.Round(median(st.samples)*100) / 100
@@ -1052,6 +1206,9 @@ func evalDirection(d DeviceConfig, rule PortRule, info PortInfo, dir string, st 
 		}
 	}
 
+	if st.upRun+st.downRun == 0 {
+		st.from = before
+	}
 	if isSpike {
 		st.upRun++
 		st.downRun = 0
@@ -1062,7 +1219,9 @@ func evalDirection(d DeviceConfig, rule PortRule, info PortInfo, dir string, st 
 		st.upRun = 0
 		st.downRun = 0
 		// Only record normal samples into the rolling baseline so spikes don't poison it.
-		st.samples = append(st.samples, cur)
+		if full {
+			st.samples = append(st.samples, cur)
+		}
 		if len(st.samples) > baselineWindow {
 			st.samples = st.samples[len(st.samples)-baselineWindow:]
 		}
@@ -1086,14 +1245,14 @@ func evalDirection(d DeviceConfig, rule PortRule, info PortInfo, dir string, st 
 	if info.SpeedMbps > 0 {
 		attrs = append(attrs, fmt.Sprintf("speed: %d Mbps", info.SpeedMbps))
 	}
-	key := fmt.Sprintf("%s/%s/%s", d.Name, info.Name, dir)
+	key := d.portKey(rule.Name, dir)
 
 	if st.alerting == "" {
 		if st.upRun >= d.Confirm {
-			st.alerting = "spike"
+			st.alerting, st.since, st.recent, st.okRun = "spike", now, nil, 0
 			return &rules.Alert{
 				Time:     now,
-				Rule:     "Port traffic surge",
+				Rule:     RuleSurge,
 				Severity: "warning",
 				Level:    "warning",
 				Key:      key,
@@ -1101,16 +1260,16 @@ func evalDirection(d DeviceConfig, rule PortRule, info PortInfo, dir string, st 
 				Host:     d.Name,
 				Addr:     d.Addr,
 				Count:    st.upRun,
-				Window:   fmt.Sprintf("%ds×%d", d.IntervalSec, d.Confirm),
+				Window:   lasted(st.from, now),
 				Message:  fmt.Sprintf("%s %s %s traffic surge: baseline %.2f → current %.2f Mbps (%+.2f Mbps / %+.1f%%, matched: %s, floor %.2f Mbps)", d.Name, portLabel, dir, base, cur, delta, pct, strings.Join(hitUp, ", "), minMbps),
 				Details:  attrs,
 			}
 		}
 		if st.downRun >= d.Confirm {
-			st.alerting = "drop"
+			st.alerting, st.since, st.recent, st.okRun = "drop", now, nil, 0
 			return &rules.Alert{
 				Time:     now,
-				Rule:     "Port traffic drop",
+				Rule:     RuleDrop,
 				Severity: "warning",
 				Level:    "warning",
 				Key:      key,
@@ -1118,17 +1277,35 @@ func evalDirection(d DeviceConfig, rule PortRule, info PortInfo, dir string, st 
 				Host:     d.Name,
 				Addr:     d.Addr,
 				Count:    st.downRun,
-				Window:   fmt.Sprintf("%ds×%d", d.IntervalSec, d.Confirm),
+				Window:   lasted(st.from, now),
 				Message:  fmt.Sprintf("%s %s %s traffic drop: baseline %.2f → current %.2f Mbps (%+.2f Mbps / %+.1f%%, matched: %s, floor %.2f Mbps)", d.Name, portLabel, dir, base, cur, delta, pct, strings.Join(hitDown, ", "), minMbps),
 				Details:  attrs,
 			}
 		}
-	} else if !isSpike && !isDrop {
-		prev := st.alerting
+		return nil
+	}
+	if st.since.IsZero() {
+		st.since = now
+	}
+	if full {
+		st.recent = append(st.recent, cur)
+		st.recent = st.recent[max(0, len(st.recent)-baselineWindow):]
+	}
+	settled := now.Sub(st.since) >= levelShift && len(st.recent) == baselineWindow
+	over := !isSpike && !isDrop || isSpike != (st.alerting == "spike")
+	if !over {
+		st.okRun = 0
+	} else if st.okRun++; !full && st.okRun < d.Confirm {
+		over = false
+	}
+	if over || settled {
+		label := trafficRule(st.alerting)
 		st.alerting = ""
-		label := "Port traffic surge"
-		if prev == "drop" {
-			label = "Port traffic drop"
+		msg := fmt.Sprintf("%s %s %s traffic recovered: baseline %.2f → current %.2f Mbps (%+.2f Mbps)", d.Name, portLabel, dir, base, cur, delta)
+		if !over {
+			st.samples, st.upRun, st.downRun = st.recent, 0, 0
+			st.lastBase = math.Round(median(st.samples)*100) / 100
+			msg = fmt.Sprintf("%s %s %s traffic has stayed at its new level for %d hours: %.2f Mbps is the baseline from now on, it was %.2f Mbps", d.Name, portLabel, dir, int(levelShift.Hours()), st.lastBase, base)
 		}
 		return &rules.Alert{
 			Time:      now,
@@ -1140,18 +1317,21 @@ func evalDirection(d DeviceConfig, rule PortRule, info PortInfo, dir string, st 
 			Host:      d.Name,
 			Addr:      d.Addr,
 			Recovered: true,
-			Message:   fmt.Sprintf("%s %s %s traffic recovered: baseline %.2f → current %.2f Mbps (%+.2f Mbps)", d.Name, portLabel, dir, base, cur, delta),
+			Message:   msg,
 			Details:   attrs,
 		}
 	}
 	return nil
 }
 
+// operUnknown is what a device answers when it cannot tell whether a port is up, as for some tunnels.
+const operUnknown = 4
+
 // evalLink alerts on link down after Confirm consecutive down polls
 // and on recovery when the link returns. OperStatus 0 means the
 // device returned nothing for this port: neither down nor recovery.
 func evalLink(d DeviceConfig, rule PortRule, info PortInfo, pr *portRuntime, now time.Time) *rules.Alert {
-	if info.OperStatus == 0 {
+	if info.OperStatus == 0 || info.OperStatus == operUnknown {
 		return nil
 	}
 	portLabel := info.Name
@@ -1169,14 +1349,17 @@ func evalLink(d DeviceConfig, rule PortRule, info PortInfo, pr *portRuntime, now
 		attrs = append(attrs, "description: "+info.Alias)
 	}
 	attrs = append(attrs, "source: SNMP operStatus poll", "polled at: "+now.UTC().Format(time.RFC3339), fmt.Sprintf("operStatus: %d", info.OperStatus))
-	key := fmt.Sprintf("%s/%s/link", d.Name, info.Name)
+	key := d.portKey(rule.Name, "link")
+	before := pr.linkAt
+	pr.linkAt = now
 	if info.OperStatus == 1 {
 		pr.downRun = 0
-		if pr.downAlerting {
+		pr.upRun++
+		if pr.downAlerting && (pr.upRun >= d.Confirm || now.Sub(before) >= d.every(rule)/2) {
 			pr.downAlerting = false
 			return &rules.Alert{
 				Time:      now,
-				Rule:      "Port link down",
+				Rule:      RuleLink,
 				Severity:  "info",
 				Level:     "info",
 				Key:       key,
@@ -1190,12 +1373,16 @@ func evalLink(d DeviceConfig, rule PortRule, info PortInfo, pr *portRuntime, now
 		}
 		return nil
 	}
+	if pr.downRun == 0 {
+		pr.downFrom = before
+	}
 	pr.downRun++
+	pr.upRun = 0
 	if !pr.downAlerting && pr.downRun >= d.Confirm {
-		pr.downAlerting = true
+		pr.downAlerting, pr.downSince = true, now
 		return &rules.Alert{
 			Time:     now,
-			Rule:     "Port link down",
+			Rule:     RuleLink,
 			Severity: "warning",
 			Level:    "warning",
 			Key:      key,
@@ -1203,7 +1390,7 @@ func evalLink(d DeviceConfig, rule PortRule, info PortInfo, pr *portRuntime, now
 			Host:     d.Name,
 			Addr:     d.Addr,
 			Count:    pr.downRun,
-			Window:   fmt.Sprintf("%ds×%d", d.IntervalSec, d.Confirm),
+			Window:   lasted(pr.downFrom, now),
 			Message:  fmt.Sprintf("%s %s link is down", d.Name, portLabel),
 			Details:  attrs,
 		}

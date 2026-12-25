@@ -33,8 +33,15 @@ import (
 const (
 	dateLayout = "2006-01-02"
 	lineLayout = "2006-01-02T15:04:05.000Z07:00"
-	maxOpen    = 256 // cap on simultaneously open files; beyond it the longest-unwritten is closed
+	maxOpen    = 1024 // cap on files kept open between writes; a device beyond it is opened and closed on every flush
 	sumsFile   = "SHA256SUMS"
+
+	flushAt    = 16 << 10         // a device's buffer is written out at this size, and otherwise once a second
+	maxPending = 64 << 20         // lines held in memory while the disk refuses them; beyond it new lines are lost and counted
+	idleClose  = 10 * time.Minute // a silent device gives its file handle back
+	dayGrace   = 2 * time.Minute  // yesterday is compressed this long after midnight, once lines still being parsed have arrived
+	sweepEvery = time.Hour        // retry of days left uncompressed (a failed attempt, or a device that went silent)
+	packers    = 2                // days compressed at the same time, so midnight does not take every core
 )
 
 // Options controls the time source and disk-space query, replaced in tests.
@@ -51,11 +58,19 @@ type Writer struct {
 	workDir    string
 	opt        Options
 
-	mu    sync.Mutex
-	files map[string]*hostFile // key: directory name (source IP)
-	tick  uint64
+	mu      sync.Mutex
+	files   map[string]*hostFile // key: path of the .log file; around midnight a device has two
+	handles int                  // open files among them
+	keep    int                  // cap on handles
+	pending int                  // bytes in all buffers
+	queued  map[string]bool      // paths waiting for compression or being compressed
+	packed  map[string]int64     // bytes already archived of a .log that could not be deleted (Windows, while someone reads it)
+	closing bool                 // Close was called: compression not started yet is left for the next start
+	swept   string               // the first day not yet over at the last sweep
+	sweepAt time.Time            // next retry sweep
 
-	sumMu sync.Mutex // SHA256SUMS appends
+	sumMu sync.Mutex // SHA256SUMS writes
+	slots chan struct{}
 	bg    sync.WaitGroup
 
 	lines, errs atomic.Int64
@@ -63,13 +78,21 @@ type Writer struct {
 	lastErr     error
 
 	lowAlerted atomic.Bool // Guard writes, Stats reads.
+
+	walkMu   sync.Mutex // guards the last count of the files
+	walked   Stats
+	walkNext time.Time // not before this
 }
 
+// hostFile is one device's file of one day. What the disk has not taken yet stays in buf and
+// is written on the next flush, so a disk that is full or gone for a moment costs no line.
 type hostFile struct {
-	f    *os.File
-	w    *bufio.Writer
-	day  string
-	used uint64
+	path  string
+	f     *os.File // nil while closed; opened again when there is something to write
+	buf   []byte
+	lines int64 // lines in buf
+	day   string
+	used  time.Time
 }
 
 // Open creates the hosts directory and, in the background, compresses .log files left by the previous run that are not today's.
@@ -87,7 +110,8 @@ func Open(dataDir string, opt Options) (*Writer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve data directory: %w", err)
 	}
-	w := &Writer{dir: filepath.Join(abs, "hosts"), opt: opt, files: map[string]*hostFile{}}
+	w := &Writer{dir: filepath.Join(abs, "hosts"), opt: opt, files: map[string]*hostFile{}, queued: map[string]bool{}, packed: map[string]int64{},
+		keep: maxOpen, slots: make(chan struct{}, packers)}
 	w.workDir, _ = os.Getwd() // empty only hides the working-directory row on the health page
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
@@ -97,13 +121,9 @@ func Open(dataDir string, opt Options) (*Writer, error) {
 	if err := os.MkdirAll(w.dir, 0o700); err != nil {
 		return nil, fmt.Errorf("cannot create the log archive directory: %w", err)
 	}
-	today := opt.Now().In(opt.Location).Format(dateLayout)
-	old, _ := filepath.Glob(filepath.Join(w.dir, "*", "*.log")) // only fails on a malformed pattern, and this one is fixed
-	for _, p := range old {
-		if strings.TrimSuffix(filepath.Base(p), ".log") < today {
-			w.compressLater(p)
-		}
-	}
+	w.mu.Lock()
+	w.sweepLocked(opt.Now(), opt.Now().In(opt.Location).Format(dateLayout)) // nothing is being parsed yet, so no grace
+	w.mu.Unlock()
 	return w, nil
 }
 
@@ -112,175 +132,429 @@ func (w *Writer) Dir() string { return w.dir }
 
 // Write appends one entry. Write failures only count; reception and alerting are unaffected.
 func (w *Writer) Write(m syslog.Message) {
-	name := dirName(m.Source)
+	now := w.opt.Now()
 	at := m.Received
 	if at.IsZero() {
-		at = w.opt.Now()
+		at = now
 	}
 	at = at.In(w.opt.Location)
-	d := at.Format(dateLayout)
+	line := make([]byte, 0, len(lineLayout)+len(m.Source)+len(m.Raw)+16)
+	line = at.AppendFormat(line, lineLayout)
+	line = append(line, ' ')
+	line = append(line, m.Source...)
+	line = append(line, ' ')
+	line = append(line, escape(m.Raw)...)
+	line = append(line, '\n')
+	day := at.Format(dateLayout)
+	p := filepath.Join(w.dir, dirName(m.Source), day+".log")
 
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.tick++
-	hf := w.files[name]
-	if hf != nil && hf.day != d {
-		w.closeFile(name, hf, true)
-		hf = nil
-	}
-	if hf == nil {
-		if len(w.files) >= maxOpen {
-			w.evictLocked()
-		}
-		p := filepath.Join(w.dir, name, d+".log")
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			w.fail(err)
-			return
-		}
-		f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-		if err != nil {
-			w.fail(err)
-			return
-		}
-		hf = &hostFile{f: f, w: bufio.NewWriterSize(f, 16<<10), day: d}
-		w.files[name] = hf
-	}
-	hf.used = w.tick
-	hf.w.WriteString(at.Format(lineLayout))
-	hf.w.WriteByte(' ')
-	hf.w.WriteString(m.Source)
-	hf.w.WriteByte(' ')
-	hf.w.WriteString(escape(m.Raw))
-	if err := hf.w.WriteByte('\n'); err != nil {
-		w.fail(err)
+	if w.pending+len(line) > maxPending {
+		w.fail(fmt.Errorf("the disk has not accepted log archive writes for a while and %d MiB are waiting; new lines are lost", maxPending>>20))
 		return
 	}
-	w.lines.Add(1)
+	hf := w.files[p]
+	if hf == nil {
+		hf = &hostFile{path: p, day: day}
+		w.files[p] = hf
+	}
+	hf.used = now
+	hf.buf = append(hf.buf, line...)
+	hf.lines++
+	w.pending += len(line)
+	if len(hf.buf) >= flushAt && len(hf.buf)-len(line) < flushAt { // once per crossing: while the disk refuses, only the second's flush retries
+		_ = w.flushLocked(hf) // counted there, and the lines stay buffered
+	}
 }
 
-// Flush writes buffers to files and closes files whose day has passed (handing them to background compression). Called once a second.
+// flushLocked writes a device's buffer out. On an error the rest stays in the buffer and the
+// file is opened afresh the next time. The caller holds w.mu.
+func (w *Writer) flushLocked(hf *hostFile) error {
+	if len(hf.buf) == 0 {
+		return nil
+	}
+	if hf.f == nil {
+		if err := os.MkdirAll(filepath.Dir(hf.path), 0o700); err != nil {
+			w.fail(err)
+			return err
+		}
+		f, err := os.OpenFile(hf.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		if err != nil {
+			w.fail(err)
+			return err
+		}
+		hf.f = f
+		w.handles++
+	}
+	n, err := hf.f.Write(hf.buf)
+	w.pending -= n
+	if err != nil {
+		w.fail(err)
+		hf.buf = append(hf.buf[:0], hf.buf[n:]...)
+		w.closeLocked(hf)
+		return err
+	}
+	w.lines.Add(hf.lines)
+	hf.buf, hf.lines = hf.buf[:0], 0
+	if w.handles > w.keep {
+		w.closeLocked(hf)
+	}
+	return nil
+}
+
+// closeLocked gives the file handle back; the entry stays. The caller holds w.mu.
+func (w *Writer) closeLocked(hf *hostFile) {
+	if hf.f == nil {
+		return
+	}
+	if err := hf.f.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
+		w.fail(err)
+	}
+	hf.f = nil
+	w.handles--
+}
+
+// dropLocked writes out and forgets one file; it stays when its lines cannot be written. The caller holds w.mu.
+func (w *Writer) dropLocked(hf *hostFile) error {
+	if err := w.flushLocked(hf); err != nil {
+		return err
+	}
+	w.closeLocked(hf)
+	delete(w.files, hf.path)
+	return nil
+}
+
+// Flush writes buffers to files, and hands files whose day has passed to background compression. Called once a second.
 func (w *Writer) Flush() error {
-	today := w.opt.Now().In(w.opt.Location).Format(dateLayout)
+	now := w.opt.Now()
+	open := now.Add(-dayGrace).In(w.opt.Location).Format(dateLayout) // the first day that may still get lines
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	var first error
-	for name, hf := range w.files {
-		if hf.day < today {
-			w.closeFile(name, hf, true)
-			continue
-		}
-		if err := hf.w.Flush(); err != nil {
-			w.fail(err)
-			if first == nil {
-				first = err
+	for _, hf := range w.files {
+		var err error
+		if hf.day < open {
+			if err = w.dropLocked(hf); err == nil {
+				w.compressLocked(hf.path)
 			}
+		} else if err = w.flushLocked(hf); err == nil && now.Sub(hf.used) > idleClose {
+			err = w.dropLocked(hf)
 		}
+		if err != nil && first == nil {
+			first = err
+		}
+	}
+	if open > w.swept || !now.Before(w.sweepAt) {
+		w.sweepLocked(now, open)
 	}
 	return first
 }
 
-// Close flushes buffers, closes files, and waits for background compression to finish.
+// Close writes out buffers, closes files, and waits for compression already running. Days
+// still waiting for compression are picked up at the next start, so stopping stays quick.
 func (w *Writer) Close() error {
 	w.mu.Lock()
-	for name, hf := range w.files {
-		w.closeFile(name, hf, false)
+	w.closing = true
+	var first error
+	for _, hf := range w.files {
+		if err := w.dropLocked(hf); err != nil && first == nil {
+			first = err
+		}
 	}
 	w.mu.Unlock()
 	w.bg.Wait()
-	return nil
+	return first
 }
 
-// Wait waits for background compression to finish (used in tests and at exit).
+// Wait waits for background compression to finish (used in tests).
 func (w *Writer) Wait() { w.bg.Wait() }
 
-func (w *Writer) evictLocked() {
-	var victim string
-	var oldest uint64 = ^uint64(0)
-	for name, hf := range w.files {
-		if hf.used < oldest {
-			victim, oldest = name, hf.used
+// sweepLocked queues every .log file from before day open that no device is writing: left by
+// an earlier run, by a device that has gone silent since, or by a failed attempt. The caller holds w.mu.
+func (w *Writer) sweepLocked(now time.Time, open string) {
+	w.swept, w.sweepAt = open, now.Add(sweepEvery)
+	old, _ := filepath.Glob(filepath.Join(w.dir, "*", "*.log")) // only fails on a malformed pattern, and this one is fixed
+	for _, p := range old {
+		if strings.TrimSuffix(filepath.Base(p), ".log") < open && w.files[p] == nil {
+			w.compressLocked(p)
 		}
 	}
-	if victim != "" {
-		w.closeFile(victim, w.files[victim], false)
-	}
 }
 
-// closeFile closes a file; with dayOver the file date has passed and it goes to background compression. The caller holds w.mu.
-func (w *Writer) closeFile(name string, hf *hostFile, dayOver bool) {
-	if err := hf.w.Flush(); err != nil {
-		w.fail(err)
+// compressLocked queues one file for background compression. The caller holds w.mu.
+func (w *Writer) compressLocked(p string) {
+	if w.queued[p] || w.closing {
+		return
 	}
-	if err := hf.f.Close(); err != nil {
-		w.fail(err)
-	}
-	delete(w.files, name)
-	if dayOver {
-		w.compressLater(hf.f.Name())
-	}
-}
-
-func (w *Writer) compressLater(p string) {
+	w.queued[p] = true
 	w.bg.Add(1)
 	go func() {
 		defer w.bg.Done()
-		if err := w.compress(p); err != nil {
-			w.fail(err)
-			log.Printf("cannot compress log archive %s: %v", p, err)
+		w.slots <- struct{}{}
+		defer func() { <-w.slots }()
+		w.mu.Lock()
+		stop := w.closing
+		w.mu.Unlock()
+		if !stop {
+			if err := w.compress(p); err != nil {
+				w.fail(err)
+				log.Printf("cannot compress log archive %s (the uncompressed file stays, and it is tried again within an hour): %v", p, err)
+			}
 		}
+		w.mu.Lock()
+		delete(w.queued, p)
+		w.mu.Unlock()
 	}()
 }
 
-// compress compresses x.log to x.log.gz (if a same-name archive exists, appends one gzip member; zcat still reads it whole),
-// records the SHA-256, then deletes x.log.
+// compress turns x.log into x.log.gz, records its SHA-256 and deletes x.log. An archive already
+// there gets the new lines as one more gzip member, which zcat reads as one file. The result is
+// built under a temporary name and put in place whole, so a crash at any point leaves
+// either the old state or the new one, never half an archive.
 func (w *Writer) compress(p string) error {
-	src, err := os.Open(p)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = src.Close() }() // read-only; the success path closes it before Remove and checks that
 	gzPath := p + ".gz"
-	dst, err := os.OpenFile(gzPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return err
-	}
-	z := gzip.NewWriter(dst)
-	if _, err := io.Copy(z, src); err != nil {
-		return errors.Join(err, dst.Close())
-	}
-	if err := z.Close(); err != nil {
-		return errors.Join(err, dst.Close())
-	}
-	if err := dst.Sync(); err != nil {
-		return errors.Join(err, dst.Close())
-	}
-	if err := dst.Close(); err != nil {
-		return err
-	}
-	sum, err := fileSHA256(gzPath)
-	if err != nil {
-		return err
-	}
 	rel, err := filepath.Rel(w.dir, gzPath)
 	if err != nil {
 		return err
 	}
-	w.sumMu.Lock()
-	f, err := os.OpenFile(filepath.Join(w.dir, sumsFile), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err == nil {
-		_, err = fmt.Fprintf(f, "%s  %s\n", sum, filepath.ToSlash(rel))
-		if cerr := f.Close(); err == nil {
-			err = cerr
+	tmp := gzPath + ".tmp"
+	w.mu.Lock()
+	done := w.packed[p]
+	w.mu.Unlock()
+	if st, err := os.Stat(p); err == nil && done > 0 && st.Size() == done { // archived by an earlier attempt, only the deletion is left
+		return w.removeSource(p, done)
+	}
+	replaces, err := startArchive(tmp, gzPath)
+	for err == nil {
+		var n int64
+		if n, err = appendMember(tmp, p, done); err != nil {
+			break
+		}
+		done += n
+		var sum string
+		if sum, err = fileSHA256(tmp); err != nil {
+			break
+		}
+		if err = w.recordSum(sum, filepath.ToSlash(rel), replaces); err != nil {
+			break
+		}
+		replaces = true // from here on a second round replaces the line just recorded
+		var ok bool
+		if ok, err = w.commit(p, tmp, gzPath, done); ok {
+			return err
 		}
 	}
-	w.sumMu.Unlock()
+	return errors.Join(err, removeIfThere(tmp))
+}
+
+// commit puts a finished archive in place and removes its source, unless lines were added to
+// the source after the first done bytes were read; then it reports false and the caller goes on with the rest.
+func (w *Writer) commit(p, tmp, gzPath string, done int64) (bool, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if hf := w.files[p]; hf != nil {
+		if err := w.dropLocked(hf); err != nil {
+			return false, err
+		}
+	}
+	st, err := os.Stat(p)
+	if err != nil {
+		return false, err
+	}
+	if st.Size() > done {
+		return false, nil
+	}
+	if err := os.Rename(tmp, gzPath); err != nil {
+		return false, err
+	}
+	return true, w.removeSourceLocked(p, done)
+}
+
+func (w *Writer) removeSource(p string, done int64) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.removeSourceLocked(p, done)
+}
+
+// removeSourceLocked deletes an archived .log. If that fails it remembers how much of it is in
+// the archive, so the next attempt does not archive the same lines twice. The caller holds w.mu.
+func (w *Writer) removeSourceLocked(p string, done int64) error {
+	if err := os.Remove(p); err != nil {
+		w.packed[p] = done
+		return err
+	}
+	delete(w.packed, p)
+	return nil
+}
+
+// startArchive creates tmp with what the archive at gzPath already holds, and reports whether there was one.
+func startArchive(tmp, gzPath string) (existed bool, err error) {
+	dst, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, dst.Close()) }()
+	src, err := os.Open(gzPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = src.Close() }() // read-only
+	size, err := wholeMembers(src)
+	if err != nil {
+		return true, err
+	}
+	if _, err := src.Seek(0, io.SeekStart); err != nil {
+		return true, err
+	}
+	_, err = io.CopyN(dst, src, size)
+	return true, err
+}
+
+// wholeMembers returns how much of an existing archive to carry over: all of it, except a last
+// member cut short. Releases up to 3.7.2 appended in place, so a crash could leave one;
+// its lines are all still in the .log file about to be compressed.
+func wholeMembers(f *os.File) (int64, error) {
+	st, err := f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	cr := &countReader{r: bufio.NewReader(f)}
+	var z gzip.Reader
+	for {
+		start := cr.n
+		err := z.Reset(cr)
+		if err == nil {
+			z.Multistream(false)
+			_, err = io.Copy(io.Discard, &z)
+		}
+		var disk *os.PathError
+		switch {
+		case err == nil:
+		case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF): // the end, or a member cut short
+			return start, nil
+		case errors.As(err, &disk):
+			return 0, err
+		default:
+			return st.Size(), nil // damaged some other way: keep every byte for whoever repairs it
+		}
+	}
+}
+
+// countReader counts the bytes gzip has consumed; as an io.ByteReader it is never read ahead of.
+type countReader struct {
+	r *bufio.Reader
+	n int64
+}
+
+func (c *countReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
+func (c *countReader) ReadByte() (byte, error) {
+	b, err := c.r.ReadByte()
+	if err == nil {
+		c.n++
+	}
+	return b, err
+}
+
+// appendMember adds what p holds past offset from to tmp as one gzip member, and returns how many bytes it read.
+func appendMember(tmp, p string, from int64) (n int64, err error) {
+	src, err := os.Open(p)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = src.Close() }() // read-only
+	if _, err := src.Seek(from, io.SeekStart); err != nil {
+		return 0, err
+	}
+	dst, err := os.OpenFile(tmp, os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { err = errors.Join(err, dst.Close()) }()
+	z := gzip.NewWriter(dst)
+	if n, err = io.Copy(z, src); err != nil {
+		return n, err
+	}
+	if err := z.Close(); err != nil {
+		return n, err
+	}
+	return n, dst.Sync()
+}
+
+func removeIfThere(p string) error {
+	if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// recordSum notes an archive's checksum. A new archive is appended; one that was rebuilt
+// replaces its earlier line, or sha256sum -c would report an untouched file as altered.
+func (w *Writer) recordSum(sum, rel string, replaces bool) error {
+	if replaces {
+		return w.rewriteSums(map[string]string{rel: sum})
+	}
+	w.sumMu.Lock()
+	defer w.sumMu.Unlock()
+	f, err := os.OpenFile(filepath.Join(w.dir, sumsFile), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
 	}
-	if err := src.Close(); err != nil { // Windows cannot remove an open file
+	_, err = fmt.Fprintf(f, "%s  %s\n", sum, rel)
+	return errors.Join(err, f.Sync(), f.Close())
+}
+
+// rewriteSums replaces the checksum of each given archive, or drops its line when the new
+// checksum is empty. Of several lines for one archive only the last one is kept.
+func (w *Writer) rewriteSums(change map[string]string) error {
+	w.sumMu.Lock()
+	defer w.sumMu.Unlock()
+	p := filepath.Join(w.dir, sumsFile)
+	old, err := os.ReadFile(p)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	return os.Remove(p)
+	lines := strings.Split(strings.TrimRight(string(old), "\n"), "\n")
+	last := map[string]int{}
+	for i, l := range lines {
+		if _, rel, ok := strings.Cut(l, "  "); ok {
+			last[rel] = i
+		}
+	}
+	var b strings.Builder
+	for i, l := range lines {
+		_, rel, ok := strings.Cut(l, "  ")
+		if _, changed := change[rel]; ok && !changed && last[rel] == i {
+			b.WriteString(l + "\n")
+		}
+	}
+	for rel, sum := range change {
+		if sum != "" {
+			b.WriteString(sum + "  " + rel + "\n")
+		}
+	}
+	return replaceFile(p, b.String())
+}
+
+// replaceFile writes a small file whole or not at all.
+func replaceFile(p, content string) error {
+	f, err := os.OpenFile(p+".tmp", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString(content)
+	if err := errors.Join(err, f.Sync(), f.Close()); err != nil {
+		return errors.Join(err, removeIfThere(p+".tmp"))
+	}
+	return os.Rename(p+".tmp", p)
 }
 
 func fileSHA256(p string) (string, error) {
@@ -378,17 +652,50 @@ type Stats struct {
 // directory walk that Stats does.
 func (w *Writer) Errors() int64 { return w.errs.Load() }
 
-// Stats scans the archive directory once.
-func (w *Writer) Stats() Stats {
+// Disk returns the counters and the disk space without looking at the files, for the health check.
+func (w *Writer) Disk() Stats {
 	st := Stats{Dir: w.dir, Lines: w.lines.Load(), Errors: w.errs.Load()}
 	w.errMu.Lock()
 	if w.lastErr != nil {
 		st.LastErr = w.lastErr.Error()
 	}
 	w.errMu.Unlock()
+	st.Program = w.volume(w.programDir)
+	st.Working = w.volume(w.workDir)
+	st.Data = w.volume(filepath.Dir(w.dir))
+	st.Free, st.Total, st.FreePct, st.Known = w.space(w.dir)
+	st.Low = st.Known && (st.FreePct < WarnPct || (w.lowAlerted.Load() && st.FreePct < RecoverPct))
+	return st
+}
+
+// walkShare bounds the time spent on counting files to one part in this many. With years of logs of
+// hundreds of devices, one count takes a second, and the page asks for it again and again.
+const walkShare = 50
+
+// Stats returns the counters, the disk space, and what the archive holds. In a large archive the latter can
+// be a minute old.
+func (w *Writer) Stats() Stats {
+	st := w.Disk()
+	w.walkMu.Lock()
+	defer w.walkMu.Unlock()
+	if time.Now().After(w.walkNext) {
+		begin := time.Now()
+		w.walked = w.walk()
+		if took := time.Since(begin); took > 20*time.Millisecond {
+			w.walkNext = time.Now().Add(took * walkShare)
+		}
+	}
+	st.Hosts, st.Days, st.Oldest, st.Bytes = w.walked.Hosts, w.walked.Days, w.walked.Oldest, w.walked.Bytes
+	if st.LastErr == "" {
+		st.LastErr = w.walked.LastErr
+	}
+	return st
+}
+
+func (w *Writer) walk() (st Stats) {
 	days := map[string]bool{}
 	hosts, err := os.ReadDir(w.dir)
-	if err != nil && st.LastErr == "" {
+	if err != nil {
 		st.LastErr = err.Error()
 	}
 	for _, h := range hosts {
@@ -413,11 +720,6 @@ func (w *Writer) Stats() Stats {
 			st.Oldest = d
 		}
 	}
-	st.Program = w.volume(w.programDir)
-	st.Working = w.volume(w.workDir)
-	st.Data = w.volume(filepath.Dir(w.dir))
-	st.Free, st.Total, st.FreePct, st.Known = w.space(w.dir)
-	st.Low = st.Known && (st.FreePct < WarnPct || (w.lowAlerted.Load() && st.FreePct < RecoverPct))
 	return st
 }
 
@@ -507,16 +809,24 @@ func (w *Writer) Guard() []Event {
 			ev = append(ev, Event{Kind: NothingToDelete, FreePct: pct, Free: free})
 			break
 		}
-		n := 0
+		n, gone := 0, map[string]string{}
 		for _, p := range files {
 			if err := os.Remove(p); err == nil {
 				n++
+				if rel, err := filepath.Rel(w.dir, p); err == nil && strings.HasSuffix(p, ".gz") {
+					gone[filepath.ToSlash(rel)] = ""
+				}
 			} else if !errors.Is(err, os.ErrNotExist) {
 				w.fail(err)
 			}
 		}
 		if n == 0 { // cannot delete (permissions etc.); do not loop forever
 			break
+		}
+		if len(gone) > 0 {
+			if err := w.rewriteSums(gone); err != nil { // a deleted day must not read as tampering; the deletion itself is audited
+				w.fail(err)
+			}
 		}
 		ev = append(ev, Event{Kind: DeletedDay, FreePct: pct, Free: free, Day: d, Files: n})
 		free, _, pct, known = w.space(w.dir)

@@ -64,7 +64,7 @@ func tautologyRegex(p string) bool {
 	return false
 }
 
-var alwaysPresent = map[string]bool{"source": true, "level": true, "severity": true, "message": true}
+var alwaysPresent = map[string]bool{"source": true, "level": true, "severity": true, "message": true, "raw": true}
 
 var levelNames = map[string]bool{
 	"emerg": true, "alert": true, "crit": true, "error": true,
@@ -660,7 +660,7 @@ func anyPrefix(vals []string, pre string) bool {
 // knownFields is the built-in fields plus fields the parser actually extracts (see internal/syslog and the UI field table).
 // Dynamic fields from key=value / JSON in logs are not listed, so only near-miss names that look misspelled are flagged.
 var knownFields = []string{
-	"host", "source", "vendor", "module", "mnemonic", "level", "severity", "message", "input",
+	"host", "source", "vendor", "module", "mnemonic", "level", "severity", "message", "raw", "input",
 	"interface", "port_desc", "state", "src_ip", "user", "status", "method", "path",
 	"client_ip", "duration_ms", "upstream", "upstream_status", "backend", "server", "neighbor",
 }

@@ -150,20 +150,16 @@ func (c Credentials) priv() bool { return c.auth() && c.PrivProto != "none" && c
 func passwordToKey(proto, pass string) []byte {
 	hf, _, _ := authHash(proto)
 	h := hf()
-	buf := make([]byte, 0, 64)
-	for total := 0; total < 1048576; {
-		for i := 0; i < len(pass) && total < 1048576; i++ {
-			buf = append(buf, pass[i])
-			total++
-			if len(buf) == 64 {
-				h.Write(buf)
-				buf = buf[:0]
-			}
-		}
+	if pass == "" {
+		return h.Sum(nil) // validateCredentials refuses it
 	}
-	if len(buf) > 0 {
-		h.Write(buf)
+	const total = 1048576
+	block := []byte(strings.Repeat(pass, 4096/len(pass)+1)) // whole repetitions, so that blocks can follow each other
+	left := total
+	for ; left >= len(block); left -= len(block) {
+		h.Write(block)
 	}
+	h.Write(block[:left])
 	return h.Sum(nil)
 }
 

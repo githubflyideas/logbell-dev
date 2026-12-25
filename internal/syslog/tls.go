@@ -10,7 +10,6 @@ import (
 	"log"
 	"net"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -81,62 +80,24 @@ func peerIdentity(c net.Conn) string {
 // ServeTLS receives Syslog on a TLS listener (RFC 5425, length-prefix framing, newline framing also accepted), returning when ctx ends.
 // A failed handshake (including a non-compliant mTLS certificate) only drops that connection and counts it in the log; other receive methods are unaffected.
 func ServeTLS(ctx context.Context, ln net.Listener, p *Pipeline) error {
-	go func() { <-ctx.Done(); _ = ln.Close() }() // closing unblocks Accept at shutdown
 	Stats.TLSUp.Store(true)
 	defer Stats.TLSUp.Store(false)
-	var conns sync.WaitGroup
-	defer conns.Wait()
-	lim := newConnLimiter(maxStreamConns, maxStreamConnsPerIP)
-	for {
-		c, err := ln.Accept()
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil
+	return serveConns(ctx, ln, p, "tls", func(c net.Conn) (string, bool) {
+		if tc, ok := c.(*tls.Conn); ok {
+			if err := c.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
+				return "", false
 			}
-			if ne, ok := err.(net.Error); ok && ne.Timeout() {
-				time.Sleep(50 * time.Millisecond)
-				continue
+			if err := tc.HandshakeContext(ctx); err != nil {
+				log.Printf("Syslog TLS handshake failed (%s): %v", hostOf(c.RemoteAddr()), err)
+				return "", false
 			}
-			return nil
+			if err := c.SetDeadline(time.Time{}); err != nil {
+				return "", false
+			}
 		}
-		release, ok := lim.admit(c)
-		if !ok {
-			continue
+		if src := peerIdentity(c); src != "" {
+			return src, true
 		}
-		conns.Add(1)
-		go func(c net.Conn) {
-			defer conns.Done()
-			defer release()
-			defer func() { _ = c.Close() }()                         // the reader is done with the connection
-			stop := context.AfterFunc(ctx, func() { _ = c.Close() }) // unblocks the read at shutdown
-			defer stop()
-			if tc, ok := c.(*tls.Conn); ok {
-				if err := c.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
-					return
-				}
-				if err := tc.HandshakeContext(ctx); err != nil {
-					log.Printf("Syslog TLS handshake failed (%s): %v", hostOf(c.RemoteAddr()), err)
-					return
-				}
-				if err := c.SetDeadline(time.Time{}); err != nil {
-					return
-				}
-			}
-			src := peerIdentity(c)
-			if src == "" {
-				src = hostOf(c.RemoteAddr())
-			}
-			f := NewFrameReader(c)
-			for {
-				_ = c.SetReadDeadline(time.Now().Add(streamIdleTimeout)) // idle TLS connections are dropped
-				b, err := f.Next()
-				if err != nil {
-					return
-				}
-				if len(b) > 0 {
-					p.Line(b, src, "tls", time.Now(), true)
-				}
-			}
-		}(c)
-	}
+		return hostOf(c.RemoteAddr()), true
+	})
 }

@@ -8,10 +8,11 @@ import (
 )
 
 // Every mutating endpoint needs a Chinese operation name in the audit log; otherwise the audit page shows a raw path like "PUT /api/v1/sources",
-// which admins cannot read. Login and logout are recorded separately in the login handler.
+// which admins cannot read. Login and logout are recorded separately in the login handler,
+// and a question that changes nothing is not recorded at all.
 func TestEveryMutatingRouteHasAnAuditName(t *testing.T) {
 	for _, r := range apiRoutes {
-		if r.Method == "GET" || r.Path == "/api/v1/login" || r.Path == "/api/v1/logout" {
+		if r.Method == "GET" || r.Path == "/api/v1/login" || r.Path == "/api/v1/logout" || asks[r.Path] {
 			continue
 		}
 		if actions[r.Method+" "+r.Path] == "" {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/githubflyideas/logbell/internal/auth"
+	"github.com/githubflyideas/logbell/internal/portmon"
 	"github.com/githubflyideas/logbell/internal/rules"
 	"github.com/githubflyideas/logbell/internal/settings"
 )
@@ -64,27 +65,40 @@ func (in *Inputs) List() []Input {
 	return append([]Input{}, in.list...)
 }
 
-// Backup is the backup file format: settings (credentials encrypted; restoring to another instance also requires copying secret.key) and accounts (password hashes only). Logs and the audit log are backed up separately as files.
+// Backup is the backup file format: settings (credentials encrypted; restoring to another instance also requires copying secret.key) accounts (password hashes only) and SNMP devices. Logs and the audit log are backed up separately as files.
 type Backup struct {
 	Product  string            `json:"product"`
 	Format   int               `json:"format"`
 	Created  time.Time         `json:"created"`
 	Settings settings.Settings `json:"settings"`
 	Users    []auth.User       `json:"users,omitempty"` // the tokens field in old backups is ignored: API tokens have been removed
+	// Devices polled over SNMP. Backups up to 3.7.2 do not have them: null leaves the current ones alone, an empty list removes them.
+	PortMon []portmon.DeviceConfig `json:"portmon"`
 }
+
+// maxBackup limits a backup file. It is larger than other requests, because a switch can have hundreds of ports.
+const maxBackup = 16 << 20
 
 func (s *Server) backup(w http.ResponseWriter, r *http.Request) {
 	b := Backup{Product: "Logbell", Format: 1, Created: time.Now().UTC(), Settings: s.Settings.Sealed(), Users: s.Auth.Export()}
+	if s.PortMon != nil {
+		devs, err := s.PortMon.Export()
+		if err != nil {
+			jsonErr(w, http.StatusInternalServerError, ErrInternal, "cannot encrypt the SNMP credentials: "+err.Error())
+			return
+		}
+		b.PortMon = devs
+	}
 	w.Header().Set("Content-Disposition", `attachment; filename="logbell-backup-`+time.Now().Format("20060102-150405")+`.json"`)
 	sess := sessionOf(r)
 	s.Audit.Add(sess.User, clientIP(r), "download configuration backup", "", "ok", "")
 	writeJSON(w, b)
 }
 
-// restore restores a backup: validate it fully first, then replace the settings in one go and hot-reload; accounts are replaced only if the backup contains a usable admin.
+// restore restores a backup: validate it fully first, then replace the settings in one go and hot-reload, and the SNMP devices; accounts are replaced only if the backup contains a usable admin.
 func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	var b Backup
-	if !decode(w, r, &b) {
+	if !decodeUpTo(w, r, &b, maxBackup) {
 		return
 	}
 	if b.Product != "Logbell" || b.Format != 1 {
@@ -96,9 +110,25 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, err.Error())
 		return
 	}
+	devices := s.PortMon != nil && b.PortMon != nil
+	if devices {
+		if b.PortMon, err = s.PortMon.Import(b.PortMon); err != nil {
+			httpErr(w, err.Error())
+			return
+		}
+	}
 	if err := s.applySettings(plain); err != nil {
 		httpErr(w, err.Error())
 		return
+	}
+	if devices {
+		s.portsMu.Lock()
+		err := s.PortMon.Save(b.PortMon)
+		s.portsMu.Unlock()
+		if err != nil {
+			httpErr(w, "the configuration was restored but the SNMP devices were not: "+err.Error())
+			return
+		}
 	}
 	users := false
 	if len(b.Users) > 0 {
@@ -108,7 +138,7 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 		}
 		users = true
 	}
-	writeJSON(w, map[string]bool{"settings": true, "users": users})
+	writeJSON(w, map[string]bool{"settings": true, "users": users, "portmon": devices})
 }
 
 // applySettings validates and replaces the whole settings document, then hot-reloads it into each module.
@@ -116,12 +146,29 @@ func (s *Server) applySettings(n settings.Settings) error {
 	if err := rules.NewEngine().Load(n.Rules); err != nil {
 		return err
 	}
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	got, err := s.Settings.Replace(n)
 	if err != nil {
 		return errors.New("invalid configuration: " + err.Error())
 	}
 	if err := s.Engine.Load(got.Rules); err != nil {
 		return err
+	}
+	s.Store.SyncRules(got.Rules, time.Now())
+	if s.FileTailer != nil {
+		fw := settings.FileWatch{}
+		if got.FileWatch != nil {
+			fw = *got.FileWatch
+		}
+		s.FileTailer.Reload(fw.Enabled, fw.Paths)
+	}
+	if s.OnDigestChange != nil {
+		d := settings.DefaultDigest()
+		if got.Digest != nil {
+			d = *got.Digest
+		}
+		s.OnDigestChange(d)
 	}
 	// The Web HTTPS settings in the backup take effect too; if the certificate files are not in the backup (e.g. an upload restored onto a new machine),
 	// keep the current mode and warn on the System page; after a restart it falls back to self-signed and never locks out the console.

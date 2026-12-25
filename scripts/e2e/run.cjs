@@ -51,7 +51,11 @@ async function main() {
   const hook = http.createServer((req, res) => {
     let body = '';
     req.on('data', (d) => { body += d; });
-    req.on('end', () => { received.push(body); res.end('{"errcode":0}'); });
+    req.on('end', () => {
+      if (req.url === '/refuse') res.statusCode = 403;
+      else received.push(body);
+      res.end('{"errcode":0}');
+    });
   });
   await new Promise((r) => hook.listen(0, '127.0.0.1', r));
 
@@ -174,6 +178,45 @@ async function main() {
       await sees('#alerts', 'No unacknowledged alerts');
     });
 
+    await step('an incident is followed until the port is back', async () => {
+      const row = (port) => $('#incList .inc').filter({ hasText: port });
+      await portDown('core-sw1', 'GigabitEthernet1/0/20');
+      await portDown('core-sw1', 'GigabitEthernet1/0/21');
+      await page.waitForTimeout(500);
+      await go('incidents');
+      await row('1/0/20').waitFor();
+      await $('#incN').filter({ hasText: /\d/ }).waitFor();
+      await row('1/0/20').getByRole('button', { name: 'Ack', exact: true }).click();
+      await page.locator('.dlg input[type=text]').fill('on it');
+      await confirm();
+      await sees('#incList .inc', 'Acknowledged by admin (on it)');
+      await row('1/0/20').getByRole('button', { name: 'Un-ack' }).click();
+      await row('1/0/20').getByRole('button', { name: 'Ack', exact: true }).waitFor();
+      await send('<189>Dec 23 10:05:00 core-sw1 %LINK-3-UPDOWN: Interface GigabitEthernet1/0/20, changed state to up');
+      await row('1/0/21').getByRole('button', { name: 'Close', exact: true }).click();
+      await confirm();
+      await row('1/0/21').waitFor({ state: 'detached' });
+      await click('Closed', '#p-incidents');
+      await row('1/0/20').filter({ hasText: 'Recovered' }).waitFor();
+      await row('1/0/21').filter({ hasText: 'Closed by admin' }).waitFor();
+      await page.selectOption('#incRange', '168');
+      await page.fill('#incQ', '1/0/21');
+      await row('1/0/20').waitFor({ state: 'detached' });
+      await row('1/0/21').getByRole('button', { name: 'Logs' }).click();
+      await page.waitForURL(/#history/);
+      await sees('#hTbl', 'GigabitEthernet1/0/21');
+    });
+
+    await step('a server that is gone is said to be gone', async () => {
+      await go('mon');
+      await page.context().setOffline(true);
+      await page.evaluate(() => { refresh(); }); // as the timer does: no script error may come of it
+      await sees('#offline', 'Logbell cannot be reached');
+      await page.context().setOffline(false);
+      await page.evaluate(() => refresh());
+      await $('#offline').waitFor({ state: 'hidden' });
+    });
+
     await step('a maintenance window is created and ended', async () => {
       await $('#m_host').selectOption('core-sw1').catch(() => page.fill('#m_host', 'core-sw1'));
       await $('#m_reason').fill('planned work');
@@ -193,38 +236,129 @@ async function main() {
       await sees('#hTbl', 'Source address');
     });
 
-    await step('the wizard creates a rule', async () => {
+    await step('a new rule is made in one window', async () => {
       await go('rules');
-      await $('[data-click=openWiz]').click();
-      await click('Next', '#dlgWiz');
-      await sees('#wz_err', 'Select at least one');
-      await page.fill('#wz_q', 'bgp');
-      await $('#wz_evp input[type=checkbox]').first().check();
-      await page.fill('#wz_match', 'peer reset');
-      await click('Next', '#dlgWiz');
-      await click('Next', '#dlgWiz');
-      await sees('#wz_sum', 'When');
-      await page.fill('#wz_line', '<189>Dec 23 10:00:00 r1 %BGP-5-ADJCHANGE: neighbor 10.0.0.2 Down peer reset');
-      await $('[data-click=wizTry]').click();
-      await sees('#wz_res', /fire/);
-      await page.fill('#wz_name', 'E2E wizard rule');
-      await $('#wz_next').click();
-      await sees('#ruleTbl', 'E2E wizard rule');
+      await $('#newRule').click();
+      await $('#wz_save').click();
+      await sees('#wz_err', 'Choose a fault or type some words first');
+      await page.fill('#wz_q', 'bgp nei');
+      await page.press('#wz_q', 'Enter');
+      await sees('#wz_sel .chip', 'BGP neighbor down');
+      // Text that was typed and not added yet is not lost, and nothing is saved before the user has seen what it does.
+      await page.fill('#wz_q', 'Peer Reset');
+      await $('#wz_save').click();
+      await sees('#wz_err', 'was added');
+      await sees('#wz_sel .chip', 'Peer Reset');
+      await sees('#wz_see', /Watches all devices: BGP neighbor down, and “Peer Reset”/);
+      await sees('#wz_see', 'It did not happen');
+      await $('#dlgWiz [name=wz_lv][value=critical]').check();
+      await page.selectOption('#wz_cnt', '3/5m');
+      await page.selectOption('#wz_cool', '30m');
+      await sees('#wz_see', /3 times within 5 minutes.*quiet for 30 minutes/);
+      await page.fill('#wz_name', 'E2E new rule');
+      await $('#wz_save').click();
+      await sees('#ruleTbl .row-new', 'E2E new rule');
+      const rule = await page.evaluate(async () => (await (await fetch('/api/v1/rules')).json()).find((r) => r.name === 'E2E new rule'));
+      assert.deepEqual([rule.enabled, rule.severity, rule.events, rule.conds, rule.count, rule.window, rule.cooldown],
+        [true, 'critical', ['bgp_down'], [{ field: 'raw', op: 'contains', value: 'Peer Reset' }], 3, '5m', '30m']);
+    });
+
+    await step('a rule for named devices needs a device, and closing asks first', async () => {
+      await $('#newRule').click();
+      await $('#wz_res .pick').filter({ hasText: 'Power' }).first().click();
+      await $('#dlgWiz [name=wz_dev][value=some]').check();
+      await $('#wz_save').click();
+      await sees('#wz_err', 'Choose at least one device');
+      await page.selectOption('#wz_host', { index: 1 });
+      await $('#wz_hosts .chip').waitFor();
+      await page.keyboard.press('Escape');
+      await sees('.dlg', 'Close without saving the rule?');
+      await $('.dlg .dlg-btns button').first().click();
+      await $('#dlgWiz[open]').waitFor();
+      await click('Cancel', '#dlgWiz');
+      await $('#dlgWiz[open]').waitFor({ state: 'detached' });
+    });
+
+    await step('a rule that exists already is pointed out', async () => {
+      await $('#newRule').click();
+      await $('#wz_res .pick').filter({ hasText: 'Port down' }).first().click();
+      await sees('#wz_see .wz-warn', 'already reports this');
+      await click('Open that rule', '#wz_see');
+      await page.waitForFunction(() => document.querySelector('#wz_title').textContent === 'Edit rule');
+      assert.equal(await page.inputValue('#wz_name'), 'Port down');
+      assert.equal(await $('#wz_see .wz-warn').filter({ hasText: 'already reports' }).count(), 0, 'a rule is not compared with itself');
+      await click('Cancel', '#dlgWiz');
+    });
+
+    await step('the window offers to switch on a rule that is off, and to limit one that is too loud', async () => {
+      const saved = (name) => page.evaluate(async (n) => (await (await fetch('/api/v1/rules')).json()).find((r) => r.name === n), name);
+      await $('#ruleTbl tr').filter({ hasText: 'E2E new rule' }).locator('input[type=checkbox]').click();
+      await sees('#ruleTbl .row-off', 'E2E new rule');
+      await $('#newRule').click();
+      await page.fill('#wz_q', 'bgp nei');
+      await page.press('#wz_q', 'Enter');
+      await page.fill('#wz_q', 'peer reset now');
+      await page.press('#wz_q', 'Enter');
+      await page.selectOption('#wz_cnt', '3/5m');
+      // The default rule for the fault is on and reports first; the one that is off is offered once that is gone.
+      await sees('#wz_see .wz-warn', 'Rule “BGP neighbor down” already reports this');
+      await click('Cancel', '#dlgWiz');
+      await page.evaluate(async () => {
+        const csrf = (await (await fetch('/api/v1/me')).json()).csrf;
+        const rules = (await (await fetch('/api/v1/rules')).json()).map((r) => (r.name === 'BGP neighbor down' ? { ...r, enabled: false, events: ['ospf_down'] } : r));
+        await fetch('/api/v1/rules', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(rules) });
+      });
+      await $('#newRule').click();
+      await page.fill('#wz_q', 'bgp nei');
+      await page.press('#wz_q', 'Enter');
+      await page.fill('#wz_q', 'peer reset now');
+      await page.press('#wz_q', 'Enter');
+      await page.selectOption('#wz_cnt', '3/5m');
+      await click('Switch it on', '#wz_see');
+      await $('#dlgWiz[open]').waitFor({ state: 'detached' });
+      assert.equal((await saved('E2E new rule')).enabled, true);
+      await page.evaluate(async () => {
+        const csrf = (await (await fetch('/api/v1/me')).json()).csrf;
+        const rules = (await (await fetch('/api/v1/rules')).json()).map((r) => (r.name === 'BGP neighbor down' ? { ...r, enabled: true, events: ['bgp_down'] } : r));
+        await fetch('/api/v1/rules', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(rules) });
+      });
+
+      for (let i = 0; i < 30; i++) await send('<189>Dec 23 10:00:00 noisy1 app[7]: queue is full again');
+      await page.waitForTimeout(1500);
+      await $('#newRule').click();
+      // A log line that is pasted becomes a rule of its own words.
+      await page.evaluate(() => {
+        const data = new DataTransfer();
+        data.setData('text', '<189>Dec 23 10:00:00 noisy1 app[7]: queue is full again');
+        document.querySelector('#wz_q').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      });
+      await sees('#wz_log', 'queue');
+      await sees('#wz_see', '“queue is full again”');
+      await sees('#wz_see', '30 alerts from 30 logs');
+      await click('Limit to once every 30 minutes', '#wz_see');
+      assert.equal(await page.inputValue('#wz_cool'), '30m');
+      await sees('#wz_see', '1 alert from 30 logs');
+      await click('Cancel', '#dlgWiz');
     });
 
     await step('a rule is edited, backtested and deleted', async () => {
-      const row = () => $('#ruleTbl tr').filter({ hasText: 'E2E wizard rule' });
+      const row = () => $('#ruleTbl tr').filter({ hasText: 'E2E new rule' });
       await row().getByRole('button', { name: 'Edit' }).click();
+      await sees('#wz_sel .chip', 'Peer Reset');
+      await click('Advanced settings…', '#dlgWiz');
+      // Everything chosen before is still there in the full editor.
+      assert.equal(await page.inputValue('#r_name'), 'E2E new rule');
+      assert.equal(await page.inputValue('#r_count'), '3');
       await page.fill('#r_count', '2');
       await $('[data-click=backtestRule]').click();
       await sees('#r_bt', /Scanned/);
       await $('[data-click=addCond]').click();
       await $('#r_conds > *').last().locator('[data-click=removeParent]').click();
       await click('Save', '#dlgRule');
-      await sees('#ruleTbl', 'At least 2 times');
+      await sees('#ruleTbl', '2 times within 5 minutes');
       await row().getByRole('button', { name: 'Delete' }).click();
       await confirm();
-      await gone('#ruleTbl tr', 'E2E wizard rule');
+      await gone('#ruleTbl tr', 'E2E new rule');
     });
 
     await step('a built-in template is added and the table sorts and toggles', async () => {
@@ -236,6 +370,17 @@ async function main() {
       await $('#ruleTbl th').filter({ hasText: 'Name' }).click();
       await $('#ruleTbl input[type=checkbox]').first().click();
       await page.waitForTimeout(400);
+      // A default rule that is gone can be put back.
+      const row = $('#ruleTbl tr').filter({ hasText: 'BGP neighbor down' }).first();
+      await row.getByRole('button', { name: 'Edit' }).click();
+      assert.ok(await page.isChecked('#wz_up'), 'the default BGP rule also notifies when it is over');
+      await click('Cancel', '#dlgWiz');
+      await row.getByRole('button', { name: 'Delete' }).click();
+      await confirm();
+      await gone('#ruleTbl tr', 'BGP neighbor down');
+      if (!await $('#tplBox').isVisible()) await $('[data-click=toggleTpl]').click();
+      await $('[data-click=addDefaults]').click();
+      await sees('#ruleTbl', 'BGP neighbor down');
     });
 
     await step('markup typed as a rule or group name stays text', async () => {
@@ -271,8 +416,63 @@ async function main() {
       // Alert digests hold the first notification for up to 15 seconds by default.
       for (let i = 0; i < 250 && received.length === before; i++) await page.waitForTimeout(100);
       assert.ok(received.slice(before).some((b) => b.includes('edge-sw9')), 'the alert did not reach the webhook');
+      await go('notify');
+      await sees('#ntTbl', /\d+ delivered, 0 failed/);
       await $('#ntTbl').getByRole('button', { name: 'Edit' }).first().click();
       await click('Cancel', '#dlgNt');
+    });
+
+    await step('the delivery log shows the alerts in each message and what every channel did with it', async () => {
+      await $('[data-click=editTarget][data-arg="-1"]').click();
+      await page.fill('#n_name', 'e2e night shift');
+      await page.selectOption('#n_type', 'webhook');
+      await page.fill('#dlgNt [data-np=url]', `http://127.0.0.1:${hook.address().port}/refuse`);
+      await click('Save', '#dlgNt');
+      await sees('#ntTbl', 'e2e night shift');
+      await page.fill('#dg_wait', '4');
+      await click('Save', '#p-notify');
+      await sees('#toasts', 'Digest settings saved');
+      for (let i = 1; i <= 3; i++) await portDown('edge-sw10', `GigabitEthernet10/0/${i}`);
+      // While it is being collected it is listed with a countdown; once sent, the line stays open.
+      const line = $('.drow').filter({ hasText: 'edge-sw10' }).first();
+      await line.filter({ hasText: /in \d s/ }).click();
+      await sees('#dlAl', 'GigabitEthernet10/0/3');
+      await sees('#dlChans', 'Waiting');
+      const night = $('.dcr').filter({ hasText: 'e2e night shift' });
+      await night.filter({ hasText: 'Not delivered' }).filter({ hasText: 'HTTP 403' }).waitFor();
+      await $('.dcr').filter({ hasText: 'e2e hook' }).filter({ hasText: 'Delivered' }).waitFor();
+      assert.equal(await $('.dar').count(), 3, 'every alert in the message is listed');
+      await $('#dlTexts summary').click();
+      await sees('#dlTexts pre', 'Aggregated 3 alerts');
+
+      // The channel is corrected under the same name, and gets what it missed.
+      const before = received.length;
+      await $('#ntTbl tr').filter({ hasText: 'e2e night shift' }).getByRole('button', { name: 'Edit' }).click();
+      await page.fill('#dlgNt [data-np=url]', `http://127.0.0.1:${hook.address().port}/night`);
+      await click('Save', '#dlgNt');
+      await night.getByRole('button', { name: 'Send again', exact: true }).click();
+      await night.filter({ hasText: 'Delivered' }).waitFor();
+      assert.ok(received.slice(before).filter((b) => b.includes('GigabitEthernet10/0/2')).length === 1, 'the message goes to the one channel that lacked it');
+
+      // Searching finds the message by an alert folded into it; the menus narrow it down further.
+      await page.fill('#dl_q', 'edge-sw10 10/0/3');
+      await sees('.drow mark', '10/0/3');
+      assert.equal(await $('.drow').count(), 1);
+      await page.selectOption('#dl_st', 'failed');
+      await sees('#dlList', 'Nothing matches these filters');
+      await $('#dlClear').click();
+      await sees('.drow', 'edge-sw9');
+      await $('#ntTbl tr').filter({ hasText: 'e2e night shift' }).getByRole('button', { name: 'Show' }).click();
+      await gone('.drow', 'edge-sw9');
+      await $('.drow').filter({ hasText: 'edge-sw10' }).first().press('Enter');
+      await click('Only this device', '#dlPan');
+      assert.equal(await $('#dl_host').inputValue(), 'edge-sw10');
+      await $('#dlClear').click();
+      await sees('.drow', 'Notification channel failure');
+
+      await $('#ntTbl tr').filter({ hasText: 'e2e night shift' }).getByRole('button', { name: 'Delete' }).click();
+      await confirm();
+      await gone('#ntTbl td', 'e2e night shift');
       await $('#ntTbl').getByRole('button', { name: 'Delete' }).first().click();
       await confirm();
       await gone('#ntTbl td', 'e2e hook');
@@ -311,7 +511,26 @@ async function main() {
         await $('[data-change=pmToggleAll]').first().check();
         await $('[data-change=pmToggleAll]').first().uncheck();
         await $('[data-change=pmToggleAll]').first().check();
-        await $('[data-click=pmSaveSelected]').first().click();
+        await $('[data-click=pmSaveAll]').click();
+        await sees('#pmSum', 'Everything is saved');
+        // One port is saved in its row, and the page stays.
+        await editor(':tag').first().fill('uplink core');
+        await editor(':tag').first().press('Enter');
+        await sees('#toasts', 'Saved: ');
+        await sees('#pmSum', 'Everything is saved');
+        await page.fill('[data-pmd$=":interval_sec"]', '20');
+        await page.locator('[data-pmd$=":quick_confirm"]').uncheck();
+        const wakes = page.locator('[data-pmd$=":alert_unreachable"]');
+        const waking = () => page.evaluate(async () => (await (await fetch('/api/v1/portmon')).json()).map((d) => d.alert_unreachable));
+        assert.equal(await wakes.isChecked(), false);
+        for (const on of [true, false]) {
+          await wakes.setChecked(on);
+          await sees('#pmSum', /not saved|change/i);
+          await $('[data-click=pmSaveDev]').click();
+          await sees('#pmSum', 'Everything is saved');
+          assert.equal((await waking()).includes(true), on);
+        }
+        await $('[data-click=pmBack]').click();
         await sees('#pmDevs', 'Edit ports');
 
         await go('monitored');
@@ -326,6 +545,52 @@ async function main() {
         await page.locator('.dlg label').filter({ hasText: 'Floor Mbps' }).locator('input').fill('5');
         await page.locator('.dlg').getByRole('button', { name: 'Save' }).click();
         await sees('#monTbl', 'Floor 5 ·');
+        await $('#monTbl [data-click=monEdit]').first().click();
+        await page.fill('.mon-form [name=min_mbps]', '6');
+        await page.keyboard.press('Enter');
+        await sees('#monTbl', 'Floor 6 ·');
+        await sees('#monTbl', 'Floor 5 ·');
+        // The interval: that of the device, one for all selected ports, and any other for a single one.
+        await sees('#monTbl [data-click=monEvery]', '20 s');
+        await $('#monBatchEdit').click();
+        await page.selectOption('.mon-form [name=interval_sec]', { label: '5 min' });
+        await click('Save', '.mon-form');
+        await sees('#monTbl [data-click=monEvery]', '5 min');
+        assert.equal(await $('#monTbl [data-click=monEvery]').filter({ hasText: '20 s' }).count(), 0);
+        await $('#monTbl [data-click=monEvery]').first().click();
+        await page.selectOption('.mon-form [name=interval_sec]', { label: 'Other…' });
+        await page.fill('.mon-form [name=interval_sec]', '45');
+        await page.keyboard.press('Enter');
+        await sees('#monTbl [data-click=monEvery]', '45 s');
+        await sees('#monTbl', /\d s ago/);
+        // The switch stops answering: the page says so and the ports are unknown, but it is no alert.
+        agent.mute(true);
+        await $('#monTbl [data-click=monEvery]').filter({ hasText: '45 s' }).click();
+        await page.selectOption('.mon-form [name=interval_sec]', { label: 'As the device (20 s)' });
+        await click('Save', '.mon-form');
+        await sees('#monTbl [data-click=monEvery]', '20 s');
+        await page.waitForFunction(() => !document.querySelector('#monFail').hidden, null, { timeout: 30000 });
+        // The label narrows the list to such devices, and the second click shows all again.
+        await sees('#monTbl .band', /No SNMP data.*timeout/);
+        await $('#monFail').click();
+        assert.equal(await $('#mon_status').inputValue(), 'fails');
+        await sees('#monTbl .band', 'No SNMP data');
+        await $('#monFail').click();
+        assert.equal(await $('#mon_status').inputValue(), '');
+        await page.selectOption('#mon_status', 'fails');
+        const alerts = await page.evaluate(async () => (await fetch('/api/v1/alerts?limit=500')).text());
+        assert.doesNotMatch(alerts, /SNMP device unreachable/);
+        agent.mute(false);
+        await page.waitForFunction(() => document.querySelector('#monFail').hidden, null, { timeout: 30000 });
+        await page.selectOption('#mon_status', '');
+        // On a phone the page only shows: every port with its rates, no buttons and no columns to scroll to.
+        await page.setViewportSize({ width: 390, height: 844 });
+        for (const [what, seen] of [['.nm', true], ['.in', true], ['.out', true], ['.stt', true], ['.sel', false], ['[data-click=monDelPort]', false], ['[data-click=monEvery]', false]]) {
+          assert.equal(await $('#monTbl tr:not(.band) ' + what).last().isVisible(), seen, what);
+        }
+        assert.equal(await $('#sub a[href="#ports"]').isVisible(), false);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.setViewportSize({ width: 1366, height: 900 });
         const monitored = () => $('#monTbl [data-click=monDelPort]').count();
         const rows = () => page.waitForFunction(() => document.querySelectorAll('#monTbl [data-click=monDelPort]').length).then(monitored);
         const fewer = (n) => page.waitForFunction((m) => document.querySelectorAll('#monTbl [data-click=monDelPort]').length === m, n);
@@ -340,10 +605,21 @@ async function main() {
         await $('#monTbl [data-click=monDelPort]').first().click();
         await confirm();
         await fewer(--left);
-        await $('#monTbl [data-click=monEdit]').first().click();
-        await $('[data-click=pmCancelEdit]').click();
+        await go('ports');
         await $('#pmDevs [data-click=discoverPortDev]').first().click();
-        await page.locator('[data-click=pmCancelEdit]').click();
+        const port = page.locator('#pmDevs tr:has([data-click=pmDelPort])').first();
+        await port.locator('[data-pm$=":enabled"]').uncheck();
+        await sees('#pmSum', '1 to stop');
+        await page.locator('[data-click=pmUndoPort]').click();
+        await sees('#pmSum', 'Everything is saved');
+        await port.locator('[data-pm$=":enabled"]').uncheck();
+        await page.locator('[data-click=pmSavePort]').click();
+        await $('[data-click=pmDelStopped]').click();
+        await confirm();
+        await page.locator('[data-click=pmDelStopped]').waitFor({ state: 'detached' });
+        await editor(':tag').first().fill('left');
+        await $('[data-click=pmBack]').click();
+        await page.locator('.dlg').getByRole('button', { name: 'Discard changes' }).click();
         const devices = await $('#pmDevs [data-click=delPortDev]').count();
         await $('#pmDevs [data-click=delPortDev]').first().click();
         await confirm();
@@ -366,13 +642,20 @@ async function main() {
       await page.waitForFunction(() => document.querySelector('#host').value !== '');
       await $('[data-click=clearLogFilter]').click();
       await page.waitForFunction(() => document.querySelector('#host').value === '');
+      // Up to 3.7.2 this replaced all rules with the new one when the rules page had not been opened yet.
+      const count = () => page.evaluate(async () => (await (await fetch('/api/v1/rules')).json()).length);
+      const rules = await count();
+      await go('mon');
       await $('.lrow').first().click();
       await $('.ldet [data-click=ruleFromLog]').first().click();
-      await $('#dlgFl[open]').waitFor();
-      await page.fill('#fl_name', 'E2E rule from a log');
-      await sees('#fl_prev', /./);
-      await $('#dlgFl [data-click=flSave]').click();
-      await $('#dlgFl[open]').waitFor({ state: 'detached' });
+      await $('#dlgWiz[open]').waitFor();
+      await $('#wz_log .kwc').first().click();
+      await sees('#wz_see', 'Watches');
+      await page.fill('#wz_name', 'E2E rule from a log');
+      await $('#wz_save').click();
+      await $('#dlgWiz[open]').waitFor({ state: 'detached' });
+      await page.waitForTimeout(300);
+      assert.equal(await count(), rules + 1, 'the other rules are still there');
       await go('rules');
       await sees('#ruleTbl', 'E2E rule from a log');
     });
@@ -436,6 +719,9 @@ async function main() {
       await viewer.locator('#alerts .acard').first().waitFor();
       assert.equal(await viewer.locator('#alerts [data-click=ackAlert]').count(), 0);
       assert.equal(await viewer.locator('nav a[href="#users"]:visible').count(), 0);
+      await viewer.goto(`${base}/#rules`);
+      await viewer.locator('#ruleTbl tr').nth(1).waitFor();
+      assert.equal(await viewer.locator('#newRule:visible, #tplBtn:visible, #ruleTbl button:visible').count(), 0, 'no buttons that would be refused');
       assert.equal(await viewer.evaluate(async () => (await fetch('/api/v1/users')).status), 403);
       await viewer.locator('[data-click=logout]').click();
       await viewer.waitForURL(/login\.html/);
@@ -478,10 +764,11 @@ async function main() {
       assert.equal(languages.length, 17);
       for (const lang of languages) {
         await page.evaluate((l) => localStorage.setItem('logbell.lang.manual', l), lang);
-        for (const hash of ['mon', 'history', 'rules', 'notify', 'monitored', 'ports', 'system', 'users', 'audit', 'receive', 'archive', 'backup']) {
-          await go(hash);
+        await go('mon'); // the language is read once per load; its pages are then opened without loading again
+        for (const hash of ['mon', 'incidents', 'history', 'rules', 'notify', 'monitored', 'ports', 'system', 'users', 'audit', 'receive', 'archive', 'backup']) {
+          await page.evaluate((h) => { location.hash = '#' + h; }, hash);
           await page.locator('main.on').waitFor();
-          await page.waitForTimeout(120);
+          await page.waitForTimeout(250);
           const state = await page.evaluate(() => ({
             dir: document.documentElement.dir,
             junk: document.body.innerText.match(/\bundefined\b|\bNaN\b|\[object |\{\d\}/g),

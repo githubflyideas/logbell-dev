@@ -31,7 +31,7 @@ func TestAggregatorZeroTruncationAndAutoPagination(t *testing.T) {
 		GroupInterval: 60 * time.Second,
 		PageSize:      50,
 		MaxSamples:    10,
-	}, func(a rules.Alert) { ch <- a })
+	}, messages(func(a rules.Alert) { ch <- a }))
 	defer agg.Close()
 
 	// Case 1: 24 ports -> 1 single message containing ALL 24 targets, zero truncation.
@@ -94,7 +94,7 @@ func TestAggregatorHotToggleDisableFlushesImmediately(t *testing.T) {
 	agg := NewAggregator(AggregatorConfig{
 		GroupWait:     10 * time.Minute,
 		GroupInterval: 10 * time.Minute,
-	}, func(a rules.Alert) { ch <- a })
+	}, messages(func(a rules.Alert) { ch <- a }))
 	defer agg.Close()
 
 	// Buffer 1 alert while enabled.
@@ -117,12 +117,13 @@ func TestAggregatorHotToggleDisableFlushesImmediately(t *testing.T) {
 	}
 }
 
-func TestAggregatorFlushesOnRecoveryAndShutdown(t *testing.T) {
+// The recovery of something whose alert still waits goes out with it: one digest instead of an alert that is already out of date.
+func TestAggregatorDigestsRecoveryWithItsAlertAndFlushesOnShutdown(t *testing.T) {
 	ch := make(chan rules.Alert, 8)
 	agg := NewAggregator(AggregatorConfig{
 		GroupWait:     10 * time.Second,
 		GroupInterval: 60 * time.Second,
-	}, func(a rules.Alert) { ch <- a })
+	}, messages(func(a rules.Alert) { ch <- a }))
 
 	now := time.Now()
 	agg.Submit(rules.Alert{Time: now, Rule: "BGP down", Host: "rtr-01", Key: "rtr-01|10.0.0.2", Level: "critical", Message: "BGP down 1"})
@@ -134,15 +135,14 @@ func TestAggregatorFlushesOnRecoveryAndShutdown(t *testing.T) {
 
 	first := waitAlert(t, ch)
 	second := waitAlert(t, ch)
-	third := waitAlert(t, ch)
-	if !strings.Contains(first.Text, "Aggregated 2 alerts") {
-		t.Fatalf("expected firing digest first, got %+v", first)
+	if !strings.Contains(first.Text, "Aggregated 2 alerts") || !strings.Contains(first.Text, "\n- 10.0.0.2 (recovered)\n- 10.0.0.3\n") || first.Recovered {
+		t.Fatalf("expected one digest that names what has recovered, got %+v", first)
 	}
-	if !second.Recovered {
-		t.Fatalf("expected recovery second, got %+v", second)
+	if second.Rule != "Fan fail" {
+		t.Fatalf("expected shutdown flush second, got %+v", second)
 	}
-	if third.Rule != "Fan fail" {
-		t.Fatalf("expected shutdown flush third, got %+v", third)
+	if len(ch) != 0 {
+		t.Fatalf("nothing else was due: %+v", <-ch)
 	}
 }
 
@@ -157,9 +157,9 @@ func TestAggregatorCrashRecoveryFromSQLite(t *testing.T) {
 	agg1, err := NewDurableAggregator(AggregatorConfig{
 		GroupWait:     10 * time.Minute,
 		GroupInterval: 10 * time.Minute,
-	}, db, func(rules.Alert) {
+	}, db, messages(func(rules.Alert) {
 		t.Error("agg1 should not emit before crash")
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestAggregatorCrashRecoveryFromSQLite(t *testing.T) {
 	}
 
 	ch := make(chan rules.Alert, 4)
-	agg2, err := NewDurableAggregator(DefaultAggregatorConfig(), db, func(a rules.Alert) { ch <- a })
+	agg2, err := NewDurableAggregator(DefaultAggregatorConfig(), db, messages(func(a rules.Alert) { ch <- a }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,11 +206,11 @@ func TestAggregatorHighConcurrencyRace(t *testing.T) {
 	agg := NewAggregator(AggregatorConfig{
 		GroupWait:     5 * time.Millisecond,
 		GroupInterval: 10 * time.Millisecond,
-	}, func(a rules.Alert) {
+	}, messages(func(a rules.Alert) {
 		emitMu.Lock()
 		emitted++
 		emitMu.Unlock()
-	})
+	}))
 
 	const workers = 20
 	const perWorker = 25
@@ -261,7 +261,7 @@ func TestAggregatorEmitBeforeDeleteAndNewRowSurvives(t *testing.T) {
 	agg, err = NewDurableAggregator(AggregatorConfig{
 		GroupWait:     10 * time.Minute,
 		GroupInterval: 10 * time.Minute,
-	}, db, func(al rules.Alert) {
+	}, db, messages(func(al rules.Alert) {
 		// During emit, the flushed rows MUST still exist in digest_pending (at-least-once safety).
 		var cnt int
 		_ = db.QueryRow(`SELECT COUNT(*) FROM digest_pending`).Scan(&cnt)
@@ -280,7 +280,7 @@ func TestAggregatorEmitBeforeDeleteAndNewRowSurvives(t *testing.T) {
 				Message: "concurrent new port down",
 			})
 		}
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +312,7 @@ func TestAggregatorReportsPersistErrorsAndFailsOpen(t *testing.T) {
 	agg, err := NewDurableAggregator(AggregatorConfig{
 		GroupWait:     10 * time.Minute,
 		GroupInterval: 10 * time.Minute,
-	}, db, func(a rules.Alert) { ch <- a })
+	}, db, messages(func(a rules.Alert) { ch <- a }))
 	if err != nil {
 		t.Fatal(err)
 	}

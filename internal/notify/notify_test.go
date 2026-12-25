@@ -159,7 +159,7 @@ func TestRetryAndChannelDown(t *testing.T) {
 	if len(got["good"]) != 2 {
 		t.Fatalf("the healthy channel should receive the original alert and the channel-failure alert: %v", got["good"])
 	}
-	if n.Down() != 1 {
+	if n.Down(ts) != 1 {
 		t.Fatalf("there should be 1 failing channel: %+v", n.Statuses())
 	}
 	// further failures while already down are not reported again
@@ -178,7 +178,7 @@ func TestRetryAndChannelDown(t *testing.T) {
 	mu.Lock()
 	tail := append([]string(nil), got["good"][len(got["good"])-2:]...)
 	mu.Unlock()
-	if n.Down() != 0 || !(tail[0] == ruleChannel && tail[1] == "r3" || tail[0] == "r3" && tail[1] == ruleChannel) {
+	if n.Down(ts) != 0 || !(tail[0] == ruleChannel && tail[1] == "r3" || tail[0] == "r3" && tail[1] == ruleChannel) {
 		t.Fatalf("recovery should be notified: %v %+v", got["good"], n.Statuses())
 	}
 	for _, s := range n.Statuses() {

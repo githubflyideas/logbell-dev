@@ -1,6 +1,7 @@
 package syslog
 
 import (
+	"fmt"
 	"runtime"
 	"strings"
 	"sync"
@@ -75,7 +76,7 @@ func TestPipelineBoundsQueuedBytes(t *testing.T) {
 	drop0 := Stats.Dropped.Load()
 	accepted := 0
 	for i := 0; i < 1000; i++ {
-		if p.Line(line, "10.0.0.1", "udp", time.Now(), false) {
+		if p.Line(line, fmt.Sprintf("10.0.%d.1", i), "udp", time.Now(), false) { // many sources, so that every worker gets some
 			accepted++
 		}
 	}

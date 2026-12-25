@@ -24,7 +24,12 @@ CREATE TABLE IF NOT EXISTS source_state (
 );
 `
 
-const silenceWindowDay = 24 * time.Hour
+const (
+	silenceWindowDay = 24 * time.Hour
+	// maxSources limits the list shown on the page. The silence check does not go by this list:
+	// it is sorted by the last log, so the silent ones would be the first to fall off its end.
+	maxSources = 2000
+)
 
 type SourceInfo struct {
 	Source       string    `json:"source"`
@@ -47,13 +52,21 @@ func (s *Store) Sources(now time.Time) []SourceInfo {
 	c24 := now.Add(-silenceWindowDay).UnixMilli()
 	by := map[string]*agg{}
 	for _, sh := range s.shardsFor(now.AddDate(0, 0, -7).UnixMilli(), 0, 0) {
+		// One step through the (source, ts) index per source, instead of reading a week of logs to group them.
 		rows, err := sh.db.Query(`
-			SELECT l.source,
-				(SELECT host FROM logs WHERE source=l.source AND host<>'' ORDER BY ts DESC LIMIT 1),
-				(SELECT ts FROM logs WHERE source=l.source AND host<>'' ORDER BY ts DESC LIMIT 1),
-				SUM(CASE WHEN l.ts>=? THEN 1 ELSE 0 END),
-				MAX(l.ts)
-			FROM logs l WHERE l.ts>=? GROUP BY l.source`,
+			WITH RECURSIVE src(name) AS (
+				SELECT MIN(source) FROM logs
+				UNION ALL
+				SELECT (SELECT MIN(source) FROM logs WHERE source > name) FROM src WHERE name IS NOT NULL
+			), seen AS (
+				SELECT name, (SELECT ts FROM logs WHERE source=name AND input<>'snmp' ORDER BY ts DESC LIMIT 1) AS last FROM src WHERE name IS NOT NULL
+			)
+			SELECT name,
+				(SELECT host FROM logs WHERE source=name AND host<>'' AND input<>'snmp' ORDER BY ts DESC LIMIT 1),
+				(SELECT ts FROM logs WHERE source=name AND host<>'' AND input<>'snmp' ORDER BY ts DESC LIMIT 1),
+				(SELECT COUNT(*) FROM logs WHERE source=name AND ts>=?),
+				last
+			FROM seen WHERE last>=?`,
 			c24, now.AddDate(0, 0, -7).UnixMilli())
 		if err != nil {
 			s.note("count log sources", err)
@@ -97,8 +110,8 @@ func (s *Store) Sources(now time.Time) []SourceInfo {
 	sort.Slice(out, func(i, j int) bool {
 		return out[i].LastSeen.After(out[j].LastSeen) || out[i].LastSeen.Equal(out[j].LastSeen) && out[i].Source < out[j].Source
 	})
-	if len(out) > 500 {
-		out = out[:500]
+	if len(out) > maxSources {
+		out = out[:maxSources]
 	}
 	return out
 }
@@ -128,45 +141,72 @@ func (s *Store) SetSourceThreshold(source string, minutes int) error {
 // source, recovery once). Sources that were never opted in produce nothing,
 // and a stale alerted marker left by an older version is cleared silently.
 func (s *Store) SilenceCheck(now time.Time) []rules.Alert {
+	type state struct {
+		SourceInfo
+		alerted int64
+	}
+	rows, err := s.db.Query(`SELECT source, threshold_min, alerted_at FROM source_state WHERE threshold_min > 0 OR alerted_at > 0 ORDER BY source`)
+	if err != nil {
+		s.note("read source silence state", err)
+		return nil
+	}
+	var watched []state
+	for rows.Next() {
+		var src state
+		s.note("read source silence state", rows.Scan(&src.Source, &src.ThresholdMin, &src.alerted))
+		watched = append(watched, src)
+	}
+	s.note("read source silence state", rows.Err())
+	_ = rows.Close() // read-only
 	var out []rules.Alert
-	for _, src := range s.Sources(now) {
-		var alerted int64
-		s.scanNote("read source silence state", s.db.QueryRow(`SELECT alerted_at FROM source_state WHERE source=?`, src.Source), &alerted)
+	for _, src := range watched {
+		src.EffectiveMin = effectiveThreshold(src.ThresholdMin)
 		if src.EffectiveMin == 0 {
-			if alerted > 0 {
-				s.execNote("clear source silence mark", `UPDATE source_state SET alerted_at=0 WHERE source=?`, src.Source)
-			}
-			continue
-		}
-		if alerted > 0 && src.LastSeen.UnixMilli() > alerted {
 			s.execNote("clear source silence mark", `UPDATE source_state SET alerted_at=0 WHERE source=?`, src.Source)
-			out = append(out, rules.Alert{
-				Time: now, Rule: "Source silent", Key: src.Source, Count: 1, Window: "-",
-				Level: "info", Severity: "info", Source: "silence", Recovered: true, NoNotify: true,
-				Host: src.Host, Addr: src.Source,
-				Message: fmt.Sprintf("source %s is sending logs again", displaySource(src)),
-				Text:    fmt.Sprintf("source %s is sending logs again (received after the last silence notice)", displaySource(src)),
-			})
 			continue
 		}
-		if alerted > 0 {
-			continue
+		if !s.lastSeen(&src.SourceInfo) {
+			continue // no log of it is left
 		}
+		alert := rules.Alert{Time: now, Rule: "Source silent", Key: src.Source, Count: 1, Window: "-",
+			Level: "info", Severity: "info", Source: "silence", NoNotify: true, Host: src.Host, Addr: src.Source}
 		silentFor := now.Sub(src.LastSeen)
-		if silentFor > time.Duration(src.EffectiveMin)*time.Minute {
-			s.execNote("write source silence mark", `INSERT INTO source_state(source,alerted_at) VALUES(?,?)
-				ON CONFLICT(source) DO UPDATE SET alerted_at=excluded.alerted_at`, src.Source, now.UnixMilli())
-			out = append(out, rules.Alert{
-				Time: now, Rule: "Source silent", Key: src.Source, Count: 1, Window: "-",
-				Level: "info", Severity: "info", Source: "silence", NoNotify: true,
-				Host: src.Host, Addr: src.Source,
-				Message: fmt.Sprintf("source %s has sent no log for %s", displaySource(src), silentFor.Round(time.Minute)),
-				Text: fmt.Sprintf("source %s has sent no log for %s (%d entries in the last 24 hours, manual silence threshold %d minutes)",
-					displaySource(src), silentFor.Round(time.Minute), src.Count24h, src.EffectiveMin),
-			})
+		switch {
+		case src.alerted > 0 && src.LastSeen.UnixMilli() > src.alerted:
+			s.execNote("clear source silence mark", `UPDATE source_state SET alerted_at=0 WHERE source=?`, src.Source)
+			alert.Recovered = true
+			alert.Message = fmt.Sprintf("source %s is sending logs again", displaySource(src.SourceInfo))
+			alert.Text = alert.Message + " (received after the last silence notice)"
+		case src.alerted == 0 && silentFor > time.Duration(src.EffectiveMin)*time.Minute:
+			s.execNote("write source silence mark", `UPDATE source_state SET alerted_at=? WHERE source=?`, now.UnixMilli(), src.Source)
+			for _, sh := range s.shardsFor(now.Add(-silenceWindowDay).UnixMilli(), 0, 0) {
+				var n int64
+				s.scanNote("count log sources", sh.db.QueryRow(`SELECT COUNT(*) FROM logs WHERE source=? AND ts>=?`, src.Source, now.Add(-silenceWindowDay).UnixMilli()), &n)
+				src.Count24h += n
+			}
+			alert.Message = fmt.Sprintf("source %s has sent no log for %s", displaySource(src.SourceInfo), silentFor.Round(time.Minute))
+			alert.Text = fmt.Sprintf("%s (%d entries in the last 24 hours, manual silence threshold %d minutes)", alert.Message, src.Count24h, src.EffectiveMin)
+		default:
+			continue
 		}
+		out = append(out, alert)
 	}
 	return out
+}
+
+// lastSeen fills in when a source sent its last log, and its name. What the port monitor wrote about
+// a device (syslog.InputSNMP) does not count: the device can be silent all the same.
+func (s *Store) lastSeen(src *SourceInfo) bool {
+	for _, sh := range s.shardsFor(0, 0, 0) { // newest first
+		var last int64
+		s.scanNote("read the last log of a source", sh.db.QueryRow(`SELECT ts, COALESCE((SELECT host FROM logs WHERE source=l.source AND host<>'' AND input<>'snmp' ORDER BY ts DESC LIMIT 1), '')
+			FROM logs l WHERE source=? AND input<>'snmp' ORDER BY ts DESC LIMIT 1`, src.Source), &last, &src.Host)
+		if last > 0 {
+			src.LastSeen = time.UnixMilli(last)
+			return true
+		}
+	}
+	return false
 }
 
 func displaySource(src SourceInfo) string {

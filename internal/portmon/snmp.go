@@ -17,6 +17,7 @@ import (
 
 // Standard IF-MIB OIDs.
 const (
+	oidSysUpTime     = "1.3.6.1.2.1.1.3.0"
 	oidIfDescr       = "1.3.6.1.2.1.2.2.1.2"
 	oidIfSpeed       = "1.3.6.1.2.1.2.2.1.5"
 	oidIfOperStatus  = "1.3.6.1.2.1.2.2.1.8"
@@ -919,37 +920,96 @@ func PollPorts(ctx context.Context, addr, community string, targets []PortRule, 
 
 // PollPortsAuth is PollPorts with v2c or v3 USM credentials.
 func PollPortsAuth(ctx context.Context, addr string, cred Credentials, targets []PortRule, timeout time.Duration) ([]PortInfo, error) {
+	var ports []PortInfo
+	err := withDevice(addr, cred, targets, timeout, func(client *snmpClient, timeout time.Duration) (err error) {
+		ports, err = pollWithClient(ctx, client, targets, timeout)
+		return err
+	})
+	return ports, err
+}
+
+// request is what the monitor wants to know from a device.
+type request struct {
+	ports, all []PortRule     // to be read now, and all that are monitored
+	lastUp     uint64         // the uptime at the last poll, 0 when it is not known
+	failing    bool           // the device did not answer the last time
+	check      bool           // check the interface numbers in any case
+	gone       map[int]string // ports it did not have at the last check
+}
+
+// pollResult is one poll of a device by the monitor.
+type pollResult struct {
+	ports     []PortInfo
+	uptime    uint64
+	restarted bool           // the device started anew since the last poll
+	named     bool           // the interface numbers were checked
+	index     map[string]int // they changed: the current ones by name; the readings are not valid
+}
+
+// pollDevice polls the ports. After a restart of the device, or when asked, it also checks whether the numbers still belong to them.
+func pollDevice(ctx context.Context, addr string, cred Credentials, q request, timeout time.Duration) (res pollResult, err error) {
+	err = withDevice(addr, cred, q.ports, timeout, func(client *snmpClient, timeout time.Duration) (err error) {
+		// The uptime is asked for first: a device that is gone is noticed after two small requests, where
+		// the ports would be asked for in smaller and smaller portions, in case it was only their number.
+		res.uptime, err = uptime(ctx, client, timeout)
+		if silent(err) && (q.lastUp > 0 || q.failing) {
+			if res.uptime, err = uptime(ctx, client, timeout); silent(err) {
+				return err
+			}
+		}
+		if res.ports, err = pollWithClient(ctx, client, q.ports, timeout); err != nil {
+			return err
+		}
+		res.restarted = res.uptime < q.lastUp && res.uptime > 0
+		if res.named = q.check || res.restarted; res.named {
+			res.index = moved(ctx, client, q.all, q.gone, timeout)
+		}
+		return nil
+	})
+	return res, err
+}
+
+var errNoAnswer = errors.New("no SNMP answer (timeout); check that the device is on, its address, the community and firewalls")
+
+// silent reports whether an error means that nothing came back.
+func silent(err error) bool {
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout()
+}
+
+// withDevice checks the parameters and opens a socket for f.
+func withDevice(addr string, cred Credentials, targets []PortRule, timeout time.Duration, f func(*snmpClient, time.Duration) error) error {
 	if len(targets) == 0 {
-		return nil, nil
+		return nil
 	}
 	if len(targets) > maxPorts {
-		return nil, fmt.Errorf("too many ports (at most %d)", maxPorts)
+		return fmt.Errorf("too many ports (at most %d)", maxPorts)
 	}
 	var err error
 	addr, err = validateAddr(addr)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	cred.normalize()
 	if cred.Version == "v2c" && cred.Community == "" {
 		cred.Community = "public"
 	}
 	if err := validateCredentials(cred); err != nil {
-		return nil, err
+		return err
 	}
 	if timeout <= 0 {
 		timeout = 3 * time.Second
 	}
 	udpAddr, err := net.ResolveUDPAddr("udp", addr) // addr already validated above
 	if err != nil {
-		return nil, err
+		return err
 	}
 	conn, err := net.ListenPacket("udp", ":0")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = conn.Close() }() // read-only UDP socket, nothing to flush
-	return pollWithClient(ctx, newSNMPClient(conn, udpAddr, cred), targets, timeout)
+	return f(newSNMPClient(conn, udpAddr, cred), timeout)
 }
 
 func pollWithConn(ctx context.Context, conn net.PacketConn, udpAddr net.Addr, community string, targets []PortRule, timeout time.Duration) ([]PortInfo, error) {
