@@ -21,17 +21,30 @@
 <circle cx="52" cy="76" r="5.5" fill="#ff6b5e"/><circle cx="72" cy="76" r="5.5" fill="#ffb02e"/><circle cx="92" cy="76" r="5.5" fill="#7bc47f"/>
 <text x="114" y="81" class="small">switch-01 · syslog</text>
 <g class="mono" font-size="15.5">
- <!-- INFO lines sit one row lower, then scroll up as the newest ERROR line appends at the bottom -->
- <g>
-  <animateTransform attributeName="transform" type="translate" values="0 36;0 36;0 0;0 0;0 36" keyTimes="0;.18;.24;.92;1" dur="6s" repeatCount="indefinite"/>
+ <!-- INFO lines append one by one at the bottom, previous lines scroll up; ERROR is newest, at the bottom -->
+ <g opacity="0">
+  <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.025;0.05;0.875;0.9062;1" dur="8s" repeatCount="indefinite"/>
+  <animateTransform attributeName="transform" type="translate" values="0 162;0 162;0 144;0 144;0 108;0 108;0 72;0 72;0 36;0 36;0 0;0 0;0 162;0 162" keyTimes="0;0.025;0.0563;0.1;0.1375;0.175;0.2125;0.25;0.2875;0.325;0.3625;0.9125;0.9437;1" dur="8s" repeatCount="indefinite"/>
   <text x="48" y="124" class="dim">10:41:02 INFO  port Gi1/0/3 up</text>
+ </g>
+ <g opacity="0">
+  <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.1;0.125;0.875;0.9062;1" dur="8s" repeatCount="indefinite"/>
+  <animateTransform attributeName="transform" type="translate" values="0 126;0 126;0 108;0 108;0 72;0 72;0 36;0 36;0 0;0 0;0 126;0 126" keyTimes="0;0.1;0.1313;0.175;0.2125;0.25;0.2875;0.325;0.3625;0.9125;0.9437;1" dur="8s" repeatCount="indefinite"/>
   <text x="48" y="160" class="dim">10:41:05 INFO  BGP neighbor up</text>
+ </g>
+ <g opacity="0">
+  <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.175;0.2;0.875;0.9062;1" dur="8s" repeatCount="indefinite"/>
+  <animateTransform attributeName="transform" type="translate" values="0 90;0 90;0 72;0 72;0 36;0 36;0 0;0 0;0 90;0 90" keyTimes="0;0.175;0.2062;0.25;0.2875;0.325;0.3625;0.9125;0.9437;1" dur="8s" repeatCount="indefinite"/>
   <text x="48" y="196" class="dim">10:41:15 INFO  user admin login</text>
+ </g>
+ <g opacity="0">
+  <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.25;0.275;0.875;0.9062;1" dur="8s" repeatCount="indefinite"/>
+  <animateTransform attributeName="transform" type="translate" values="0 54;0 54;0 36;0 36;0 0;0 0;0 54;0 54" keyTimes="0;0.25;0.2812;0.325;0.3625;0.9125;0.9437;1" dur="8s" repeatCount="indefinite"/>
   <text x="48" y="232" class="dim">10:41:19 INFO  temperature 41C</text>
  </g>
  <g opacity="0">
-  <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.18;.24;.92;1" dur="6s" repeatCount="indefinite"/>
-  <animateTransform attributeName="transform" type="translate" values="0 18;0 18;0 0;0 0;0 18" keyTimes="0;.18;.24;.92;1" dur="6s" repeatCount="indefinite"/>
+  <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.325;0.3563;0.875;0.9062;1" dur="8s" repeatCount="indefinite"/>
+  <animateTransform attributeName="transform" type="translate" values="0 18;0 18;0 0;0 0;0 18;0 18" keyTimes="0;0.325;0.3625;0.9125;0.9437;1" dur="8s" repeatCount="indefinite"/>
   <rect x="38" y="247" width="434" height="32" rx="8" fill="#3a1712"/>
   <text x="48" y="268" class="err">10:41:24 ERROR port Gi1/0/7 down</text>
  </g>
@@ -82,7 +95,7 @@
    <rect x="382.0" y="328.0" width="57.6" height="12" rx="6.0" fill="#B6D68A"/>
    <!-- magnifier clapper swings like a pendulum from the bottom rim of the bell -->
    <g>
-    <animateTransform attributeName="transform" type="rotate" values="0 256 344;0 256 344;-18 256 344;16 256 344;-11 256 344;7 256 344;-3 256 344;0 256 344;0 256 344" keyTimes="0;.44;.50;.56;.62;.68;.74;.80;1" calcMode="spline" keySplines="0 0 1 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1;0 0 1 1" dur="6s" repeatCount="indefinite"/>
+    <animateTransform attributeName="transform" type="rotate" values="0 256 344;0 256 344;-18 256 344;16 256 344;-11 256 344;7 256 344;-3 256 344;0 256 344;0 256 344" keyTimes="0;0.45;0.5062;0.5625;0.6188;0.675;0.7312;0.7875;1" calcMode="spline" keySplines="0 0 1 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1;.42 0 .58 1;0 0 1 1" dur="8s" repeatCount="indefinite"/>
     <rect x="250" y="342" width="12" height="30" rx="6" fill="#B6D68A"/>
     <line x1="290" y1="452" x2="318" y2="480" stroke="#E8A33D" stroke-width="15" stroke-linecap="round"/>
     <circle cx="256" cy="418" r="50" fill="#18220D" stroke="#E8A33D" stroke-width="11"/>
@@ -98,43 +111,55 @@
 <!-- Concentric parabolic log streams arching cleanly over the top and dropping vertically into the funnel -->
 <g id="streams">
  <!-- Stream 1 (topmost green): highest, widest arc -> far-right of funnel mouth (x=708, y=118) -->
+ <g opacity="0">
+  <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.0375;0.0875;0.875;0.9062;1" dur="8s" repeatCount="indefinite"/>
  <path class="stream" d="M 484 122 C 538 82, 578 16, 636 16 C 684 16, 708 54, 708 118">
   <animate attributeName="stroke-dashoffset" from="0" to="-44" dur="1.8s" repeatCount="indefinite"/>
  </path>
+ </g>
  <!-- Stream 2 (2nd green): high arc -> right-center of funnel mouth (x=694, y=118) -->
+ <g opacity="0">
+  <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.1125;0.1625;0.875;0.9062;1" dur="8s" repeatCount="indefinite"/>
  <path class="stream" d="M 484 158 C 536 112, 578 34, 634 34 C 676 34, 694 64, 694 118">
   <animate attributeName="stroke-dashoffset" from="0" to="-44" dur="1.7s" repeatCount="indefinite"/>
  </path>
+ </g>
  <!-- Stream 3 (middle green): center arc -> dead-center of funnel mouth (x=680, y=118) -->
+ <g opacity="0">
+  <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.1875;0.2375;0.875;0.9062;1" dur="8s" repeatCount="indefinite"/>
  <path class="stream" d="M 484 194 C 534 148, 576 52, 630 52 C 668 52, 680 76, 680 118">
   <animate attributeName="stroke-dashoffset" from="0" to="-44" dur="1.9s" repeatCount="indefinite"/>
  </path>
+ </g>
  <!-- Stream 4 (4th green): mid-low arc -> left-center of funnel mouth (x=666, y=118) -->
+ <g opacity="0">
+  <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.2625;0.3125;0.875;0.9062;1" dur="8s" repeatCount="indefinite"/>
  <path class="stream" d="M 484 230 C 532 186, 574 70, 624 70 C 656 70, 666 86, 666 118">
   <animate attributeName="stroke-dashoffset" from="0" to="-44" dur="1.9s" repeatCount="indefinite"/>
  </path>
+ </g>
  <!-- Stream 5 (bottommost RED ERROR, closest to the bell): innermost arc -> far-left of funnel mouth (x=652, y=118); appears only after the ERROR line lands at the bottom -->
  <path class="stream-err" opacity="0" d="M 484 266 C 530 222, 572 88, 616 88 C 644 88, 652 96, 652 118">
-  <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.30;.40;.92;1" dur="6s" repeatCount="indefinite"/>
+  <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.3937;0.4437;0.875;0.9062;1" dur="8s" repeatCount="indefinite"/>
   <animate attributeName="stroke-dashoffset" from="0" to="-46" dur="1.2s" repeatCount="indefinite"/>
  </path>
 </g>
 
 <!-- Connector arrow from bell to phone -->
 <g stroke="#b6d68a" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
- <path d="M776 188 H808"><animate attributeName="stroke-dasharray" values="0 40;40 0;40 0" keyTimes="0;.48;.65" dur="6s" repeatCount="indefinite"/></path>
- <path d="M798 178 L810 188 L798 198" opacity="0"><animate attributeName="opacity" values="0;0;1;1" keyTimes="0;.48;.54;1" dur="6s" repeatCount="indefinite"/></path>
+ <path d="M776 188 H808"><animate attributeName="stroke-dasharray" values="0 40;0 40;40 0;40 0;0 40;0 40" keyTimes="0;0.5125;0.6;0.9;0.925;1" dur="8s" repeatCount="indefinite"/></path>
+ <path d="M798 178 L810 188 L798 198" opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.5125;0.575;0.875;0.9062;1" dur="8s" repeatCount="indefinite"/></path>
 </g>
 
 <!-- Right: phone buzzes -->
 <g transform="translate(876 184)">
  <g>
-  <animateTransform attributeName="transform" type="translate" values="0 0;0 0;-4 0;4 0;-3 0;3 0;0 0;0 0" keyTimes="0;.56;.6;.64;.68;.72;.76;1" dur="6s" repeatCount="indefinite"/>
+  <animateTransform attributeName="transform" type="translate" values="0 0;0 0;-4 0;4 0;-3 0;3 0;0 0;0 0" keyTimes="0;0.5687;0.6038;0.6388;0.6737;0.7087;0.7438;1" dur="8s" repeatCount="indefinite"/>
   <rect x="-48" y="-86" width="96" height="172" rx="18" fill="#0b0f07" stroke="#5b7440" stroke-width="3"/>
   <rect x="-38" y="-60" width="76" height="112" rx="8" fill="#1d2b12"/>
   <circle cx="0" cy="69" r="6.5" fill="#5b7440"/>
   <g opacity="0">
-   <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.58;.64;.92;1" dur="6s" repeatCount="indefinite"/>
+   <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.575;0.6125;0.875;0.9062;1" dur="8s" repeatCount="indefinite"/>
    <rect x="-34" y="-50" width="68" height="62" rx="8" fill="#f4f8ec"/>
    <circle cx="-22" cy="-35" r="5.5" fill="#ff6b5e"/>
    <text x="-13" y="-31" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700" fill="#18220d">Logbell</text>
@@ -149,6 +174,6 @@
 
 <!-- Loop boundary: fade to black, hold black, restart clean -->
 <rect width="960" height="360" rx="24" fill="#000000" opacity="0">
- <animate attributeName="opacity" values="0;0;1;1" keyTimes="0;.92;.97;1" dur="6s" repeatCount="indefinite"/>
+ <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.85;0.9;0.975;1" dur="8s" repeatCount="indefinite"/>
 </rect>
 </svg>
