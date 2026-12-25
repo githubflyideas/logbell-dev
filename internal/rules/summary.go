@@ -15,7 +15,7 @@ var fieldNames = map[string]string{
 	"interface": "Port", "port_desc": "Port description", "state": "State", "src_ip": "Source IP",
 	"user": "User name", "status": "HTTP status", "host": "Device", "source": "Source address",
 	"vendor": "Vendor", "module": "Module", "mnemonic": "Mnemonic", "level": "Level",
-	"severity": "Severity", "message": "Message", "input": "Received via",
+	"severity": "Severity", "message": "Message", "raw": "Log text", "input": "Received via",
 }
 
 func fieldName(f string) string {

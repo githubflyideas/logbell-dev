@@ -67,7 +67,7 @@
 </main>
 
 <main class="page" id="p-rules">
- <div class="card span4"><div class="toolbar"><h2 style="margin:0">Alert rules</h2><span class="grow"></span><button data-click="toggleTpl" id="tplBtn" aria-expanded="false" aria-controls="tplBox">Common rules</button><button class="btn-p" data-click="openWiz">+ New rule</button></div>
+ <div class="card span4"><div class="toolbar"><h2 style="margin:0">Alert rules</h2><span class="grow"></span><button data-click="toggleTpl" id="tplBtn" aria-expanded="false" aria-controls="tplBox">Common rules</button><button class="btn-p" id="newRule" data-click="openWiz">+ New rule</button></div>
   <div id="tplBox" hidden></div>
   <table id="ruleTbl"></table></div>
 </main>
@@ -228,37 +228,40 @@
   <table id="ntTbl"></table></div>
 </main>
 
-<dialog id="dlgWiz" style="width:min(640px,96vw)"><form method="dialog" data-nosubmit>
- <h2 style="font-size:16px;color:var(--fg)">New rule <span class="hint" id="wz_step"></span></h2>
- <div id="wz1"><p><b>Condition</b> <span class="hint">(select built-in events, enter a custom keyword, or combine both)</span></p>
-  <div class="chips" id="wz_sel"></div>
-  <div id="wz_evkw" class="hint kw-preview"></div>
-  <input id="wz_q" placeholder="Search built-in events: port, optical module, A10, SSL VPN, IDS, BGP, restart…" data-input="wizEv" style="width:100%;box-sizing:border-box;margin-top:4px">
-  <div class="evp" id="wz_evp"></div>
-  <div class="wz-custom">
-   <label>Custom keyword / regex (beyond built-in events)</label>
-   <input id="wz_match" placeholder="e.g. (?i)sslvpn.*fail|a10.*down (optional)" style="width:100%;box-sizing:border-box">
-   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px">
-    <input id="wz_exclude" placeholder="Exclude keyword / regex (optional)">
-    <input id="wz_hosts" placeholder="Limit to device names or IPs, comma-separated (optional)">
+<dialog id="dlgWiz"><form method="dialog" data-nosubmit>
+ <h2 id="wz_title">New rule</h2>
+ <div class="wz-body">
+  <section><h3>What should it look for?</h3>
+   <div class="chips" id="wz_sel"></div>
+   <div id="wz_find">
+    <input id="wz_q" type="search" autocomplete="off" aria-label="What should it look for?" placeholder="Search a fault, or type words from a log: port, power, login failed…" data-input="wizFind">
+    <div id="wz_res"></div>
+    <div class="wz-tabs"><button type="button" id="wz_all" data-click="wizPanel" data-arg="all" aria-expanded="false" aria-controls="wz_res">All faults</button><button type="button" id="wz_recent" data-click="wizPanel" data-arg="recent" aria-expanded="false" aria-controls="wz_res">Pick a recent log</button></div>
    </div>
-  </div></div>
- <div id="wz2" style="display:none"><p><b>Alert severity</b></p>
-  <label><input type="radio" name="wz_lv" value="critical" style="width:auto"> Critical <span class="hint">Needs immediate action, such as a device restart or a core link outage</span></label><br>
-  <label><input type="radio" name="wz_lv" value="warning" checked style="width:auto"> Warning <span class="hint">Needs attention, such as an abnormal port state</span></label><br>
-  <label><input type="radio" name="wz_lv" value="info" style="width:auto"> Info <span class="hint">Recorded only, such as configuration changes</span></label>
-  <p><b>Trigger threshold</b></p>
-  <select id="wz_cnt"><option value="1/5m">Trigger on a single match</option><option value="3/5m">3 or more matches in 5 minutes (filters one-offs)</option><option value="5/10m">5 or more matches in 10 minutes (suppresses flapping)</option></select>
-  <p><b>Cooldown</b></p>
-  <select id="wz_cool"><option value="0s" selected>No silence — notify on every hit (default)</option><option value="5m">Notify once per 5 minutes</option><option value="10m">Notify once per 10 minutes</option><option value="30m">Notify once per 30 minutes</option><option value="1h">Notify once per hour</option></select></div>
- <div id="wz3" style="display:none"><p><b>Name & verify</b></p>
-  <input id="wz_name" style="width:100%;box-sizing:border-box"><p id="wz_sum" class="hint"></p>
-  <p><b>Sample log verification</b> <span class="hint">(optional) Enter one device log line to check whether the rule matches it</span></p>
-  <textarea id="wz_line" rows="2" placeholder="<187>Dec  4 10:00:00 core-sw1 %LINK-3-UPDOWN: Interface GigabitEthernet1/0/1, changed state to down" style="width:100%;box-sizing:border-box"></textarea>
-  <div class="toolbar"><button data-click="wizTry">Verify</button><span id="wz_res"></span></div></div>
- <div id="wz_err" class="bad"></div>
- <div class="toolbar" style="justify-content:space-between"><a href="#" data-click="wizAdv">Advanced settings…</a>
-  <span><button data-click="closeDlg" data-arg="dlgWiz">Cancel</button> <button id="wz_back" data-click="wizBack" style="display:none">Back</button> <button class="btn-p" id="wz_next" data-click="wizNext">Next</button></span></div>
+   <div id="wz_log" hidden></div>
+  </section>
+  <section><h3>Which devices?</h3>
+   <div class="wz-row"><label class="chk"><input type="radio" name="wz_dev" value="all" data-change="wizDev"> All devices</label>
+    <label class="chk"><input type="radio" name="wz_dev" value="some" data-change="wizDev"> Only these devices</label></div>
+   <div id="wz_devs" class="wz-row" hidden><span class="chips" id="wz_hosts"></span><select id="wz_host" aria-label="Add a device" data-change="wizHost"></select></div>
+  </section>
+  <section><h3>How should it notify?</h3>
+   <div class="wz-lv" role="radiogroup" aria-label="Alert severity">
+    <label class="chk"><input type="radio" name="wz_lv" value="critical" data-change="wizSet" data-arg="severity"><span class="lv sv-critical">Critical</span> <span class="hint">Needs immediate action, such as a device restart or a core link outage</span></label>
+    <label class="chk"><input type="radio" name="wz_lv" value="warning" data-change="wizSet" data-arg="severity"><span class="lv sv-warning">Warning</span> <span class="hint">Needs attention, such as an abnormal port state</span></label>
+    <label class="chk"><input type="radio" name="wz_lv" value="info" data-change="wizSet" data-arg="severity"><span class="lv sv-info">Info</span> <span class="hint">Good to know, such as a configuration change</span></label>
+   </div>
+   <div class="wz-ask"><label for="wz_cnt">Notify me when it happens</label><select id="wz_cnt" data-change="wizSet" data-arg="count"></select>
+    <label for="wz_cool">If the same problem keeps coming back</label><select id="wz_cool" data-change="wizSet" data-arg="cooldown"></select></div>
+   <label class="chk" id="wz_upl"><input type="checkbox" id="wz_up" data-change="wizSet" data-arg="up"> Also notify when it is over</label>
+  </section>
+  <section><h3><label for="wz_name">Name</label></h3><input id="wz_name" maxlength="80" autocomplete="off" data-input="wizNamed"></section>
+ </div>
+ <div class="wz-foot">
+  <div id="wz_see" aria-live="polite"></div>
+  <div id="wz_err" class="bad" role="alert"></div>
+  <div class="wz-row"><button type="button" class="wz-link" data-click="wizAdv">Advanced settings…</button><span class="grow"></span><button type="button" data-click="closeDlg" data-arg="dlgWiz">Cancel</button><button class="btn-p" id="wz_save" data-click="wizSave">Save and enable</button></div>
+ </div>
 </form></dialog>
 
 <dialog id="dlgRule" style="width:min(760px,96vw)"><form method="dialog" data-nosubmit>
@@ -295,26 +298,11 @@
   <label>Recovery</label><label class="chk"><input type="checkbox" id="r_up"> Also notify when it is over: the port or neighbor is back, or the missing log appears</label>
  </div>
  <p class="hint">Durations: 30s, 5m, 1h. Fill at least one of events, field conditions, match, module, mnemonic or level.</p>
- <div class="hint"><b>Rule description:</b><span id="r_summary"></span> <button type="button" data-click="refreshSummary">Refresh explanation</button></div>
+ <div class="hint"><b>Rule description:</b><span id="r_summary" aria-live="polite"></span></div>
  <div class="toolbar"><label>Backtest</label><select id="r_bt_hours" style="width:auto"><option value="1">Last 1 hour</option><option value="24" selected>Last 24 hours</option><option value="168">Last 7 days</option></select><button type="button" data-click="backtestRule">Run backtest</button><span class="hint">Replays archived logs to verify the rule; live alerting is not affected</span></div>
  <div id="r_bt" class="hint"></div>
  <div id="r_err" class="bad"></div>
  <div class="toolbar" style="justify-content:flex-end"><button data-click="closeDlg" data-arg="dlgRule">Cancel</button><button class="btn-p" data-click="saveRule">Save</button></div>
-</form></dialog>
-
-<dialog id="dlgFl" style="width:min(720px,96vw)"><form method="dialog" data-nosubmit>
- <h2 style="font-size:16px;color:var(--fg)">Create rule from log</h2>
- <p class="hint">Tick the log features to use (conditions are combined with AND); the number of past matches is shown below.</p>
- <div id="fl_body"></div>
- <div class="toolbar"><label>Backtest range</label><select id="fl_hours" style="width:auto" data-change="flPreview"><option value="1">Last 1 hour</option><option value="24" selected>Last 24 hours</option><option value="168">Last 7 days</option></select></div>
- <div id="fl_prev" class="hint" aria-live="polite"></div>
- <div class="form">
-  <label>Name</label><input id="fl_name" maxlength="80">
-  <label>Alert severity</label><select id="fl_level" style="width:auto"><option value="critical">Critical</option><option value="warning" selected>Warning</option><option value="info">Info</option></select>
-  <label>Trigger</label><div><input id="fl_count" type="number" min="1" value="1" style="width:70px" data-input="flPreview"> times within <input id="fl_window" value="5m" style="width:70px" data-input="flPreview"> ; same device <input id="fl_cool" value="0s" style="width:70px"> alerts only once</div>
- </div>
- <div id="fl_err" class="bad"></div>
- <div class="toolbar" style="justify-content:flex-end"><button data-click="closeDlg" data-arg="dlgFl">Cancel</button><button data-click="flAdvanced">Adjust in full editor</button><button class="btn-p" data-click="flSave">Save and enable</button></div>
 </form></dialog>
 
 <dialog id="dlgNt"><form method="dialog" data-nosubmit>

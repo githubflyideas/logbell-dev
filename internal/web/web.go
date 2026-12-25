@@ -150,6 +150,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/v1/rules/test", s.testRules)
 	mux.HandleFunc("POST /api/v1/rules/summary", s.ruleSummary)
 	mux.HandleFunc("POST /api/v1/rules/suggest", s.suggestRule)
+	mux.HandleFunc("POST /api/v1/rules/preview", s.previewRule)
 	mux.HandleFunc("POST /api/v1/rules/backtest", s.backtestRules)
 	mux.HandleFunc("GET /api/v1/sources", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, s.Store.Sources(time.Now()))

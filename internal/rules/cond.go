@@ -73,6 +73,8 @@ func Field(m *syslog.Message, name string) (string, bool) {
 		return strconv.Itoa(m.Severity), true
 	case "message":
 		return m.Message, true
+	case "raw": // the whole line, including the program name or the %LINK-3-UPDOWN part that message leaves out
+		return m.Raw, true
 	case "input":
 		return m.Input, m.Input != ""
 	}

@@ -26,7 +26,7 @@ No rsyslog? Logbell receives Syslog itself (UDP/TCP 514, TLS 6514). Already have
 ## What it does
 
 - **Recognise** — Cisco, Huawei, H3C, ZTE, Juniper, Fortinet and more; 47 built-in events (port down, BGP/OSPF loss, reboot, power/fan, login failure). Tick, don't write regex.
-- **Alert** — event, field, regex, severity and device rules; "M times in N minutes"; backtest a rule on past logs before saving; shadow mode first if you like. Every hit is recorded; a burst from one device arrives as one summary message. Rules can also tell you when it is over.
+- **Alert** — event, field, regex, severity and device rules; "M times in N minutes"; a new rule takes one window that says what it will do and how often it would have fired in the last 24 hours; shadow mode first if you like. Every hit is recorded; a burst from one device arrives as one summary message. Rules can also tell you when it is over.
 - **Incidents** — what is broken now and since when, on one timeline. An incident closes by itself when the device logs that the port or neighbor is back.
 - **Notify** — 62 channels: DingTalk, Feishu, WeCom, Telegram, Slack, Discord, Teams, email, Webhook, PagerDuty and more.
 - **SNMP probe** — optional. Add a switch by IP, tick ports, get alerted on traffic spikes and drops; the alerts also stand among the logs of the device; pause a port any time without losing its settings. SNMPv2c and v3.

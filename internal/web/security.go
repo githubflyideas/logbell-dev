@@ -153,6 +153,10 @@ var actions = map[string]string{
 	"PUT /api/v1/sources": "change log source settings", "PUT /api/v1/portmon": "change port traffic monitoring", "POST /api/v1/portmon/discover": "discover switch ports over SNMP", "POST /api/v1/rules/backtest": "backtest rule on log history",
 }
 
+// asks holds the requests that are a question sent as a POST. The rule window sends them after every change, which would
+// bury the audit entries that matter.
+var asks = map[string]bool{"/api/v1/rules/preview": true, "/api/v1/rules/summary": true}
+
 // protect is the login, permission, CSRF, and audit middleware.
 func (s *Server) protect(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -195,7 +199,7 @@ func (s *Server) protect(next http.Handler) http.Handler {
 			return
 		}
 		r = r.WithContext(contextWith(r, sess))
-		if !mutating {
+		if !mutating || asks[p] {
 			next.ServeHTTP(w, r)
 			return
 		}

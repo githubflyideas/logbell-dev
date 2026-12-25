@@ -28,6 +28,11 @@ func TestEveryDataActionHasAHandler(t *testing.T) {
 	html, js := asset(t, "index.html"), asset(t, "app.js")
 	used := map[string]bool{}
 	for _, m := range regexp.MustCompile(`data-(?:click|change|input)="([^"]+)"`).FindAllStringSubmatch(html+js, -1) {
+		if !strings.HasPrefix(m[1], "$") { // built from a variable: the names passed to it are collected below
+			used[m[1]] = true
+		}
+	}
+	for _, m := range regexp.MustCompile(`'((?:wiz|ev)[A-Z][A-Za-z]+)'`).FindAllStringSubmatch(js, -1) {
 		used[m[1]] = true
 	}
 	if len(used) < 20 {

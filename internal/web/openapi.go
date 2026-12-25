@@ -51,6 +51,7 @@ var apiRoutes = []apiRoute{
 	{"GET", "/api/v1/rules", "Log rule list, with its revision in ETag", "viewer"},
 	{"PUT", "/api/v1/rules", "Replace all log rules (takes effect on save). Send the ETag of the list you read as If-Match: 412 stale_revision then protects changes made by someone else since", "operator"},
 	{"POST", "/api/v1/rules/test", "Test-fire rules against a sample log line", "operator"},
+	{"POST", "/api/v1/rules/preview", "What a rule would do before it is saved: alerts over the last 24 hours, saved rules that do the same", "operator"},
 	{"POST", "/api/v1/rules/summary", "Put one rule logic into plain words (editor explanation)", "operator"},
 	{"GET", "/api/v1/sources", "Log source list and silence state", "viewer"},
 	{"PUT", "/api/v1/sources", "Set source silence thresholds (off by default; 0 or -1 = off, minutes = opt in to an info-only record, never pushed)", "operator"},

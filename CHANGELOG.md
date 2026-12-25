@@ -39,9 +39,31 @@ versioning.
   whether the rule also notifies when it is over.
 - The fields of the change-password form and of the rule editor are
   named for screen readers.
+- Creating a rule: searching for a fault finds it by its name in the
+  shown language, not only in English; words typed into it match in
+  upper and lower case; "Advanced settings" keeps what was entered; the
+  words of a log are no longer translated; and "only this device" uses
+  the address of the source when the log has no device name.
+- A confirmation that is asked while a window is open is shown on top of
+  it instead of behind it.
+- Read-only accounts no longer see buttons for rules that would be
+  refused.
 
 ### Added
 
+- New rule: one window instead of a three-step wizard and a separate
+  one for rules from a log. Click a fault, type words, paste a line or
+  pick a recent log and click the words that matter; severity, count and
+  silence are filled in from the built-in rule for that fault. The
+  window says in one sentence what the rule will do and how many alerts
+  it would have raised in the last 24 hours, and points out a rule that
+  reports the same already, too many alerts (with a button that limits
+  them) and that no notification channel is switched on.
+- `POST /api/v1/rules/preview` returns those numbers and hints. It is
+  not recorded in the audit log, because it changes nothing and is asked
+  after every change; the same now goes for `rules/summary`.
+- Rule conditions can look at the whole log line (field `raw`), which
+  includes the program name and the `%MODULE-3-NAME` part.
 - Incidents page: everything one rule reports about the same thing is one
   incident, shown on a timeline with its duration, with acknowledge,
   close and a link to the logs around it.

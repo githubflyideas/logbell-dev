@@ -226,8 +226,8 @@ console.log(JSON.stringify(['Port down / Port down','Firewall / NAT / Port down'
 // Device and keyword lists typed with a Chinese or Japanese input method use the full-width comma.
 func TestListInputsAcceptTheFullWidthComma(t *testing.T) {
 	js := asset(t, "app.js")
-	if n := strings.Count(js, `split(/[,\uff0c\s]+/)`); n != 2 {
-		t.Errorf("%d list inputs accept the full-width comma, want 2", n)
+	if n := strings.Count(js, `split(/[,\uff0c\s]+/)`); n != 1 {
+		t.Errorf("%d list inputs accept the full-width comma, want 1", n)
 	}
 	if strings.Contains(js, `split(/[,\s]+/)`) {
 		t.Error("a list input splits on the ASCII comma only")

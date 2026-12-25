@@ -14,9 +14,9 @@ let ME={},CSRF='';
 const alertHost=(v,cls)=>cls===undefined?esc(v||''):('<span class="hint">'+esc(v||'')+'</span>');
 const ago=s=>{const d=new Date(s),n=(Date.now()-d)/1000;if(isNaN(d))return '-';if(n<60)return LB.tr('just now');if(n<3600)return LBF('{1} min ago',Math.floor(n/60));if(n<86400)return LBF('{1} h ago',Math.floor(n/3600));return LBF('{1} d ago',Math.floor(n/86400))};
 function logHost(m){const h=m.host||m.source;return esc(h)+(m.host&&m.source&&m.source!==m.host?' <span class="hint">'+esc(m.source)+'</span>':'')}
-async function call(method,u,body,rev){const o={method,headers:{}};if(method!=='GET'){o.headers['X-CSRF-Token']=CSRF;o.headers['Content-Type']='application/json';o.body=JSON.stringify(body)}
+async function call(method,u,body,rev,signal){const o={method,headers:{},signal};if(method!=='GET'){o.headers['X-CSRF-Token']=CSRF;o.headers['Content-Type']='application/json';o.body=JSON.stringify(body)}
  if(rev)o.headers['If-Match']=rev;
- let r;try{r=await fetch(u,o)}catch(e){offline(true);throw Object.assign(new Error(LB.tr('Logbell cannot be reached')),{offline:true})}
+ let r;try{r=await fetch(u,o)}catch(e){if(e.name==='AbortError')throw e;offline(true);throw Object.assign(new Error(LB.tr('Logbell cannot be reached')),{offline:true})}
  offline(false);if(r.status===401){location.href='/login.html';throw new Error('Not signed in')}
  const d=await r.json();if(!r.ok)throw Object.assign(new Error(d.error&&d.error.message||r.status),{status:r.status});return{d,rev:r.headers.get('ETag')}}
 // A page on a wall screen must not go on showing old numbers as if all was well.
@@ -112,7 +112,7 @@ function logDetail(m,prefix='ld'){const mod=[m.module,m.mnemonic].filter(Boolean
  const chtml=Array.isArray(m.matches)?channelSummaryHtml(m.matches):'<span class="hint">Checking…</span>';
  return `<div class="ldet" id="${prefix}${m.id}"><dl>${f('Received at',t(m.received))}${f('Device time',t(m.time))}${f('Devices',logHost(m))}${f('Source address',esc(m.source)+' · '+esc(m.input))}${f('Vendor',esc(m.vendor||'-'))}${f('Module / Mnemonic',esc(mod))}${f('Level',lv(m.level)+(m.light?' <span class="hint">'+LB.tr('Shown as minor:')+' '+esc(LB.tr(LIGHTWHY[m.light]||m.light))+'</span>':''))}${f('Parsing',m.known?'Recognized':'Unrecognized')}<div><dt>Notifications</dt><dd id="${prefix}ch${m.id}">${chtml}</dd></div><div><dt>Rule matched</dt><dd id="${prefix}hit${m.id}">${matchFieldsHtml(m.matches)}</dd></div><div><dt>Matched rule ID</dt><dd id="${prefix}rid${m.id}">${matchIdsHtml(m.matches)}</dd></div><div><dt>Rule run mode</dt><dd id="${prefix}rmode${m.id}">${matchModesHtml(m.matches)}</dd></div></dl>
  <div class="lmatch-box" id="${prefix}mb${m.id}">${mhtml}</div>
- <pre id="${prefix}pre${m.id}">${hlText(m.raw,kws)}</pre><div class="acts"><button data-click="copyRaw" data-arg="${m.id}">Copy raw line</button><button data-click="filterHost" data-arg="${esc(m.host||m.source)}">Only this device</button><button data-click="tryRaw" data-arg="${m.id}">Try this log against rules</button><button data-click="ruleFromLog" data-arg="${m.id}">Create rule from this log</button></div></div>`}
+ <pre id="${prefix}pre${m.id}">${hlText(m.raw,kws)}</pre><div class="acts"><button data-click="copyRaw" data-arg="${m.id}">Copy raw line</button><button data-click="filterHost" data-arg="${esc(m.host||m.source)}">Only this device</button><button data-click="tryRaw" data-arg="${m.id}">Try this log against rules</button>${ME.role==='viewer'?'':`<button data-click="ruleFromLog" data-arg="${m.id}">Create rule from this log</button>`}</div></div>`}
 function toggleLog(id){const r=$('lr'+id);if(!r||!LOGS.has(id))return; // do nothing if the list just refreshed and this row is no longer in memory
  const was=r.classList.contains('open');
  document.querySelectorAll('#logs .lrow.open').forEach(e=>{e.classList.remove('open','sel');const n=e.nextElementSibling;if(n&&n.classList.contains('ldet'))n.remove()});
@@ -368,7 +368,7 @@ const SVN={critical:'Critical',warning:'Warning',info:'Info'};
 const FIELDS={interface:'Port',port_desc:'Port description',state:'State up/down',src_ip:'Source IP (login)',user:'Username',status:'HTTP status',
  method:'HTTP method',path:'URL path',client_ip:'Client IP',duration_ms:'Duration ms',upstream:'Upstream',upstream_status:'Upstream status',
  backend:'Backend',server:'Backend server',host:'Device name',source:'Source IP',vendor:'Vendor format',module:'Module',mnemonic:'Mnemonic',
- message:'Message',severity:'Level number 0-7',level:'Level name',neighbor:'Neighbor'};
+ message:'Message',raw:'Log text',severity:'Level number 0-7',level:'Level name',neighbor:'Neighbor'};
 async function catalog(){if(!CAT){CAT=await get('/api/v1/catalog');CAT.by=Object.fromEntries(CAT.events.map(e=>[e.id,e]));
  $('fieldList').innerHTML=Object.entries(FIELDS).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}return CAT}
 const evName=id=>CAT&&CAT.by[id]?CAT.by[id].name:id;
@@ -388,9 +388,9 @@ function condHtml(x){
  if(x.hosts&&x.hosts.length)parts.push(LB.tr('Devices')+' '+esc(x.hosts.join(',')));
  return parts.join('<br>')||'-';
 }
-function trig(x){if(x.absent)return LBF('Absent for more than {1}',esc(x.absent));let s=x.ratio_pct>0?LBF('Ratio ≥ {2}% within {1}',esc(x.window),x.ratio_pct):LBF('At least {2} times within {1}',esc(x.window),x.count);
+function trig(x){if(x.absent)return LBF('Absent for more than {1}',esc(durText(x.absent)));let s=x.ratio_pct>0?LBF('Ratio ≥ {2}% within {1}',esc(durText(x.window)),x.ratio_pct):x.count>1?LBF('At least {2} times within {1}',esc(durText(x.window)),x.count):LB.tr('Right away, the first time');
  if(x.group_fields&&x.group_fields.length)s+='<br><span class="hint">'+LBF('counted separately by {1}',x.group_fields.map(f=>esc(LB.tr(FIELDS[f]||f))).join(', '))+'</span>';return s}
-let RULE_HEALTH={},RULE_SORT={key:'enabled',dir:-1};
+let RULE_NEW='',RULE_HEALTH={},RULE_SORT={key:'enabled',dir:-1};
 function durSec(v){const m=String(v||'').match(/^(\d+(?:\.\d+)?)(ms|s|m|h|d)$/);if(!m)return 0;return +m[1]*({ms:.001,s:1,m:60,h:3600,d:86400}[m[2]]||1)}
 const SEV_ORD={critical:3,warning:2,info:1};
 function ruleSortVal(x,idx,k){switch(k){
@@ -404,7 +404,7 @@ function ruleSortVal(x,idx,k){switch(k){
  case 'health':return (RULE_HEALTH[x.name]&&RULE_HEALTH[x.name].matches_7d)||0;
  default:return idx}}
 function sortRules(k){if(RULE_SORT.key===k)RULE_SORT.dir=-RULE_SORT.dir;else{RULE_SORT.key=k;RULE_SORT.dir=1}renderRules()}
-function renderRules(){
+function renderRules(){const ro=ME.role==='viewer';$('tplBtn').hidden=$('newRule').hidden=ro; // a viewer can look, and gets no buttons that would be refused
  const th=(k,lbl,st='')=>{const on=RULE_SORT.key===k;return `<th class="sortable${on?' on':''}"${st?' style="'+st+'"':''} data-click="sortRules" data-arg="${k}" title="Click to sort">${LB.tr(lbl)}${on?(RULE_SORT.dir>0?' ▲':' ▼'):''}</th>`};
  const rows=RULES.map((x,i)=>({x,i})).sort((a,b)=>{
   const va=ruleSortVal(a.x,a.i,RULE_SORT.key),vb=ruleSortVal(b.x,b.i,RULE_SORT.key);
@@ -412,10 +412,12 @@ function renderRules(){
   if(c===0)c=a.i-b.i;
   return c*RULE_SORT.dir});
  $('ruleTbl').innerHTML='<tr>'+th('seq','No.','width:52px')+th('enabled','Enabled','width:50px')+th('name','Name')+th('mode','Mode')+th('severity','Level')+th('cond','Conditions')+th('trig','Trigger')+th('cooldown','Cooldown')+th('health','Health (7d)')+'<th style="width:110px"></th></tr>'+
- rows.map(({x,i})=>`<tr class="${x.enabled?'':'row-off'}"><td><span class="rule-idx">#${i+1}</span></td><td><input type="checkbox" ${x.enabled?'checked':''} data-change="toggleRule" data-arg="${i}" data-checked></td>
- <td>${esc(LB.tr(x.name))}</td><td><span class="tag mode-${ruleModeOf(x)}">${MODE_SHORT[ruleModeOf(x)]}</span></td><td>${x.mode==='drop'?'-':`<span class="lv sv-${esc(x.severity||'warning')}">${SVN[x.severity||'warning']}</span>`}</td><td>${condHtml(x)}</td><td>${x.mode==='drop'?'Drop on match':trig(x)}</td><td>${x.mode==='drop'?'-':(!x.cooldown||x.cooldown==='0s'?'<span class="hint">No silence</span>':esc(x.cooldown))}</td><td>${healthCell(RULE_HEALTH[x.name])}</td>
- <td><button data-click="editRule" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delRule" data-arg="${i}">Delete</button></td></tr>`).join('');
- if(TPL&&!$('tplBox').hidden)renderTpl()}
+ rows.map(({x,i})=>`<tr class="${x.enabled?'':'row-off'}"><td><span class="rule-idx">#${i+1}</span></td><td><input type="checkbox" ${x.enabled?'checked':''} ${ro?'disabled':''} data-change="toggleRule" data-arg="${i}" data-checked></td>
+ <td>${esc(LB.tr(x.name))}</td><td><span class="tag mode-${ruleModeOf(x)}">${MODE_SHORT[ruleModeOf(x)]}</span></td><td>${x.mode==='drop'?'-':`<span class="lv sv-${esc(x.severity||'warning')}">${SVN[x.severity||'warning']}</span>`}</td><td>${condHtml(x)}</td><td>${x.mode==='drop'?'Drop on match':trig(x)}</td><td>${x.mode==='drop'?'-':(!x.cooldown||x.cooldown==='0s'?'<span class="hint">No silence</span>':esc(durText(x.cooldown)))}</td><td>${healthCell(RULE_HEALTH[x.name])}</td>
+ <td>${ro?'':`<button data-click="openRule" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delRule" data-arg="${i}">Delete</button>`}</td></tr>`).join('');
+ if(TPL&&!$('tplBox').hidden)renderTpl();
+ if(RULE_NEW){const i=RULES.findIndex(x=>x.name===RULE_NEW),b=$('ruleTbl').querySelector(`[data-click=openRule][data-arg="${i}"]`);RULE_NEW='';
+  if(b){const r=b.closest('tr');r.classList.add('row-new');r.scrollIntoView({block:'center'})}}} // show where the rule just saved has gone
 async function loadRules(){await catalog();RULES=await get('/api/v1/rules');RULE_HEALTH={};try{for(const h of await get('/api/v1/rules/health'))RULE_HEALTH[h.rule]=h}catch(e){}renderRules()}
 let TPL=null;
 async function toggleTpl(){const b=$('tplBox'),open=b.hidden;b.hidden=!open;$('tplBtn').setAttribute('aria-expanded',open);if(!open)return;
@@ -443,11 +445,13 @@ async function saveRules(change){const d=await editList('/api/v1/rules',change);
  loadRules()}
 async function toggleRule(i,on){const{name}=RULES[i];try{await saveRules(rs=>{rs[ruleAt(rs,name)].enabled=on;return rs})}catch(e){toast(e.message,'bad');loadRules()}}
 async function delRule(i){const{name}=RULES[i];if(!await confirmD(LBF('Delete rule “{1}”?',name)))return;try{await saveRules(rs=>rs.filter(x=>x.name!==name))}catch(e){toast(e.message,'bad')}}
+const evText=e=>[LB.tr(e.name),e.name,e.id,LB.tr(e.hint||''),e.hint,e.keywords].join('\n').toLowerCase();
+function evBoxes(q,picked,action){return CAT.groups.map(g=>{const es=CAT.events.filter(e=>e.group===g&&(!q||evText(e).includes(q)));
+  return es.length?`<h3>${esc(g)}</h3>`+es.map(e=>`<label title="${esc((e.hint?LB.tr(e.hint):'')+(e.keywords?'\n'+LB.tr('Matched by:')+' '+e.keywords:''))}"><input type="checkbox" ${picked.has(e.id)?'checked':''} data-change="${action}" data-arg="${e.id}">${esc(e.name)}</label>`).join(''):''}).join('')}
 function renderEv(){const q=$('r_evq').value.trim().toLowerCase();
  $('r_evsel').innerHTML=[...EVSEL].map(id=>`<span class="chip">${esc(evName(id))} <a href="#" data-click="evDel" data-arg="${id}">×</a></span>`).join('')||'<span class="hint">None selected (any event)</span>';
  $('r_evkw').innerHTML=[...EVSEL].map(id=>{const k=evKw(id);return k?'<div><b>'+esc(evName(id))+': </b><code>'+esc(k)+'</code></div>':''}).filter(Boolean).join('');
- $('r_evp').innerHTML=CAT.groups.map(g=>{const es=CAT.events.filter(e=>e.group===g&&(!q||(e.name+e.id+(e.hint||'')+(e.keywords||'')).toLowerCase().includes(q)));
-  return es.length?`<h3>${esc(g)}</h3>`+es.map(e=>`<label title="${esc((e.hint?LB.tr(e.hint):'')+(e.keywords?'\n'+LB.tr('Matched by:')+' '+e.keywords:''))}"><input type="checkbox" ${EVSEL.has(e.id)?'checked':''} data-change="evToggle" data-arg="${e.id}">${esc(e.name)}</label>`).join(''):''}).join('')}
+ $('r_evp').innerHTML=evBoxes(q,EVSEL,'evToggle')||'<div class="lempty">Nothing matches</div>'}
 function opOpts(v){return Object.entries(CAT.ops).map(([k,n])=>`<option value="${k}" ${k===v?'selected':''}>${n}</option>`).join('')}
 function addCond(c={field:'',op:'contains',value:''}){const d=document.createElement('div');d.className='crow';
  d.innerHTML=`<input class="cf" list="fieldList" placeholder="Field" value="${esc(c.field)}"><select class="co">${opOpts(c.op)}</select><input class="cv" placeholder="Value" value="${esc(c.value||'')}"><button type="button" data-click="removeParent">×</button>`;
@@ -470,6 +474,7 @@ async function editRule(i,preset){await catalog();EDIT=i<0?null:structuredClone(
  $('r_base').value=base;modeVis();stateVis();
  $('r_group').value=x.group_by||'host';$('r_gf').value=(x.group_fields||[]).join(', ');$('r_cool').value=x.cooldown||'0s';$('r_absent').value=x.absent||'';$('r_up').checked=!!x.notify_recovery;dlgRule.showModal();refreshSummary()}
 async function refreshSummary(){try{const r=ruleFromEditor();r.name=r.name||'Rule';const d=await send('POST','/api/v1/rules/summary',{rule:r});$('r_summary').textContent=d.parts.map(inWords).join(/zh|ja/.test(LB.lang)?'\uff1b':'; ')}catch(e){$('r_summary').textContent=''}}
+let sumTimer=0;['input','change','click'].forEach(t=>dlgRule.addEventListener(t,()=>{clearTimeout(sumTimer);sumTimer=setTimeout(()=>{if(dlgRule.open)refreshSummary()},300)}));
 // inWords puts one phrase of the description into the chosen language, see rules.Phrase.
 function inWords(p){return typeof p==='string'?p:p.f?LB.tr(FIELDS[p.f]||p.f):LBF(p.t,...(p.a||[]).map(inWords))}
 function ruleFromEditor(){const v=id=>$(id).value.trim(),list=id=>v(id)?v(id).split(/[,\uff0c\s]+/).filter(Boolean):undefined;
@@ -492,86 +497,185 @@ async function backtestRule(){const out=$('r_bt');out.textContent='Backtesting�
    (d.warnings&&d.warnings.length?'<br><span class="bad">'+LB.tr('Logic warnings:')+' '+d.warnings.map(esc).join('; ')+'</span>':'')+
    ((x.samples||[]).length?'<br>'+LB.tr('Samples:')+' '+x.samples.map(s2=>'<code>'+esc(s2)+'</code>').join('<br>'):'')
  }catch(e){out.innerHTML='<span class="bad">'+esc(e.message)+'</span>'}}
-// ---------- Create rule from this log: split one log line into tickable conditions, like a mail client "create rule from this message" ----------
-let FL=null,flTimer=0;
-async function ruleFromLog(id){const m=LOGS.get(id);if(!m)return;await catalog();$('fl_err').textContent='';$('fl_prev').textContent='';
- try{FL=await send('POST','/api/v1/rules/suggest',{line:m.raw})}catch(e){toast(e.message,'bad');return}
- const row=(id,label,on,val)=>`<label class="flc"><input type="checkbox" id="${id}" ${on?'checked':''} data-change="flPreview"> <span>${label}</span>${val?` <code>${esc(val)}</code>`:''}</label>`;
- let h=row('fl_host','Only this device',false,FL.host);
- if(FL.mnemonic)h+=row('fl_mod','Module / Mnemonic',true,FL.module+' / '+FL.mnemonic);else if(FL.module)h+=row('fl_mod','Module / Program',false,FL.module);
- h+=row('fl_sev',LBF('Level {1} and above (more severe counts too)',esc(FL.level)),false,'');
- if(FL.events.length)h+='<div class="flg"><b>Recognized events</b> (several ticks match any of them)'+FL.events.map((e,i)=>row('fl_ev'+i,esc(evName(e)),i===0&&!/_or_above$/.test(e)&&!FL.mnemonic,'')).join('')+'</div>';
- if(FL.fields.length)h+='<div class="flg"><b>Extracted fields</b>'+FL.fields.map((f,i)=>row('fl_f'+i,esc(FIELDS[f.name]||f.name)+' =',false,f.value)).join('')+'</div>';
- if(FL.keywords.length)h+='<div class="flg"><b>Words in the message</b> (click to select; grey words contain digits and usually differ each time)<div class="chips" id="fl_kw">'+FL.keywords.map((k,i)=>`<label class="kwc${k.variable?' var':''}"><input type="checkbox" id="fl_k${i}" data-change="flPreview"> ${esc(k.text)}</label>`).join('')+'</div></div>';
- $('fl_body').innerHTML=h;$('fl_name').value=FL.name;$('fl_level').value='warning';$('fl_count').value=1;$('fl_window').value='5m';$('fl_cool').value='0s';
- FL.id=id;dlgFl.showModal();flPreview()}
-const flOn=id=>{const e=$(id);return !!e&&e.checked};
-function flRule(){const r={enabled:true,severity:$('fl_level').value,name:$('fl_name').value.trim(),count:+$('fl_count').value||1,window:$('fl_window').value.trim()||'5m',
-  group_by:'host',cooldown:$('fl_cool').value.trim()||'0s'};
- if(flOn('fl_host'))r.hosts=[FL.host];
- if(flOn('fl_mod')){if(FL.module)r.module=FL.module;if(FL.mnemonic)r.mnemonic=FL.mnemonic}
- if(flOn('fl_sev'))r.max_severity=FL.severity;
- const ev=FL.events.filter((_,i)=>flOn('fl_ev'+i));if(ev.length)r.events=ev;
- const conds=[];FL.fields.forEach((f,i)=>{if(flOn('fl_f'+i))conds.push({field:f.name,op:'eq',value:f.value})});
- FL.keywords.forEach((k,i)=>{if(flOn('fl_k'+i))conds.push({field:'message',op:'contains',value:k.text})});
- if(conds.length){r.conds=conds;r.logic='all'}
- return r}
-const flEmpty=r=>!(r.hosts||r.module||r.mnemonic||r.max_severity!=null||r.events||r.conds);
-function flPreview(){clearTimeout(flTimer);flTimer=setTimeout(flRun,350)}
-async function flRun(){if(!FL||!dlgFl.open)return;const r=flRule(),out=$('fl_prev');
- if(r.hosts&&flEmpty({...r,hosts:null})){out.innerHTML='Limiting to one device is not enough: tick another condition, such as an event or some words.';return}
- if(flEmpty(r)){out.textContent='No condition is ticked yet.';return}
- out.textContent='Backtesting…';
- try{const[t1,d]=await Promise.all([send('POST','/api/v1/rules/test',{line:LOGS.get(FL.id).raw,rules:[{...r,name:r.name||'New rule'}]}),
-   send('POST','/api/v1/rules/backtest',{rules:[{...r,name:r.name||'New rule'}],hours:+$('fl_hours').value})]);
-  if(!dlgFl.open)return;
-  const x=(d.results||[])[0]||{matched:0,alerts:0},self=(t1.hits||[]).length>0;
-  out.innerHTML=(self?'<span class="ok">✓ This rule matches the log</span>':'<span class="bad">✗ This rule does not match the log (conflicting conditions, or a count above 1 does not fire on one line)</span>')+
-   ' '+LBF('Scanned {1} logs, matched {2}, would alert {3} times',d.scanned,x.matched,x.alerts)+(d.truncated?'<br><span class="bad">'+esc(d.partial_reason||'The result is incomplete')+'</span>':'')+
-   ((x.samples||[]).length?'<br>'+LB.tr('Samples:')+' '+x.samples.slice(0,3).map(s2=>'<code>'+esc(s2)+'</code>').join('<br>'):'')
- }catch(e){out.innerHTML='<span class="bad">'+esc(e.message)+'</span>'}}
-async function flSave(){const r=flRule();$('fl_err').textContent='';
- if(!r.name){$('fl_err').textContent='Give the rule a name';return}
- if(flEmpty(r)){$('fl_err').textContent='Tick at least one condition';return}
- if(r.hosts&&flEmpty({...r,hosts:null})){$('fl_err').textContent='A single device is not a complete condition; tick one more';return}
- try{await saveRules(rs=>addRule(rs,r));dlgFl.close();toast('Rule saved and enabled')}catch(e){$('fl_err').textContent=e.message}}
-function flAdvanced(){const r=flRule();dlgFl.close();location.hash='#rules';editRule(-1,r)}
-async function saveRule(){const r=ruleFromEditor(),old=EDIT;
- try{await saveRules(rs=>{if(!old)return addRule(rs,r);const i=ruleAt(rs,old.name);
-   if(!same(rs[i],old))throw new Error('Someone else changed this rule while it was open here; close the editor and open it again');
-   rs[i]=r;return rs});dlgRule.close()}catch(e){$('r_err').textContent=e.message}}
+// putRule adds r, or puts it in the place of old, the rule as it was when the editor was opened.
+async function putRule(r,old){await saveRules(rs=>{if(!old)return addRule(rs,r);const i=ruleAt(rs,old.name);
+  if(!same(rs[i],old))throw new Error('Someone else changed this rule while it was open here; close the editor and open it again');
+  rs[i]=r;return rs});RULE_NEW=r.name}
+async function saveRule(){try{await putRule(ruleFromEditor(),EDIT);dlgRule.close()}catch(e){$('r_err').textContent=e.message}}
 
-// ---- Rule wizard: pick event -> pick severity and frequency -> name and confirm ----
-let WZ=0,WSEL=new Set();
-async function openWiz(){await catalog();$('wz_line').value='';$('wz_res').textContent='';WSEL=new Set();WZ=1;$('wz_q').value='';$('wz_match').value='';$('wz_exclude').value='';$('wz_hosts').value='';$('wz_err').textContent='';wizEv();wizShow();$('dlgWiz').showModal()}
-function wizEv(){const q=$('wz_q').value.trim().toLowerCase();
- $('wz_sel').innerHTML=[...WSEL].map(id=>`<span class="chip">${esc(evName(id))} <a href="#" data-click="wizDel" data-arg="${id}">×</a></span>`).join('')||'<span class="hint">No built-in event selected (you can enter custom keywords below)</span>';
- $('wz_evkw').innerHTML=[...WSEL].map(id=>{const k=evKw(id);return k?'<div><b>'+esc(evName(id))+': </b><code>'+esc(k)+'</code></div>':''}).filter(Boolean).join('');
- $('wz_evp').innerHTML=CAT.groups.map(g=>{const es=CAT.events.filter(e=>e.group===g&&(!q||(e.name+e.id+(e.hint||'')+(e.keywords||'')).toLowerCase().includes(q)));
-  return es.length?`<h3>${esc(g)}</h3>`+es.map(e=>`<label title="${esc((e.hint?LB.tr(e.hint):'')+(e.keywords?'\n'+LB.tr('Matched by:')+' '+e.keywords:''))}"><input type="checkbox" ${WSEL.has(e.id)?'checked':''} data-change="wizTog" data-arg="${e.id}">${esc(e.name)}</label>`).join(''):''}).join('')}
-function wizShow(){[1,2,3].forEach(i=>$('wz'+i).style.display=i===WZ?'':'none');$('wz_step').textContent=LBF('(step {1} of 3)',WZ);
- $('wz_back').style.display=WZ>1?'':'none';$('wz_next').textContent=WZ===3?'Save and enable':'Next'}
-function wizRule(){const[c,w]=$('wz_cnt').value.split('/');
- const r={enabled:true,severity:document.querySelector('input[name=wz_lv]:checked').value,name:$('wz_name').value.trim(),
-  count:+c,window:w,group_by:'host',cooldown:$('wz_cool').value};
- if(WSEL.size)r.events=[...WSEL];
- const m=$('wz_match').value.trim(),ex=$('wz_exclude').value.trim(),hs=$('wz_hosts').value.trim();
- if(m)r.match=m;if(ex)r.exclude=ex;if(hs)r.hosts=hs.split(/[,\uff0c\s]+/).filter(Boolean);
- return r}
-function wizBack(){WZ--;wizShow()}
-async function wizNext(){$('wz_err').textContent='';
- if(WZ===1){if(!WSEL.size&&!$('wz_match').value.trim()){$('wz_err').textContent='Select at least one built-in event, or enter a custom keyword or regular expression';return}}
- if(WZ===2){const n=[...WSEL].map(evName);const m=$('wz_match').value.trim();$('wz_name').value=n.length?(n.length>2?LBF('{1} and more',n.slice(0,2).map(LB.tr).join(', ')):n.map(LB.tr).join(', ')):LBF('Custom: {1}',m.slice(0,24))}
- if(WZ===3){if(!$('wz_name').value.trim()){$('wz_err').textContent='Enter a name';return}
-  try{const x=wizRule();await saveRules(rs=>addRule(rs,x));$('dlgWiz').close();return}catch(e){$('wz_err').textContent=e.message;return}}
- WZ++;
- if(WZ===3){const r=wizRule(),lv={critical:'Critical',warning:'Warning',info:'Info'}[r.severity],[c]=$('wz_cnt').value.split('/');
-  const names=[...WSEL].map(evName).map(LB.tr).join(', ')||LBF('Custom: {1}',r.match),span=s=>s.replace('m',' min').replace('h',' h');$('wz_sum').textContent=(c==='1'?LBF('When {1} occurs, raise a “{2}” alert.',names,LB.tr(lv)):LBF('When {1} occurs {2} times within {3}, raise a “{4}” alert.',names,c,span(r.window),LB.tr(lv)))+' '+(r.cooldown==='0s'?LBF('No silence: every match notifies.'):LBF('The same device notifies once per {1}.',span(r.cooldown)))+' '+LBF('It takes effect on saving and notifies the enabled channels.')}
- wizShow()}
-async function wizTry(){const line=$('wz_line').value.trim(),res=$('wz_res');if(!line){res.innerHTML='<span class="hint">Paste a log line first</span>';return}
- try{const r=wizRule();r.name=r.name||'Trial';const d=await send('POST','/api/v1/rules/test',{line,rules:[r]});
-  res.innerHTML=d.hits&&d.hits.length?'<span class="ok">✓ This rule would fire</span>':'<span class="bad">✗ This line would not fire</span> <span class="hint">(only event matching is checked; the occurrence count applies when it actually happens)</span>'}catch(e){res.innerHTML='<span class="bad">'+esc(e.message)+'</span>'}}
-function wizAdv(){$('dlgWiz').close();editRule(-1)}
+// ---------- New rule: one window for someone who has never written one ----------
+// Only "what" has to be answered: everything else starts with what suits that fault, and the lower part says what the
+// rule will do before it is saved. A rule opens here again for editing, unless it has settings this window cannot show.
+const COMMON=['port_down','reboot','power_fail','temp_high','bgp_down','vpn_down','loop','login_fail','optic_alarm','cpu_high','config_change'];
+const RECOVERS=['port_down','bgp_down','ospf_down','isis_down']; // Logbell recognises the end of these
+const byLevel=id=>/_or_above$|^emergency$/.test(id); // events that say how bad a log is, not what it is about
+const isWord=c=>c.op==='contains'&&(c.field==='raw'||c.field==='message');
+const simpleRule=r=>!r.mode&&!r.absent&&!(r.ratio_pct>0)&&(r.conds||[]).every(isWord)&&!(r.logic==='any'&&r.conds&&r.conds.length>1);
+const durText=v=>{const s=durSec(v);return !s?String(v||''):s%60?LBF('{1} seconds',s):s%3600?LBF('{1} minutes',s/60):LBF('{1} hours',s/3600)};
+let W=null,wizTimer=0,wizAsk=null;
+// W: the rule being made. old: as it was saved, null for a new one; base: what this window does not ask for; ev, words,
+// hosts: what was chosen; log: the log it is made from; mine: the settings the user has touched; panel: the open list.
+function openRule(i){return simpleRule(RULES[i])?openWiz(RULES[i]):editRule(i)}
+function ruleFromLog(id){const m=LOGS.get(id);if(m)return openWiz(null,m)}
+async function openWiz(old,log){await catalog();
+ const[rs,src]=await Promise.all([get('/api/v1/rules'),get('/api/v1/sources').catch(()=>[]),TPL||get('/api/v1/rules/templates').then(x=>{TPL=x}).catch(()=>{})]);
+ const x=old||{};
+ W={old:old?structuredClone(old):null,base:old?structuredClone(old):{enabled:true,group_by:'host'},ev:new Set(x.events),words:[...(x.conds||[])],hosts:[...(x.hosts||[])],
+  names:new Set(rs.filter(r=>r.name!==x.name).flatMap(r=>[r.name,LB.tr(r.name)])),devices:[...new Set(src.map(d=>d.host||d.source))].sort(),log:null,mine:{},panel:'',named:!!old,tpl:'',seen:null};
+ $('wz_title').textContent=old?'Edit rule':log?'Create rule from log':'New rule';$('wz_save').textContent=old?'Save':'Save and enable';
+ $('wz_q').value='';$('wz_err').textContent='';$('wz_name').value=old?old.name:'';
+ $('dlgWiz').querySelector(`[name=wz_dev][value=${W.hosts.length?'some':'all'}]`).checked=true;
+ wizDefaults(old);if(log)wizLog(log);wizDraw();$('dlgWiz').showModal();$('dlgWiz').querySelectorAll('form,.wz-body').forEach(e=>{e.scrollTop=0});
+ if(!log&&!old)$('wz_q').focus()}
+
+// ---- what to look for
+function wizFind(){const q=$('wz_q').value.trim(),ql=q.toLowerCase(),pick=(a,text,cls)=>`<button type="button" class="pick ${cls||''}" data-click="wizAdd" data-arg="${esc(a)}" translate="no">${esc(text)}</button>`;
+ const events=ids=>ids.map(id=>pick('ev:'+id,(W.ev.has(id)?'✓ ':'')+LB.tr(evName(id)),W.ev.has(id)?'on':'')).join('');let h='';
+ if(q){const named=e=>(LB.tr(e.name)+'\n'+e.name).toLowerCase().includes(ql),found=CAT.events.filter(e=>evText(e).includes(ql)).sort((a,b)=>named(b)-named(a)).slice(0,8);
+  const ready=(TPL||[]).map((x,i)=>[x,i]).filter(([x])=>x.rule.match&&(LB.tr(x.rule.name)+'\n'+x.rule.name).toLowerCase().includes(ql)).slice(0,4);
+  const faults=found.length?'<h4>Faults Logbell recognises</h4><div class="picks">'+events(found.map(e=>e.id))+'</div>':'',words='<h4>Words in the log</h4><div class="picks">'+pick('word:',LBF('Logs that contain “{1}”',q))+'</div>';
+  // A fault comes first only when its name was typed: "root" means the word, not the spanning tree that logs it too.
+  h=(isLog(q)?'<div class="picks">'+pick('line:',LB.tr('Use this log line'))+'</div>':'')+(found.some(named)?faults+words:words+faults)+
+   (ready.length?'<h4>Ready-made rules</h4><div class="picks">'+ready.map(([x,i])=>pick('tpl:'+i,LB.tr(x.rule.name))).join('')+'</div>':'');
+  h=h.replace('class="pick ','class="pick first ')} // what Enter takes
+ else if(W.panel==='all')h='<div class="evp">'+evBoxes('',W.ev,'wizTog')+'</div>';
+ else if(W.panel==='recent')h=!W.recent?'<p class="hint">Loading…</p>':W.recent.length?'<h4>Click a log like the one you want to hear about</h4><div class="wz-logs">'+W.recent.map((m,i)=>pick('log:'+i,(m.host||m.source)+'  '+m.message)).join('')+'</div>':'<p class="hint">No logs yet</p>';
+ else if(!W.chosen)h='<div class="picks">'+events(COMMON)+'</div>';
+ $('wz_q').placeholder=LB.tr(W.chosen?'Add another fault, or words the log must also contain (optional)':'Search a fault, or type words from a log: port, power, login failed…');
+ $('wz_res').innerHTML=h;['all','recent'].forEach(k=>{$('wz_'+k).setAttribute('aria-expanded',!q&&W.panel===k);$('wz_'+k).classList.toggle('on',!q&&W.panel===k)})}
+async function wizPanel(k){W.panel=W.panel===k&&!$('wz_q').value?'':k;$('wz_q').value='';wizFind();
+ if(W.panel!=='recent'||W.recent)return;const w=W,seen=new Set();
+ // One log of each kind: numbers, addresses and names of ports differ in logs that say the same.
+ const rows=await get('/api/v1/logs?limit=500').catch(()=>[]);
+ w.recent=rows.filter(m=>{const k=m.module+'/'+m.mnemonic+'/'+m.message.replace(/\S*\d\S*/g,'#');return m.message&&!seen.has(k)&&seen.add(k)}).slice(0,12);
+ if(w===W)wizFind()}
+const isLog=q=>/^<\d{1,3}>|%[\w-]+-\d-\w+/.test(q)||q.length>60&&q.split(/\s+/).length>6;
+async function wizAdd(a){const i=a.indexOf(':'),kind=a.slice(0,i),v=a.slice(i+1),q=$('wz_q').value.trim();
+ if(kind==='ev')wizEvent(v,!W.ev.has(v));
+ else if(kind==='log')wizLog(W.recent[v]);
+ else if(kind==='line')return wizLine(q);
+ else if(kind==='tpl'){const r=structuredClone(TPL[v].rule);W.base={...r,enabled:true};W.tpl=r.name;W.ev.clear();W.words=[];wizDefaults(r)}
+ else if(!W.words.some(c=>c.value.toLowerCase()===q.toLowerCase()))W.words.push({field:'raw',op:'contains',value:q});
+ $('wz_q').value='';W.panel='';wizDraw()}
+async function wizLine(line){try{const m=await send('POST','/api/v1/rules/suggest',{line});if(m.host===m.source)m.host=m.source=''; // the line names no device
+  $('wz_q').value='';wizLog(m);wizDraw()}catch(e){$('wz_err').textContent=e.message}}
+function wizEvent(id,on){on?W.ev.add(id):W.ev.delete(id);if(!W.old)wizDefaults();wizDraw()}
+// wizDrop takes one chosen condition out again.
+function wizDrop(a){const i=a.indexOf(':'),kind=a.slice(0,i),v=a.slice(i+1);
+ if(kind==='ev')return wizEvent(v,false);
+ if(kind==='word')W.words.splice(+v,1);else if(kind==='host')W.hosts.splice(+v,1);else v.split(',').forEach(k=>delete W.base[k]);
+ wizDraw()}
+
+// ---- a log to start from: what kind it is, and its words to click on
+function wizLog(m){W.words=[];W.ev=new Set((m.events||[]).filter(e=>!byLevel(e)).slice(0,1));W.base={enabled:true,group_by:'host'};W.tpl='';
+ const words=[...m.message.matchAll(/\S+/g)].slice(0,80).map(x=>{const core=x[0].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
+  return{text:x[0],core,from:x.index+Math.max(0,x[0].indexOf(core)),varies:/\d/.test(core)}});
+ W.log={m,words,on:new Set()};
+ if(!W.ev.size&&m.mnemonic){W.base.module=m.module;W.base.mnemonic=m.mnemonic}
+ else if(!W.ev.size){let best=[],run=[];words.forEach((w,i)=>{if(w.varies||!w.core)run=[];else if(run.length<5)run.push(i);if(run.length>best.length)best=[...run]});W.log.on=new Set(best)}
+ const h=m.host||m.source;if(h&&!W.hosts.length)W.hosts=[h];wizDefaults()}
+// wizPhrases puts words that stand next to each other in the log back together.
+function wizPhrases(){const{m,words,on}=W.log,out=[];let last=-2;
+ [...on].sort((a,b)=>a-b).filter(i=>words[i].core).forEach(i=>{const w=words[i],end=w.from+w.core.length;if(i===last+1)out[out.length-1].end=end;else out.push({from:w.from,end});last=i});
+ return out.map(p=>m.message.slice(p.from,p.end))}
+function wizUnlog(){W.log=null;W.ev.clear();W.words=[];W.base={enabled:true,group_by:'host'};wizDefaults();wizDraw();$('wz_q').focus()}
+
+// ---- the settings, and what they start with
+// wizDefaults fills in the settings of r, or for a new rule those of the built-in rule for the chosen fault. What the user has set stays.
+function wizDefaults(r){const id=[...W.ev][0],known=!r&&id&&id!=='port_up'&&(TPL||[]).find(x=>(x.rule.events||[]).includes(id));
+ if(known){W.base.group_by=known.rule.group_by||'host';W.base.group_fields=known.rule.group_fields}else if(!r)delete W.base.group_fields;
+ const x=r||(known?known.rule:{severity:/_up$|_ok$/.test(id||'')?'info':'warning'}),mine=W.mine,n=x.count||1,window=durSec(x.window)?x.window:'5m';
+ if(!mine.severity)$('dlgWiz').querySelector(`[name=wz_lv][value=${x.severity||'warning'}]`).checked=true;
+ const fill=(el,opts,v,text)=>{if(!opts.includes(v))opts.push(v);el.innerHTML=opts.map(o=>`<option value="${esc(o)}">${esc(text(o))}</option>`).join('');el.value=v};
+ if(!mine.count)fill($('wz_cnt'),[n>1?'1/5m':'1/'+window,'3/5m','5/10m'],n+'/'+window,o=>{const[c,w]=o.split('/');return c==='1'?LB.tr('Right away, the first time'):LBF('{1} times within {2}',c,durText(w))});
+ if(!mine.cooldown)fill($('wz_cool'),['0s','5m','10m','30m','1h'],durSec(x.cooldown)?x.cooldown:'0s',o=>o==='0s'?LB.tr('Notify every time'):LBF('Notify at most once every {1}',durText(o)));
+ if(!mine.up)$('wz_up').checked=!!x.notify_recovery}
+function wizSet(k){W.mine[k]=true;wizDraw()}
+function wizNamed(){W.named=!!$('wz_name').value.trim()}
+const wizSome=()=>$('dlgWiz').querySelector('[name=wz_dev][value=some]').checked;
+function wizDev(){wizDraw()}
+function wizHost(){const h=$('wz_host').value;if(h&&!W.hosts.includes(h))W.hosts.push(h);wizDraw()}
+function wizRule(){const[count,window]=$('wz_cnt').value.split('/'),conds=W.log?wizPhrases().map(value=>({field:'raw',op:'contains',value})):W.words;
+ return{...W.base,severity:$('dlgWiz').querySelector('[name=wz_lv]:checked').value,name:$('wz_name').value.trim(),count:+count,window,cooldown:$('wz_cool').value,
+  events:W.ev.size?[...W.ev]:undefined,conds:conds.length?conds:undefined,logic:undefined,hosts:wizSome()&&W.hosts.length?[...W.hosts]:undefined,
+  notify_recovery:!$('wz_upl').hidden&&$('wz_up').checked||undefined}}
+const wizEmpty=r=>!(r.events||r.conds||r.match||r.module||r.mnemonic||r.max_severity!=null);
+
+// ---- drawing
+// wizWhat names the conditions; each is [what to drop, text].
+function wizWhat(r){const out=(r.events||[]).map(id=>['ev:'+id,LB.tr(evName(id))]);
+ if(r.match)out.push(['base:match',W.tpl?LB.tr(W.tpl):LBF('text matches regex {1}',r.match)]);
+ if(r.module||r.mnemonic)out.push(['base:module,mnemonic',LBF('log type {1}',[r.module,r.mnemonic].filter(Boolean).join('/'))]);
+ (r.conds||[]).forEach((c,i)=>out.push([W.log?'':'word:'+i,LBF('“{1}”',c.value),c.value]));
+ if(r.max_severity!=null)out.push(['base:max_severity',LBF('{1} and above',LB.tr(LVN[SEV[r.max_severity]]))]);
+ if(r.exclude)out.push(['base:exclude',LBF('excluding logs that match {1}',r.exclude)]);
+ return out}
+const wizChip=([a,text])=>`<span class="chip" translate="no">${esc(text)}<button type="button" class="chip-x" data-click="wizDrop" data-arg="${esc(a)}" aria-label="${esc(LBF('Remove {1}',text))}">×</button></span>`;
+function wizDraw(){const some=wizSome();
+ $('wz_upl').hidden=!([...W.ev].some(e=>RECOVERS.includes(e))||W.base.notify_recovery);
+ $('wz_devs').hidden=!some;$('wz_hosts').innerHTML=W.hosts.map((h,i)=>wizChip(['host:'+i,h])).join('');
+ $('wz_host').innerHTML='<option value="">Add a device…</option>'+W.devices.filter(d=>!W.hosts.includes(d)).map(d=>`<option translate="no">${esc(d)}</option>`).join('');
+ const r=wizRule(),what=wizWhat(r);
+ $('wz_sel').innerHTML=what.filter(([a])=>a).map(wizChip).join('');
+ W.chosen=what.length>0;$('wz_find').hidden=!!W.log;$('wz_log').hidden=!W.log;
+ if(W.log){const{m,words,on}=W.log;
+  $('wz_log').innerHTML='<p class="hint">Click the words that matter. Grey ones contain digits and usually differ each time.</p><div class="wz-line" translate="no">'+(m.host||m.source?'<span class="mut">'+esc(m.host||m.source)+'</span> ':'')+
+   words.map((w,i)=>w.core?`<label class="kwc${w.varies?' var':''}"><input type="checkbox" ${on.has(i)?'checked':''} data-change="wizWord" data-arg="${i}">${esc(w.text)}</label>`:esc(w.text)).join(' ')+'</div>'+
+   (W.old?'':'<div class="wz-tabs"><button type="button" data-click="wizUnlog">Choose something else</button></div>')}
+ else wizFind();
+ if(!W.named){const list=what.map(x=>x[2]||x[1]),n=(list.length>2?LBF('{1} and more',list.slice(0,2).join(', ')):list.join(', ')).slice(0,60)+(r.hosts?' · '+r.hosts[0]+(r.hosts.length>1?'…':''):'');
+  let name=n.slice(0,76);for(let i=2;n&&W.names.has(name);i++)name=n.slice(0,76)+' '+i;$('wz_name').value=name}
+ $('wz_err').textContent='';wizSee()}
+
+// ---- what the rule will do
+// Any one of the faults is enough, everything else has to be true as well.
+function wizJoin(r,what){const texts=what.map(x=>x[1]),n=(r.events||[]).length,all=[];
+ if(n)all.push(texts.slice(0,n).reduce((a,b)=>LBF('{1} or {2}',a,b)));return[...all,...texts.slice(n)].reduce((a,b)=>LBF('{1}, and {2}',a,b))}
+function wizSay(r,what){const s=[LBF('Watches {1}: {2}.',r.hosts?' '+r.hosts.join(', '):LB.tr('all devices'),wizJoin(r,what))],cool=durSec(r.cooldown);
+ if(r.count>1){s.push(LBF('Notifies when it happens {1} times within {2}.',r.count,durText(r.window)));if(cool)s.push(LBF('Then the same problem stays quiet for {1}.',durText(r.cooldown)))}
+ else s.push(cool?LBF('Notifies at most once every {1} for the same problem.',durText(r.cooldown)):LB.tr('Notifies every time.'));
+ if(r.notify_recovery)s.push(LB.tr('Notifies again when it is over.'));
+ return s.join(/zh|ja/.test(LB.lang)?'':' ')}
+function wizSee(){clearTimeout(wizTimer);if(wizAsk)wizAsk.abort();const r=wizRule(),what=wizWhat(r);
+ if(wizEmpty(r)){W.seen=null;$('wz_see').innerHTML='<p class="hint">Choose a fault or type some words, and this says what the rule will do.</p>';return}
+ W.say=wizSay(r,what);wizTell(true);wizTimer=setTimeout(()=>wizCheck(r),300)}
+async function wizCheck(r){const w=W,ask=wizAsk=new AbortController();
+ try{w.seen=(await call('POST','/api/v1/rules/preview',{rule:r,editing:w.old?w.old.name:''},null,ask.signal)).d;if(w===W&&ask===wizAsk)wizTell(false)}
+ catch(e){if(e.name!=='AbortError'&&w===W)$('wz_see').innerHTML='<p class="bad">'+esc(e.message)+'</p>'}}
+function wizTell(busy){const p=W.seen,warn=(text,act,arg,label)=>`<div class="wz-warn"><span translate="no">${esc(text)}</span>${act?`<button type="button" data-click="${act}" data-arg="${esc(arg)}" translate="no">${esc(label)}</button>`:''}</div>`;
+ let h='<p translate="no">'+esc(W.say)+'</p>';
+ if(p){const none=W.ev.size||W.base.match?LB.tr('It did not happen. The rule waits for it.'):LB.tr('No log looks like this. Check the words, or pick a recent log.');
+  h+='<p class="'+(busy?'busy':'')+'"><b>'+(p.hours===1?'Last 1 hour':'Last 24 hours')+'</b> <span translate="no">'+esc(p.matched?LBF('{1} alerts from {2} logs',p.alerts,p.matched):none)+(p.partial?' '+esc(LB.tr('Many logs arrive here, so only a part of them was checked.')):'')+'</span></p>';
+  if(p.samples.length&&!W.log)h+='<details'+(W.open?' open':'')+'><summary>Show examples</summary>'+p.samples.map(s=>'<code>'+esc(s)+'</code>').join('')+'</details>';
+  const same=(p.covered_by||[]).map((c,i)=>[c,i]).sort((a,b)=>b[0].enabled-a[0].enabled)[0];
+  if(same){const n=LB.tr(same[0].name);h+=same[0].enabled?warn(LBF('Rule “{1}” already reports this. You would be notified twice.',n),'wizOther',same[1],LB.tr('Open that rule')):warn(LBF('Rule “{1}” does this already, but it is switched off.',n),'wizOther',same[1],LB.tr('Switch it on'))}
+  else if(p.often)h+=p.calmer?warn(LBF('That is a lot. At most once every {1}, it would be {2}.',durText(p.calmer.cooldown),p.calmer.alerts),'wizCalm',p.calmer.cooldown,LBF('Limit to once every {1}',durText(p.calmer.cooldown))):warn(LB.tr('That is a lot. Add a word or choose devices to narrow it down.'));
+  if(p.no_channel)h+=warn(LB.tr('No notification channel is switched on yet: alerts only show here in the console.'))}
+ $('wz_see').innerHTML=h;const d=$('wz_see').querySelector('details');if(d)d.ontoggle=()=>{W.open=d.open}}
+function wizCalm(v){W.mine.cooldown=true;$('wz_cool').value=v;wizDraw()}
+// wizOther goes to the saved rule that does the same: switched on when it was off, opened otherwise.
+async function wizOther(i){const c=W.seen.covered_by[i];
+ try{if(!c.enabled)await saveRules(rs=>{rs[ruleAt(rs,c.name)].enabled=true;return rs});
+  $('dlgWiz').close();RULE_NEW=c.name;location.hash='#rules';await loadRules();
+  if(c.enabled)openRule(RULES.findIndex(x=>x.name===c.name));else toast(LBF('Rule “{1}” is on',LB.tr(c.name)))}catch(e){$('wz_err').textContent=e.message}}
+
+async function wizSave(){const err=$('wz_err'),q=$('wz_q').value.trim();
+ if(q&&!W.log){await wizAdd(isLog(q)?'line:':'word:');err.textContent=LBF('“{1}” was added. Check what the rule will do, then save.',q.slice(0,60));return}
+ const r=wizRule();
+ if(wizEmpty(r)){err.textContent='Choose a fault or type some words first';if(!W.log)$('wz_q').focus();return}
+ if(wizSome()&&!r.hosts){err.textContent='Choose at least one device, or switch to all devices';$('wz_host').focus();return}
+ if(!r.name){err.textContent='Enter a name';$('wz_name').focus();return}
+ try{await putRule(r,W.old);$('dlgWiz').close();toast(r.enabled?'Rule saved and enabled':'Saved')}catch(e){err.textContent=e.message}}
+// The full editor goes on with everything chosen here.
+async function wizAdv(){const r=wizRule(),old=W.old;$('dlgWiz').close();location.hash='#rules';await editRule(-1,r);
+ if(old){EDIT=old;$('drTitle').textContent='Edit rule'}}
+$('wz_q').addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;e.preventDefault(); // an input method uses Enter to finish a word
+ const b=$('wz_q').value.trim()&&$('wz_res').querySelector('.pick');if(b)b.click()});
+$('wz_q').addEventListener('paste',e=>{const s=(e.clipboardData.getData('text')||'').trim().split('\n')[0];if(isLog(s)){e.preventDefault();wizLine(s)}});
+$('dlgWiz').addEventListener('cancel',async e=>{const r=wizRule();if(W.old?same({...W.old},JSON.parse(JSON.stringify({...W.old,...r}))):wizEmpty(r))return;
+ e.preventDefault();if(await confirmD('Close without saving the rule?'))$('dlgWiz').close()});
+$('dlgWiz').addEventListener('close',()=>{clearTimeout(wizTimer);if(wizAsk)wizAsk.abort()});
+
 async function tryLine(){await catalog();try{const d=await send('POST','/api/v1/rules/test',{line:$('tline').value});const m=d.parsed;
  const f=Object.entries(m.fields||{}).map(([k,v])=>`<code>${esc(FIELDS[k]?k+' ('+LB.tr(FIELDS[k])+')':k)}=${esc(v)}</code>`).join(' ');
  $('tres').innerHTML=`${LB.tr('Parsed: device')} <b>${esc(m.host||'-')}</b>, ${LB.tr('level')} ${lv(m.level)}, ${LB.tr('format')} ${esc(m.vendor||'-')}${m.known?'':' <span class="bad"> '+LB.tr('(unrecognised format)')+'</span>'}, ${LB.tr('module')} ${esc(m.module||'-')}, ${LB.tr('mnemonic')} ${esc(m.mnemonic||'-')}<br>${LB.tr('Message:')} ${esc(m.message)}<br>`+
@@ -835,8 +939,8 @@ const ACT={
  copyLinuxCmd,watchLinux,
  openDlg:a=>$(a).showModal(),
  closeDlg:a=>$(a).close(),
- wizTog:(a,el)=>{el.checked?WSEL.add(a):WSEL.delete(a);wizEv()},
- wizDel:a=>{WSEL.delete(a);wizEv()},
+ wizTog:(a,el)=>wizEvent(a,el.checked),
+ wizWord:(i,el)=>{el.checked?W.log.on.add(i):W.log.on.delete(i);wizDraw()},
 };
 function dispatch(type,ev){
  const el=ev.target.closest&&ev.target.closest('[data-'+type+']');if(!el)return;
@@ -1528,7 +1632,7 @@ function dlg(o){return new Promise(res=>{
  const ok=document.createElement('button');ok.type='button';ok.className=o.danger?'danger':'primary';ok.textContent=T(o.ok||'OK');
  bar.append(no,ok);
  if(o.alt){const b=document.createElement('button');b.type='button';b.textContent=T(o.alt);b.onclick=()=>done('alt');no.after(b)}
- box.append(bar);back.append(box);document.body.append(back);
+ box.append(bar);back.append(box);([...document.querySelectorAll('dialog[open]')].pop()||document.body).append(back); // an open dialog covers everything outside it
  const done=v=>{document.removeEventListener('keydown',key,true);back.remove();if(prev&&prev.focus)prev.focus();res(v&&(o.select||o.check)?{value:inp?inp.value.trim():'',select:sel?sel.value:undefined,check:chk?chk.checked:false}:v)};
  const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done(o.field?null:false)}
   else if(e.key==='Enter'&&(e.target===ok||e.target.tagName!=='BUTTON')){e.preventDefault();done(o.select||o.check?true:o.field?inp.value.trim():true)}

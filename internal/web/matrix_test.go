@@ -60,6 +60,7 @@ var routes = []call{
 	{"POST", "/api/v1/rules/test", `{"line":"x"}`, auth.Viewer},
 	{"POST", "/api/v1/rules/summary", `{"rule":{"name":"x","events":["port_down"]}}`, auth.Operator},
 	{"POST", "/api/v1/rules/suggest", `{"line":"x"}`, auth.Operator},
+	{"POST", "/api/v1/rules/preview", `{"rule":{"events":["port_down"]}}`, auth.Operator},
 	{"DELETE", "/api/v1/unrecognized", "", auth.Operator},
 	{"GET", "/api/v1/handling", "", auth.Viewer},
 	{"POST", "/api/v1/alerts/ack", `{"rule":"r","key":"k"}`, auth.Operator},

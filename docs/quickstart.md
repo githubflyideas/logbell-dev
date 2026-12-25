@@ -98,9 +98,15 @@ Under "Monitor → Notifications", create a channel (DingTalk, Feishu, WeCom, ge
 
 ## 6. Write your own rules (try first)
 
-Under "Monitor → Log rules", create a rule (the wizard creates it; backtest and shadow mode are then set in the rule editor): pick events (tick to use, no regex), add field conditions, set severity and device, and if needed set "≥ M times within N minutes" and a silence period (default: no silence, every hit notifies). **Bring a new rule live like this:**
+Under "Monitor → Log rules", click **New rule**. One window asks four things: what to look for, which devices, how to notify, and the name (it is filled in for you).
 
-1. **Backtest**: try it against the last 1 hour / 24 hours / 7 days of historical logs and see how many lines it matches and how many times it triggers. If the numbers look absurd, fix it first.
+- **What to look for**: click a common fault, or type. The search finds faults in the language you use, and any text can be used as "logs that contain …" (upper and lower case do not matter). Not sure what the log looks like? "Pick a recent log" shows what arrived lately; click one, then click the words that matter. You can also paste a log line, or click "Create rule from this log" on any log of the live page.
+- **Severity, count and silence** are filled in from the built-in rule for that fault. Change them only if you want to.
+- **At the bottom** the window says in one sentence what the rule will do and how many alerts it would have raised in the last 24 hours. It also tells you when another rule reports the same already, when there would be too many alerts (with a button that limits them), and when no notification channel is switched on.
+
+"Advanced settings…" opens the full editor with everything you chose: field conditions, regular expressions, proportions, missing logs, shadow mode and backtests over 1 hour / 24 hours / 7 days. **Bring a rule for something important live like this:**
+
+1. **Backtest**: see how many lines it matches and how many times it triggers over the last days. If the numbers look absurd, fix it first.
 2. **Shadow mode**: enable shadow first; it evaluates and records alerts as usual but sends no notifications. Observe for a few days and confirm it is quiet and accurate.
 3. **Go live**: once it looks right, promote it to a live rule.
 

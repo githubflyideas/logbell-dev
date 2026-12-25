@@ -232,38 +232,78 @@ async function main() {
       await sees('#hTbl', 'Source address');
     });
 
-    await step('the wizard creates a rule', async () => {
+    await step('a new rule is made in one window', async () => {
       await go('rules');
-      await $('[data-click=openWiz]').click();
-      await click('Next', '#dlgWiz');
-      await sees('#wz_err', 'Select at least one');
-      await page.fill('#wz_q', 'bgp');
-      await $('#wz_evp input[type=checkbox]').first().check();
-      await page.fill('#wz_match', 'peer reset');
-      await click('Next', '#dlgWiz');
-      await click('Next', '#dlgWiz');
-      await sees('#wz_sum', 'When');
-      await page.fill('#wz_line', '<189>Dec 23 10:00:00 r1 %BGP-5-ADJCHANGE: neighbor 10.0.0.2 Down peer reset');
-      await $('[data-click=wizTry]').click();
-      await sees('#wz_res', /fire/);
-      await page.fill('#wz_name', 'E2E wizard rule');
-      await $('#wz_next').click();
-      await sees('#ruleTbl', 'E2E wizard rule');
+      await $('#newRule').click();
+      await $('#wz_save').click();
+      await sees('#wz_err', 'Choose a fault or type some words first');
+      await page.fill('#wz_q', 'bgp nei');
+      await page.press('#wz_q', 'Enter');
+      await sees('#wz_sel .chip', 'BGP neighbor down');
+      // Text that was typed and not added yet is not lost, and nothing is saved before the user has seen what it does.
+      await page.fill('#wz_q', 'Peer Reset');
+      await $('#wz_save').click();
+      await sees('#wz_err', 'was added');
+      await sees('#wz_sel .chip', 'Peer Reset');
+      await sees('#wz_see', /Watches all devices: BGP neighbor down, and “Peer Reset”/);
+      await sees('#wz_see', 'It did not happen');
+      await $('#dlgWiz [name=wz_lv][value=critical]').check();
+      await page.selectOption('#wz_cnt', '3/5m');
+      await page.selectOption('#wz_cool', '30m');
+      await sees('#wz_see', /3 times within 5 minutes.*quiet for 30 minutes/);
+      await page.fill('#wz_name', 'E2E new rule');
+      await $('#wz_save').click();
+      await sees('#ruleTbl .row-new', 'E2E new rule');
+      const rule = await page.evaluate(async () => (await (await fetch('/api/v1/rules')).json()).find((r) => r.name === 'E2E new rule'));
+      assert.deepEqual([rule.enabled, rule.severity, rule.events, rule.conds, rule.count, rule.window, rule.cooldown],
+        [true, 'critical', ['bgp_down'], [{ field: 'raw', op: 'contains', value: 'Peer Reset' }], 3, '5m', '30m']);
+    });
+
+    await step('a rule for named devices needs a device, and closing asks first', async () => {
+      await $('#newRule').click();
+      await $('#wz_res .pick').filter({ hasText: 'Power' }).first().click();
+      await $('#dlgWiz [name=wz_dev][value=some]').check();
+      await $('#wz_save').click();
+      await sees('#wz_err', 'Choose at least one device');
+      await page.selectOption('#wz_host', { index: 1 });
+      await $('#wz_hosts .chip').waitFor();
+      await page.keyboard.press('Escape');
+      await sees('.dlg', 'Close without saving the rule?');
+      await $('.dlg .dlg-btns button').first().click();
+      await $('#dlgWiz[open]').waitFor();
+      await click('Cancel', '#dlgWiz');
+      await $('#dlgWiz[open]').waitFor({ state: 'detached' });
+    });
+
+    await step('a rule that exists already is pointed out', async () => {
+      await $('#newRule').click();
+      await $('#wz_res .pick').filter({ hasText: 'Port down' }).first().click();
+      await sees('#wz_see .wz-warn', 'already reports this');
+      await click('Open that rule', '#wz_see');
+      await page.waitForFunction(() => document.querySelector('#wz_title').textContent === 'Edit rule');
+      assert.equal(await page.inputValue('#wz_name'), 'Port down');
+      assert.equal(await $('#wz_see .wz-warn').filter({ hasText: 'already reports' }).count(), 0, 'a rule is not compared with itself');
+      await click('Cancel', '#dlgWiz');
     });
 
     await step('a rule is edited, backtested and deleted', async () => {
-      const row = () => $('#ruleTbl tr').filter({ hasText: 'E2E wizard rule' });
+      const row = () => $('#ruleTbl tr').filter({ hasText: 'E2E new rule' });
       await row().getByRole('button', { name: 'Edit' }).click();
+      await sees('#wz_sel .chip', 'Peer Reset');
+      await click('Advanced settings…', '#dlgWiz');
+      // Everything chosen before is still there in the full editor.
+      assert.equal(await page.inputValue('#r_name'), 'E2E new rule');
+      assert.equal(await page.inputValue('#r_count'), '3');
       await page.fill('#r_count', '2');
       await $('[data-click=backtestRule]').click();
       await sees('#r_bt', /Scanned/);
       await $('[data-click=addCond]').click();
       await $('#r_conds > *').last().locator('[data-click=removeParent]').click();
       await click('Save', '#dlgRule');
-      await sees('#ruleTbl', 'At least 2 times');
+      await sees('#ruleTbl', '2 times within 5 minutes');
       await row().getByRole('button', { name: 'Delete' }).click();
       await confirm();
-      await gone('#ruleTbl tr', 'E2E wizard rule');
+      await gone('#ruleTbl tr', 'E2E new rule');
     });
 
     await step('a built-in template is added and the table sorts and toggles', async () => {
@@ -278,8 +318,8 @@ async function main() {
       // A default rule that is gone can be put back.
       const row = $('#ruleTbl tr').filter({ hasText: 'BGP neighbor down' }).first();
       await row.getByRole('button', { name: 'Edit' }).click();
-      assert.ok(await page.isChecked('#r_up'), 'the default BGP rule also notifies when it is over');
-      await click('Cancel', '#dlgRule');
+      assert.ok(await page.isChecked('#wz_up'), 'the default BGP rule also notifies when it is over');
+      await click('Cancel', '#dlgWiz');
       await row.getByRole('button', { name: 'Delete' }).click();
       await confirm();
       await gone('#ruleTbl tr', 'BGP neighbor down');
@@ -450,11 +490,12 @@ async function main() {
       await go('mon');
       await $('.lrow').first().click();
       await $('.ldet [data-click=ruleFromLog]').first().click();
-      await $('#dlgFl[open]').waitFor();
-      await page.fill('#fl_name', 'E2E rule from a log');
-      await sees('#fl_prev', /./);
-      await $('#dlgFl [data-click=flSave]').click();
-      await $('#dlgFl[open]').waitFor({ state: 'detached' });
+      await $('#dlgWiz[open]').waitFor();
+      await $('#wz_log .kwc').first().click();
+      await sees('#wz_see', 'Watches');
+      await page.fill('#wz_name', 'E2E rule from a log');
+      await $('#wz_save').click();
+      await $('#dlgWiz[open]').waitFor({ state: 'detached' });
       await page.waitForTimeout(300);
       assert.equal(await count(), rules + 1, 'the other rules are still there');
       await go('rules');
@@ -520,6 +561,9 @@ async function main() {
       await viewer.locator('#alerts .acard').first().waitFor();
       assert.equal(await viewer.locator('#alerts [data-click=ackAlert]').count(), 0);
       assert.equal(await viewer.locator('nav a[href="#users"]:visible').count(), 0);
+      await viewer.goto(`${base}/#rules`);
+      await viewer.locator('#ruleTbl tr').nth(1).waitFor();
+      assert.equal(await viewer.locator('#newRule:visible, #tplBtn:visible, #ruleTbl button:visible').count(), 0, 'no buttons that would be refused');
       assert.equal(await viewer.evaluate(async () => (await fetch('/api/v1/users')).status), 403);
       await viewer.locator('[data-click=logout]').click();
       await viewer.waitForURL(/login\.html/);
