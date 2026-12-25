@@ -3,7 +3,7 @@
 //
 //   node fixture.js seed <temporary password>   change the admin password, create accounts/rules/notifications/source settings/SNMP probe devices
 //   (then run sendlogs.sh to send logs and wait about 25 seconds for the alert-merging window to pass)
-//   node fixture.js ack               acknowledge one alert
+//   node fixture.js ack               acknowledge one alert; close one incident and acknowledge another
 //   node fixture.js expect <version> <output expect.json>
 //
 // Only write data that does not expire with time: maintenance windows last at most 90 days and would expire, so they are not in the fixture.
@@ -47,12 +47,15 @@ async function seed(tempPw) {
   try {
     await s.call('PUT', '/api/v1/portmon', [
       { id: 'sw-v2c', name: 'Upgrade test switch v2c', addr: '192.0.2.10', community: 'Upgrade-Community-2026', enabled: false, interval_sec: 60, confirm: 3,
-        ports: [{ index: 1, name: 'GigabitEthernet0/0/1', enabled: true, min_mbps: 10, up_pct: 200, down_pct: 80 }] },
+        ports: [{ index: 1, name: 'GigabitEthernet0/0/1', enabled: true, min_mbps: 10, up_pct: 200, down_pct: 80 },
+          { index: 2, name: 'GigabitEthernet0/0/2', alias: 'paused uplink', enabled: true, paused: true, min_mbps: 5, up_pct: 300, down_pct: 90 }] }, // paused (since v3.4.1)
       { id: 'sw-v3', name: 'Upgrade test switch v3', addr: '192.0.2.11', snmp_version: 'v3', v3_user: 'upgrade-monitor',
         v3_auth_proto: 'sha256', v3_auth_pass: 'Upgrade-Auth-2026', v3_priv_proto: 'aes128', v3_priv_pass: 'Upgrade-Priv-2026',
         enabled: false, interval_sec: 60, confirm: 3, ports: [] },
     ]);
   } catch (e) { console.log('portmon skipped:', e.message); }
+  // Alert digest (since v3.7.0): values other than the defaults. A pending digest is not left behind: it is sent after the wait.
+  try { await s.call('PUT', '/api/v1/notify/digest', { enabled: true, wait_sec: 5, interval_sec: 90 }); } catch (e) { console.log('digest skipped:', e.message); }
   console.log('seeded');
 }
 
@@ -63,6 +66,13 @@ async function ack() {
   if (!list.length) throw new Error('no alerts yet: run sendlogs.sh first and wait about 25 seconds');
   await s.call('POST', '/api/v1/alerts/ack', { rule: list[0].rule, key: list[0].key });
   console.log('acked', list[0].rule, list[0].key);
+  // Incidents (since v3.7.0): one closed by hand, one acknowledged with a comment; the others stay open.
+  try {
+    const open = (await s.call('GET', '/api/v1/incidents?state=firing')).incidents;
+    await s.call('POST', `/api/v1/incidents/${open[0].id}/resolve`, {});
+    await s.call('POST', `/api/v1/incidents/${open[1].id}/ack`, { comment: 'Upgrade test: spare part ordered', permanent: true });
+    console.log('incidents', open.length, 'open, 1 resolved, 1 acked');
+  } catch (e) { console.log('incidents skipped:', e.message); }
 }
 
 const GETS = ['/api/v1/logs?limit=500', '/api/v1/alerts/history?limit=500', '/api/v1/rules',
@@ -75,6 +85,12 @@ async function expect(version, out) {
   for (const p of GETS) api[p] = await s.call('GET', p);
   try { api['/api/v1/web-tls'] = await s.call('GET', '/api/v1/web-tls'); } catch (e) { console.log('web-tls expect skipped:', e.message); }
   try { api['/api/v1/portmon'] = await s.call('GET', '/api/v1/portmon'); } catch (e) { console.log('portmon expect skipped:', e.message); }
+  // Only what is stored: the statistics next to it cover the last hours and move with the clock.
+  try { api['/api/v1/incidents?limit=500'] = { incidents: (await s.call('GET', '/api/v1/incidents?limit=500')).incidents }; } catch (e) { console.log('incidents expect skipped:', e.message); }
+  try {
+    const { enabled, wait_sec, interval_sec } = await s.call('GET', '/api/v1/notify/digest');
+    api['/api/v1/notify/digest'] = { enabled, wait_sec, interval_sec };
+  } catch (e) { console.log('digest expect skipped:', e.message); }
   const verify = await s.call('GET', '/api/v1/audit/verify');
   for (const [u, [, p]] of Object.entries(USERS)) await session(u, p);
   const e = {

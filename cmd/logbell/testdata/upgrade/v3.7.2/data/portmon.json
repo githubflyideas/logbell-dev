@@ -1,0 +1,64 @@
+[
+  {
+    "id": "sw-v2c",
+    "name": "Upgrade test switch v2c",
+    "addr": "192.0.2.10",
+    "port": 161,
+    "community": "enc:v1:t1i57OFP3vcFZruagb9Eh7wf76cemVpkebpli0bWeFiwHsL5vYNXtcQENALXXIFrcv4",
+    "snmp_version": "v2c",
+    "enabled": false,
+    "interval_sec": 60,
+    "confirm": 3,
+    "default_min_mbps": 0,
+    "default_up_pct": 0,
+    "default_down_pct": 0,
+    "default_abs_up_mbps": 0,
+    "default_abs_down_mbps": 0,
+    "ports": [
+      {
+        "index": 1,
+        "name": "GigabitEthernet0/0/1",
+        "enabled": true,
+        "min_mbps": 10,
+        "up_pct": 200,
+        "down_pct": 80,
+        "abs_up_mbps": 0,
+        "abs_down_mbps": 0
+      },
+      {
+        "index": 2,
+        "name": "GigabitEthernet0/0/2",
+        "alias": "paused uplink",
+        "enabled": true,
+        "paused": true,
+        "min_mbps": 5,
+        "up_pct": 300,
+        "down_pct": 90,
+        "abs_up_mbps": 0,
+        "abs_down_mbps": 0
+      }
+    ]
+  },
+  {
+    "id": "sw-v3",
+    "name": "Upgrade test switch v3",
+    "addr": "192.0.2.11",
+    "port": 161,
+    "community": "enc:v1:5FMoGyGvEgIDe9Xx4wm6yTYGgzevHMaN8STWj7dXHs+M6g",
+    "snmp_version": "v3",
+    "v3_user": "upgrade-monitor",
+    "v3_auth_proto": "sha256",
+    "v3_auth_pass": "enc:v1:dzBBBxT8ByQKKZX21jzBh7E6LhbyLJ16nURlhPROvJVZNq67i9qFYwruvPmG",
+    "v3_priv_proto": "aes128",
+    "v3_priv_pass": "enc:v1:L4rukr987WEW2W2/QJyRQmpxFPq1lyvGaLbWR6+8IPqIP98dFKopoKZaaSI7",
+    "enabled": false,
+    "interval_sec": 60,
+    "confirm": 3,
+    "default_min_mbps": 0,
+    "default_up_pct": 0,
+    "default_down_pct": 0,
+    "default_abs_up_mbps": 0,
+    "default_abs_down_mbps": 0,
+    "ports": []
+  }
+]

@@ -6,7 +6,7 @@ This file says what Logbell keeps stable from release to release, what it may ch
 
 | What | Promise | Enforced by |
 |---|---|---|
-| Data directory | From 3.0.0 on, a newer release opens an older release's data directory with only the binary swapped: accounts log in with their passwords, rules, channels, alerts, logs, archive and audit chain are all still there. | `TestUpgradeFromReleases` over the frozen fixtures in `cmd/logbell/testdata/upgrade/`; the release pipeline refuses a tag when the previous release has no fixture |
+| Data directory | From 3.0.0 on, a newer release opens an older release's data directory with only the binary swapped: accounts log in with their passwords, rules, channels, alerts, logs, archive and audit chain are all still there. | `TestUpgradeFromReleases` over the frozen fixtures in `cmd/logbell/testdata/upgrade/`; the gate fails when the previous release has no fixture |
 | `settings.json` | Fields may be added, never renamed or repurposed. A new field has a default that keeps the old behaviour. Fields of removed features are ignored and dropped on the next save, never reinterpreted. | Upgrade fixtures; `CLAUDE.md` rule for reviewers |
 | Raw archive | `data/hosts/<source IP>/<date>.log[.gz]`, one line per entry (receive time, source IP, raw text), and `SHA256SUMS`. Never deleted automatically except below 5% free disk, with a critical alert. | `internal/archive` tests |
 | Command line | Existing flags and their environment variables keep their meaning. The first line of `-version` stays `Logbell <version>`; later lines may be added. | `TestVersionFirstLineIsStable`, `cmd/logbell` tests |
