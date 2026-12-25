@@ -72,7 +72,7 @@ func TestRandomHistoryKeepsEveryLineExactlyOnce(t *testing.T) {
 			w.Close()
 			w = open(t, dir, &now)
 		default:
-			src := fmt.Sprintf("10.0.%d.%d", rng.IntN(2), rng.IntN(150)) // up to 300 devices, more than maxOpen (256)
+			src := fmt.Sprintf("10.0.%d.%d", rng.IntN(2), rng.IntN(150)) // up to 300 devices, more than are kept open
 			raw := fmt.Sprintf("<%d>line %d from %s", rng.IntN(191), step, src)
 			if rng.IntN(20) == 0 {
 				raw += "\nwith newline\\and backslash" // still one line after escaping
@@ -184,6 +184,10 @@ func TestFlushReportsWriteErrors(t *testing.T) {
 	now := day(9, 10)
 	w := open(t, dir, &now)
 	w.Write(msg("10.0.0.3", "x", now))
+	if err := w.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	w.Write(msg("10.0.0.3", "y", now))
 	// close the underlying file to simulate a disk error: Flush returns and counts the error without crashing
 	w.mu.Lock()
 	for _, hf := range w.files {
@@ -195,6 +199,12 @@ func TestFlushReportsWriteErrors(t *testing.T) {
 	}
 	if w.Stats().Errors == 0 {
 		t.Fatal("and counted")
+	}
+	if err := w.Flush(); err != nil { // the file is opened again, and the line the error held back is written
+		t.Fatal(err)
+	}
+	if got := readAll(t, dir); strings.Join(got, "|") != "x|y" {
+		t.Fatalf("both lines must be there after the disk recovers: %q", got)
 	}
 }
 

@@ -196,11 +196,10 @@ func TestTCPBackpressureBlocksInsteadOfDropping(t *testing.T) {
 	var handled atomic.Int64
 	p := NewPipeline(func(Message) { handled.Add(1); <-release })
 	line := []byte("<190>Dec  4 10:00:00 h x")
-	// First wait until every worker holds one item and is stuck, then fill the queue; otherwise on a slow machine (e.g. Windows CI)
-	// the queue still has room, the TCP sender never blocks, and the test false-alarms.
+	// First wait until the worker of this source holds one item and is stuck, then fill the queue; otherwise on a slow
+	// machine (e.g. Windows CI) the queue still has room, the TCP sender never blocks, and the test false-alarms.
 	p.Line(line, "1.1.1.1", "udp", time.Now(), false)
-	for deadline := time.Now().Add(5 * time.Second); handled.Load() < int64(cpuCount()) && time.Now().Before(deadline); {
-		p.Line(line, "1.1.1.1", "udp", time.Now(), false)
+	for deadline := time.Now().Add(5 * time.Second); handled.Load() < 1 && time.Now().Before(deadline); {
 		time.Sleep(time.Millisecond)
 	}
 	for i := 0; i < queueSize+cpuCount(); i++ {

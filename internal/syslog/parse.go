@@ -46,6 +46,7 @@ type RuleMatch struct {
 	Keywords   []string `json:"keywords,omitempty"`    // fragments of this line that matched (for highlighting)
 	PushStatus string   `json:"push_status,omitempty"` // pushed / cooldown / threshold / shadow / muted / acked / no_channel / absent_reset / suppressed; "pending" is transient until the caller resolves the push outcome
 	PushDetail string   `json:"push_detail,omitempty"` // why it was or was not pushed
+	Fault      string   `json:"-"`                     // a fault this line ends: the log an "expected but absent" rule was waiting for
 }
 
 var (

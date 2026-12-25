@@ -92,6 +92,7 @@ type fail struct {
 // Store holds accounts (data/users.json, mode 0600) and sessions (in memory only; a restart requires logging in again).
 type Store struct {
 	path     string
+	login    sync.Mutex // one password check at a time; taken before mu, which is not held meanwhile
 	mu       sync.Mutex
 	users    map[string]*User
 	sessions map[string]*Session
@@ -314,10 +315,10 @@ func (s *Store) admins() int {
 
 // ChangePassword lets a user change their own password; the old password must be verified.
 func (s *Store) ChangePassword(name, old, new string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	u := s.users[name]
-	if u == nil || !u.verify(old) {
+	s.login.Lock()
+	defer s.login.Unlock()
+	was, ok := s.checkPassword(name, old)
+	if !ok {
 		return errors.New("the current password is incorrect")
 	}
 	if old == new {
@@ -326,7 +327,15 @@ func (s *Store) ChangePassword(name, old, new string) error {
 	if err := CheckPassword(name, new); err != nil {
 		return err
 	}
-	u.setPassword(new, s.now())
+	next := was
+	next.setPassword(new, s.now())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u := s.users[name]
+	if u == nil || u.Hash != was.Hash { // an administrator reset or deleted the account meanwhile
+		return errors.New("the current password is incorrect")
+	}
+	u.Salt, u.Hash, u.Iter, u.PassChange = next.Salt, next.Hash, next.Iter, next.PassChange
 	u.MustChange = false
 	// Keep the ordinary first-login session, but revoke every trusted device.
 	for k, session := range s.sessions {
@@ -360,6 +369,31 @@ func (s *Store) locked(k string, now time.Time) bool {
 	return f != nil && now.Before(f.until)
 }
 
+func (s *Store) isLocked(name, ip string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	return s.locked("u:"+name, now) || s.locked("ip:"+ip, now)
+}
+
+// checkPassword compares a password without holding s.mu: the hash is slow on purpose, and every
+// request of every signed-in user needs that lock. It returns the account as it was checked.
+// An unknown name takes as long as a known one.
+func (s *Store) checkPassword(name, password string) (User, bool) {
+	s.mu.Lock()
+	u, known := s.users[name]
+	var was User
+	if known {
+		was = *u
+	}
+	s.mu.Unlock()
+	if !known {
+		dummy.verify(password)
+		return was, false
+	}
+	return was, was.verify(password)
+}
+
 func (s *Store) addFail(k string, max int, now time.Time) {
 	f := s.fails[k]
 	if f == nil || now.Sub(f.first) > failWindow {
@@ -379,20 +413,20 @@ func (s *Store) Login(name, password, ip string) (string, *Session, error) {
 
 // LoginWithRemember allows a fixed seven-day session on a trusted device.
 func (s *Store) LoginWithRemember(name, password, ip string, remember bool) (string, *Session, error) {
+	if s.isLocked(name, ip) { // answered without waiting, so a locked-out source cannot hold up everyone else's sign-in
+		return "", nil, ErrLocked
+	}
+	s.login.Lock()
+	defer s.login.Unlock()
+	if s.isLocked(name, ip) {
+		return "", nil, ErrLocked
+	}
+	was, ok := s.checkPassword(name, password)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
-	if s.locked("u:"+name, now) || s.locked("ip:"+ip, now) {
-		return "", nil, ErrLocked
-	}
 	u := s.users[name]
-	ok := false
-	if u == nil {
-		dummy.verify(password)
-	} else {
-		ok = u.verify(password) && !u.Disabled
-	}
-	if !ok {
+	if !ok || u == nil || u.Disabled || u.Hash != was.Hash {
 		s.addFail("u:"+name, MaxFails, now)
 		s.addFail("ip:"+ip, maxIPFails, now)
 		if s.locked("u:"+name, now) {
@@ -467,6 +501,14 @@ func (s *Store) Session(tok string) (*Session, bool) {
 	return &cp, true
 }
 
+// Valid reports whether a session is still good without counting as activity: a page left open does not keep it alive.
+func (s *Store) Valid(tok string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sess := s.sessions[digest(tok)]
+	return sess != nil && !sess.expired(s.now())
+}
+
 // MustChange reports whether the user must change their password before using other features.
 func (s *Store) MustChange(name string) bool {
 	s.mu.Lock()
@@ -518,8 +560,13 @@ func (s *Store) save() error {
 		return err
 	}
 	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
 		return err
+	}
+	_, err = f.Write(b)
+	if err := errors.Join(err, f.Sync(), f.Close()); err != nil { // without the sync a power failure can leave an empty file, and nobody could sign in
+		return errors.Join(err, os.Remove(tmp))
 	}
 	return os.Rename(tmp, s.path)
 }

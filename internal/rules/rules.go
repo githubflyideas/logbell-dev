@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -58,24 +59,25 @@ type Rule struct {
 	Mode        string   `json:"mode,omitempty"`     // "" normal alerting / "shadow" shadow mode / "drop" drop outright (not stored, no alert)
 	Severity    string   `json:"severity,omitempty"` // critical / warning (default) / info
 	Name        string   `json:"name"`
-	Match       string   `json:"match,omitempty"`        // Regex matching the raw message (use (?i) for case-insensitive)
-	Exclude     string   `json:"exclude,omitempty"`      // Regex; matches are ignored
-	Module      string   `json:"module,omitempty"`       // Vendor module, e.g. BGP, IFNET
-	Mnemonic    string   `json:"mnemonic,omitempty"`     // Vendor mnemonic, e.g. ADJCHANGE
-	MaxSeverity *int     `json:"max_severity,omitempty"` // Only severity levels <= this value count (0 is most severe)
-	Hosts       []string `json:"hosts,omitempty"`        // Restrict to device names or source IPs
-	Events      []string `json:"events,omitempty"`       // Events from the event library; matching any one suffices (ANDed with the other conditions)
-	Conds       []Cond   `json:"conds,omitempty"`        // Field conditions
-	Logic       string   `json:"logic,omitempty"`        // Between field conditions: all (all must hold, default) / any (any may hold)
-	Count       int      `json:"count"`                  // Alert only when hits within the window reach count; default 1
-	Window      Duration `json:"window"`                 // Counting window, default 5m
-	GroupBy     string   `json:"group_by"`               // host (default) / source / none
-	GroupFields []string `json:"group_fields,omitempty"` // Additionally count separately by these fields, e.g. interface, src_ip
-	RatioPct    float64  `json:"ratio_pct,omitempty"`    // When >0, alert by ratio: hits / denominator >= this percentage
-	RatioBase   []string `json:"ratio_base,omitempty"`   // Denominator event, e.g. http_any; empty means all logs in the group
-	RatioMin    int      `json:"ratio_min,omitempty"`    // Minimum denominator size before judging, to avoid tiny samples
-	Cooldown    Duration `json:"cooldown"`               // Cooldown for the same group; 0 (default) means no silence, every hit notifies
-	Absent      Duration `json:"absent,omitempty"`       // >0 means "should have appeared but did not": once a group has been seen, alert once if it does not match again for this long (count, window, cooldown, and ratio are then unused)
+	Match       string   `json:"match,omitempty"`           // Regex matching the raw message (use (?i) for case-insensitive)
+	Exclude     string   `json:"exclude,omitempty"`         // Regex; matches are ignored
+	Module      string   `json:"module,omitempty"`          // Vendor module, e.g. BGP, IFNET
+	Mnemonic    string   `json:"mnemonic,omitempty"`        // Vendor mnemonic, e.g. ADJCHANGE
+	MaxSeverity *int     `json:"max_severity,omitempty"`    // Only severity levels <= this value count (0 is most severe)
+	Hosts       []string `json:"hosts,omitempty"`           // Restrict to device names or source IPs
+	Events      []string `json:"events,omitempty"`          // Events from the event library; matching any one suffices (ANDed with the other conditions)
+	Conds       []Cond   `json:"conds,omitempty"`           // Field conditions
+	Logic       string   `json:"logic,omitempty"`           // Between field conditions: all (all must hold, default) / any (any may hold)
+	Count       int      `json:"count"`                     // Alert only when hits within the window reach count; default 1
+	Window      Duration `json:"window"`                    // Counting window, default 5m
+	GroupBy     string   `json:"group_by"`                  // host (default) / source / none
+	GroupFields []string `json:"group_fields,omitempty"`    // Additionally count separately by these fields, e.g. interface, src_ip
+	RatioPct    float64  `json:"ratio_pct,omitempty"`       // When >0, alert by ratio: hits / denominator >= this percentage
+	RatioBase   []string `json:"ratio_base,omitempty"`      // Denominator event, e.g. http_any; empty means all logs in the group
+	RatioMin    int      `json:"ratio_min,omitempty"`       // Minimum denominator size before judging, to avoid tiny samples
+	Cooldown    Duration `json:"cooldown"`                  // Cooldown for the same group; 0 (default) means no silence, every hit notifies
+	NotifyUp    bool     `json:"notify_recovery,omitempty"` // Also notify when what went down is back; the console shows it either way
+	Absent      Duration `json:"absent,omitempty"`          // >0 means "should have appeared but did not": once a group has been seen, alert once if it does not match again for this long (count, window, cooldown, and ratio are then unused)
 
 	match, exclude *regexp.Regexp
 	index          int // 1-based rule number, keeping the position in the configured list
@@ -105,8 +107,10 @@ type Alert struct {
 	AckNote      string          `json:"ack_comment,omitempty"`
 	AckPermanent bool            `json:"ack_permanent,omitempty"` // permanently suppressed until manually cleared; this kind no longer notifies
 	KB           *kb.Hit         `json:"kb,omitempty"`            // matched vendor knowledge base note and official doc link
-	Merged       string          `json:"merged,omitempty"`        // Related incident title, marked for grouping; the alert still notifies separately
+	Merged       string          `json:"merged,omitempty"`        // Related incident title, marked for grouping
 	Details      []string        `json:"details,omitempty"`       // Detail lines (e.g. the ports behind a board-failure judgement)
+	RecoveredAt  *time.Time      `json:"recovered_at,omitempty"`  // when the incident this alert belongs to ended; filled in when alerts are read
+	Faults       []string        `json:"-"`                       // what went down, see syslog.Message.Down; empty when its return cannot be recognised
 	Msg          *syslog.Message `json:"-"`
 }
 
@@ -300,10 +304,10 @@ type state struct {
 	last      time.Time // Most recent hit (absent rules only)
 	addr      string
 	host      string
-	fired     bool        // This absence has already alerted
-	base      []time.Time // Denominator for ratio rules
-	hits      []time.Time
-	samples   []string
+	fired     bool  // This absence has already alerted
+	base      tally // Denominator for ratio rules
+	hits      tally
+	samples   []sample
 	lastAlert time.Time
 }
 
@@ -509,8 +513,7 @@ func (e *Engine) Process(m syslog.Message) []Alert {
 // ProcessWithMatches handles one log line and returns the alerts fired plus,
 // for every rule that matched, the match and initial push judgement. A fired
 // normal alert starts as "pending"; the caller resolves it to pushed / muted /
-// acked / no_channel / suppressed once it knows the delivery outcome. Every
-// hit notifies: there is no fault merging or holding.
+// acked / no_channel / suppressed / queued once it knows the delivery outcome.
 func (e *Engine) ProcessWithMatches(m syslog.Message) ([]Alert, []syslog.RuleMatch) {
 	now := m.Received
 	e.mu.Lock()
@@ -554,11 +557,11 @@ func (e *Engine) ProcessWithMatches(m syslog.Message) ([]Alert, []syslog.RuleMat
 			e.st[id] = s
 		}
 		cut := now.Add(-time.Duration(r.Window))
-		s.hits = prune(s.hits, cut)
+		s.hits.prune(cut)
 		if r.RatioPct > 0 {
-			s.base = prune(s.base, cut)
+			s.base.prune(cut)
 			if base {
-				s.base = append(s.base, now)
+				s.base.add(now, time.Duration(r.Window))
 			}
 		}
 		if !hit {
@@ -573,20 +576,21 @@ func (e *Engine) ProcessWithMatches(m syslog.Message) ([]Alert, []syslog.RuleMat
 		}
 		if r.Absent > 0 { // "Should have appeared but did not": record only the most recent hit; CheckAbsent judges the absence.
 			s.last, s.fired, s.addr, s.host = now, false, m.Source, m.Host
-			s.samples = append(s.samples[:0], m.Raw)
+			s.samples = append(s.samples[:0], sample{now, m.Raw})
 			rm.PushStatus = "absent_reset"
 			rm.PushDetail = "absence timer reset (no push)"
+			rm.Fault = absence(r.Name, k)
 			details = append(details, rm)
 			continue
 		}
-		s.hits = append(s.hits, now)
+		s.hits.add(now, time.Duration(r.Window))
 		if len(s.samples) >= 5 {
 			s.samples = s.samples[1:]
 		}
-		s.samples = append(s.samples, m.Raw)
-		if len(s.hits) < r.Count {
+		s.samples = append(s.samples, sample{now, m.Raw})
+		if s.hits.n < r.Count {
 			rm.PushStatus = "threshold"
-			rm.PushDetail = fmt.Sprintf("below the trigger count (%s: %d/%d, not pushed yet)", r.Window, len(s.hits), r.Count)
+			rm.PushDetail = fmt.Sprintf("below the trigger count (%s: %d/%d, not pushed yet)", r.Window, s.hits.n, r.Count)
 			details = append(details, rm)
 			continue
 		}
@@ -599,13 +603,13 @@ func (e *Engine) ProcessWithMatches(m syslog.Message) ([]Alert, []syslog.RuleMat
 		}
 		ratio := 0.0
 		if r.RatioPct > 0 {
-			if len(s.base) < r.RatioMin || len(s.base) == 0 {
+			if s.base.n < r.RatioMin || s.base.n == 0 {
 				rm.PushStatus = "threshold"
-				rm.PushDetail = fmt.Sprintf("not enough samples (%d/%d, not pushed yet)", len(s.base), r.RatioMin)
+				rm.PushDetail = fmt.Sprintf("not enough samples (%d/%d, not pushed yet)", s.base.n, r.RatioMin)
 				details = append(details, rm)
 				continue
 			}
-			ratio = float64(len(s.hits)) / float64(len(s.base)) * 100
+			ratio = float64(s.hits.n) / float64(s.base.n) * 100
 			if ratio < r.RatioPct {
 				rm.PushStatus = "threshold"
 				rm.PushDetail = fmt.Sprintf("below the ratio threshold (%.1f%% < %g%%, not pushed yet)", ratio, r.RatioPct)
@@ -615,16 +619,19 @@ func (e *Engine) ProcessWithMatches(m syslog.Message) ([]Alert, []syslog.RuleMat
 		}
 		s.lastAlert = now
 		msg := m
-		a := Alert{Time: now, Rule: r.Name, Key: k, Count: len(s.hits), Window: r.Window.String(),
-			Level: m.Level, Message: m.Raw, Samples: append([]string(nil), s.samples...), Source: "syslog",
+		a := Alert{Time: now, Rule: r.Name, Key: k, Count: s.hits.n, Window: r.Window.String(),
+			Level: m.Level, Message: m.Raw, Samples: lines(s.samples, cut), Source: "syslog",
 			Host: m.Host, Addr: m.Source, Events: m.Events, Severity: r.Severity, Shadow: r.Mode == "shadow", Msg: &msg}
+		if r.Count <= 1 && r.RatioPct == 0 { // what a rate says is not over when one port is back
+			a.Faults = m.Down()
+		}
 		if lib, err := kb.Default(); err == nil {
 			if hit, ok := lib.Match(m.Vendor, m.Module, m.Mnemonic, m.Raw); ok {
 				a.KB = &hit
 			}
 		}
 		if r.RatioPct > 0 {
-			a.Text = fmt.Sprintf("%s: %[3]d of %[4]d entries within %[2]s, %.1[5]f%% (threshold %[6]g%%)\nSample: %[7]s", k, a.Window, len(s.hits), len(s.base), ratio, r.RatioPct, m.Raw)
+			a.Text = fmt.Sprintf("%s: %[3]d of %[4]d entries within %[2]s, %.1[5]f%% (threshold %[6]g%%)\nSample: %[7]s", k, a.Window, s.hits.n, s.base.n, ratio, r.RatioPct, m.Raw)
 		}
 		if r.Mode == "shadow" {
 			rm.PushStatus = "shadow"
@@ -656,17 +663,34 @@ func (e *Engine) CheckAbsent(now time.Time) []Alert {
 			s.fired = true
 			last := ""
 			if len(s.samples) > 0 {
-				last = s.samples[len(s.samples)-1]
+				last = s.samples[len(s.samples)-1].raw
 			}
 			text := fmt.Sprintf("%s: no log about \"%[3]s\" received for more than %[2]s (last at %[4]s)\nLast entry: %[5]s",
 				key, absentText(time.Duration(r.Absent)), r.Name, s.last.Format("01-02 15:04"), last)
 			out = append(out, Alert{Time: now, Rule: r.Name, Key: key, Count: 0, Window: r.Absent.String(), Level: "warning",
-				Source: "syslog", Text: text, Message: text, Samples: append([]string(nil), s.samples...),
-				Host: s.host, Addr: s.addr, Severity: r.Severity, Shadow: r.Mode == "shadow"})
+				Source: "syslog", Text: text, Message: text, Samples: lines(s.samples, time.Time{}),
+				Host: s.host, Addr: s.addr, Severity: r.Severity, Shadow: r.Mode == "shadow", Faults: []string{absence(r.Name, key)}})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Rule+out[i].Key < out[j].Rule+out[j].Key })
 	return out
+}
+
+// absence identifies a log that failed to appear, in the manner of syslog.Message.Down.
+func absence(rule, key string) string { return "log " + rule + "\x00" + key }
+
+// Recovery builds the alert that says a rule's incident is over; ok is false when the rule does not ask for one.
+func (e *Engine) Recovery(rule, key, host, addr string, since time.Time, m *syslog.Message) (a Alert, ok bool) {
+	e.mu.Lock()
+	rs := e.rules
+	e.mu.Unlock()
+	i := slices.IndexFunc(rs, func(r *Rule) bool { return r.Name == rule })
+	if i < 0 || !rs[i].NotifyUp {
+		return a, false
+	}
+	text := fmt.Sprintf("%s: recovered after %s\n%s", key, m.Received.Sub(since).Round(time.Second), m.Raw)
+	return Alert{Time: m.Received, Rule: rule, Key: key, Count: 1, Window: "-", Level: "info", Severity: "info", Source: "syslog",
+		Recovered: true, Host: host, Addr: addr, Events: m.Events, Message: m.Raw, Text: text, Samples: []string{m.Raw}}, true
 }
 
 func absentText(d time.Duration) string {
@@ -674,14 +698,6 @@ func absentText(d time.Duration) string {
 		return fmt.Sprintf("%d hours", d/time.Hour)
 	}
 	return fmt.Sprintf("%d minutes", d/time.Minute)
-}
-
-func prune(ts []time.Time, cut time.Time) []time.Time {
-	i := 0
-	for i < len(ts) && ts[i].Before(cut) {
-		i++
-	}
-	return ts[i:]
 }
 
 // GC cleans up group state with no hits for a long time, preventing memory growth.
@@ -698,7 +714,7 @@ func (e *Engine) GC(now time.Time) {
 		if name, _, _ := strings.Cut(k, "\x00"); absent[name] { // Pending state is owned by the rule itself: clear it only when the rule is gone.
 			continue
 		}
-		if (len(s.hits) == 0 && len(s.base) == 0) || (len(s.hits) > 0 && now.Sub(s.hits[len(s.hits)-1]) > 24*time.Hour) || (len(s.hits) == 0 && now.Sub(s.base[len(s.base)-1]) > 24*time.Hour) {
+		if s.hits.idle(now, 24*time.Hour) && s.base.idle(now, 24*time.Hour) {
 			delete(e.st, k)
 		}
 	}

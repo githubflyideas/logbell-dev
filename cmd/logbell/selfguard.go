@@ -8,11 +8,12 @@ import (
 	"github.com/githubflyideas/logbell/internal/rules"
 )
 
-// selfCounters are Logbell's own loss counters, all cumulative since startup.
 // selfRule is the rule name of alerts Logbell raises about itself.
 const selfRule = "Logbell itself"
 
+// selfCounters are Logbell's own loss counters, all cumulative since startup.
 type selfCounters struct {
+	KernelDropped int64 // UDP packets the system discarded because they arrived too fast
 	RecvDropped   int64 // logs dropped because the processing queue was full
 	StoreDropped  int64 // logs dropped because database writes could not keep up
 	StoreErrors   int64 // failed database writes
@@ -39,7 +40,7 @@ func (g *selfGuard) check(now time.Time, c selfCounters) *rules.Alert {
 	}
 	prev := g.prev
 	g.prev = c
-	grew := c.RecvDropped > prev.RecvDropped || c.StoreDropped > prev.StoreDropped ||
+	grew := c.KernelDropped > prev.KernelDropped || c.RecvDropped > prev.RecvDropped || c.StoreDropped > prev.StoreDropped ||
 		c.StoreErrors > prev.StoreErrors || c.ArchiveErrors > prev.ArchiveErrors
 	a := &rules.Alert{Time: now, Rule: selfRule, Key: "this host", Count: 1, Window: "-", Source: "system"}
 	switch {
@@ -60,6 +61,9 @@ func (g *selfGuard) check(now time.Time, c selfCounters) *rules.Alert {
 
 func describeLoss(from, to selfCounters) string {
 	var parts []string
+	if n := to.KernelDropped - from.KernelDropped; n > 0 {
+		parts = append(parts, fmt.Sprintf("%d UDP packets discarded by the system because its receive buffer was full (raise net.core.rmem_max)", n))
+	}
 	add := func(n int64, what string) {
 		if n > 0 {
 			parts = append(parts, fmt.Sprintf("%s: %d lines", what, n))

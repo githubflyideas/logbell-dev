@@ -487,7 +487,7 @@ func TestGCDropsOnlyStaleState(t *testing.T) {
 	e2 := mustLoad(t, Rule{Enabled: true, Name: "r", Match: "x", Window: Duration(time.Second), Cooldown: Duration(time.Second)})
 	e2.Process(at(msg("a", "1.1.1.1", 6, nil, nil, "x"), 0))
 	e2.Process(at(msg("a", "1.1.1.1", 6, nil, nil, "x"), time.Hour)) // prunes the first hit
-	e2.st["r\x00a"].hits = nil
+	e2.st["r\x00a"].hits = tally{}
 	e2.GC(t0.Add(time.Hour))
 	if len(e2.st) != 0 {
 		t.Fatalf("empty state kept: %d", len(e2.st))

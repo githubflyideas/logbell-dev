@@ -39,3 +39,14 @@ func TestSelfGuardAlertsOnceAndRecovers(t *testing.T) {
 		t.Fatalf("a new episode alerts again: %+v", a)
 	}
 }
+
+// Packets the system discards never reach Logbell; losing them is still losing logs.
+func TestSelfGuardReportsKernelDrops(t *testing.T) {
+	var g selfGuard
+	now := time.Now()
+	g.check(now, selfCounters{KernelDropped: 7})
+	a := g.check(now, selfCounters{KernelDropped: 12})
+	if a == nil || !strings.Contains(a.Text, "5 UDP packets discarded by the system") || !strings.Contains(a.Text, "rmem_max") {
+		t.Fatalf("%+v", a)
+	}
+}

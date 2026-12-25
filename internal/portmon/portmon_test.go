@@ -598,6 +598,7 @@ func TestDiscoverWithFakeConnFull(t *testing.T) {
 func TestMonitorLifecycleAndErrors(t *testing.T) {
 	dir := t.TempDir()
 	m := New(filepath.Join(dir, "missing.json"))
+	m.timeout = 20 * time.Millisecond
 	if err := m.Load(); err != nil {
 		t.Fatalf("missing file load: %v", err)
 	}

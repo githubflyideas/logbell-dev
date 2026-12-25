@@ -116,12 +116,29 @@ func (s *Server) applySettings(n settings.Settings) error {
 	if err := rules.NewEngine().Load(n.Rules); err != nil {
 		return err
 	}
+	s.editMu.Lock()
+	defer s.editMu.Unlock()
 	got, err := s.Settings.Replace(n)
 	if err != nil {
 		return errors.New("invalid configuration: " + err.Error())
 	}
 	if err := s.Engine.Load(got.Rules); err != nil {
 		return err
+	}
+	s.Store.SyncRules(got.Rules, time.Now())
+	if s.FileTailer != nil {
+		fw := settings.FileWatch{}
+		if got.FileWatch != nil {
+			fw = *got.FileWatch
+		}
+		s.FileTailer.Reload(fw.Enabled, fw.Paths)
+	}
+	if s.OnDigestChange != nil {
+		d := settings.DefaultDigest()
+		if got.Digest != nil {
+			d = *got.Digest
+		}
+		s.OnDigestChange(d)
 	}
 	// The Web HTTPS settings in the backup take effect too; if the certificate files are not in the backup (e.g. an upload restored onto a new machine),
 	// keep the current mode and warn on the System page; after a restart it falls back to self-signed and never locks out the console.

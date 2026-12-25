@@ -38,6 +38,7 @@ func open(t *testing.T, dir string, now *time.Time) *Writer {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.keep = 256 // several tests use more devices than this, to cover opening and closing on every flush
 	t.Cleanup(func() { w.Close() })
 	return w
 }

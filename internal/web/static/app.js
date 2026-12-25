@@ -14,10 +14,23 @@ let ME={},CSRF='';
 const alertHost=(v,cls)=>cls===undefined?esc(v||''):('<span class="hint">'+esc(v||'')+'</span>');
 const ago=s=>{const d=new Date(s),n=(Date.now()-d)/1000;if(isNaN(d))return '-';if(n<60)return LB.tr('just now');if(n<3600)return LBF('{1} min ago',Math.floor(n/60));if(n<86400)return LBF('{1} h ago',Math.floor(n/3600));return LBF('{1} d ago',Math.floor(n/86400))};
 function logHost(m){const h=m.host||m.source;return esc(h)+(m.host&&m.source&&m.source!==m.host?' <span class="hint">'+esc(m.source)+'</span>':'')}
-async function api(method,u,body){const o={method,headers:{}};if(method!=='GET'){o.headers['X-CSRF-Token']=CSRF;o.headers['Content-Type']='application/json';o.body=JSON.stringify(body)}
- const r=await fetch(u,o);if(r.status===401){location.href='/login.html';throw new Error('Not signed in')}
- const d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||r.status);return d}
+async function call(method,u,body,rev){const o={method,headers:{}};if(method!=='GET'){o.headers['X-CSRF-Token']=CSRF;o.headers['Content-Type']='application/json';o.body=JSON.stringify(body)}
+ if(rev)o.headers['If-Match']=rev;
+ let r;try{r=await fetch(u,o)}catch(e){offline(true);throw new Error(LB.tr('Logbell cannot be reached'))}
+ offline(false);if(r.status===401){location.href='/login.html';throw new Error('Not signed in')}
+ const d=await r.json();if(!r.ok)throw Object.assign(new Error(d.error&&d.error.message||r.status),{status:r.status});return{d,rev:r.headers.get('ETag')}}
+// A page on a wall screen must not go on showing old numbers as if all was well.
+let SEEN=new Date();
+function offline(lost){const b=$('offline');if(!lost){SEEN=new Date();b.hidden=true;return}
+ b.textContent=LBF('Logbell cannot be reached. This page shows the state of {1} and will go on by itself.',t(SEEN));b.hidden=false}
+const api=async(method,u,body)=>(await call(method,u,body)).d;
 const get=u=>api('GET',u);
+// Rules and channels are saved as a whole list, so a change is always made to the list as it is on the server
+// right now, never to a copy this page read earlier or has not read at all. change() returns the new list or
+// throws to refuse; when someone else saves in between, it runs again on their version.
+async function editList(u,change){for(let n=1;;n++){const{d,rev}=await call('GET',u),next=change(d);
+ try{return(await call('PUT',u,next,rev)).d}catch(e){if(e.status!==412||n>4)throw e}}}
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const sevOf={emerg:0,alert:1,crit:2,error:3,warning:4,notice:5,info:6,debug:7};
 // Rule-hit badge on a log row: which rule matched and whether that hit was pushed.
 // Every server string goes through esc(); the label itself is picked from a fixed table.
@@ -44,7 +57,7 @@ function hlText(raw,kws){const text=String(raw??'');
 // One-line answer in the log detail: was this alert sent, and to which channel?
 function channelSummaryHtml(matches){
  if(!matches||!matches.length)return '<span class="ps ps-sup">No notification channel (no rule matched, not sent)</span>';
- const pushed=matches.filter(x=>x.push_status==='pushed');
+ const pushed=matches.filter(x=>x.push_status==='pushed'||x.push_status==='queued');
  if(pushed.length)return '<span class="ps ps-push">'+esc(pushed.map(x=>x.push_detail||'Pushed').join('; '))+'</span>';
  if(matches.find(x=>x.push_status==='no_channel'))return '<span class="ps ps-warn">No notification channel (none enabled, console only, not sent)</span>';
  if(matches.every(x=>x.push_status==='shadow'))return '<span class="ps ps-shd">Shadow mode (no notification sent)</span>';
@@ -86,7 +99,7 @@ const ICON={
 // Log times in the stream show only hh:mm:ss, with the date added when not today; the full time is in the title and details.
 const tt=s=>{const d=new Date(s);if(isNaN(d))return '-';const n=new Date();return d.toDateString()===n.toDateString()?`${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`:`${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`};
 // Alert raw text often carries a <189>Dec 10 15:10:16-style header, which is noise on the card, so strip it; opening the alert still shows the full raw text.
-const cleanLine=s=>String(s||'').replace(/^<\d+>\s*/,'').replace(/^[A-Z][a-z]{2}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+/,'');
+const cleanLine=s=>String(s||'').replace(/(^|: )<\d+>\s*(?:[A-Z][a-z]{2}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+)?/gm,'$1').replace(/^[A-Z][a-z]{2}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+/gm,'');
 function lrow(m,fresh){LOGS.set(m.id,m);
  return `<div class="lrow${fresh?' new':''}${m.light?' light':''}" tabindex="0" id="lr${m.id}" data-click="logRow" data-arg="${m.id}"><span class="t" title="${t(m.received)}">${tt(m.received)}</span><span class="h" translate="no">${logHost(m)}</span><span class="l">${lvm(m)}</span><span class="m" title="${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}">${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}</span><span class="x">${rowBadges(m)}<span translate="no">${esc(m.message)}</span></span></div>`}
 function logDetail(m,prefix='ld'){const mod=[m.module,m.mnemonic].filter(Boolean).join(' / ')||'-';
@@ -135,8 +148,12 @@ function updateHold(){const b=$('pausebar'),paused=!$('follow').checked,open=!!$
  b.classList.add('on');
  $('pauseTxt').innerHTML='<span>'+(paused?'Paused':open?'A log is expanded':'Browsing older logs')+'</span> · '+(BUF?'<b>'+BUF+'</b> <span>new logs</span>':'<span>new logs are held back</span>')}
 function logTop(){const s=$('logs');s.querySelectorAll('.lrow.open').forEach(e=>toggleLog(+e.id.slice(2)));$('follow').checked=true;s.scrollTop=0;BUF=0;loadLogs()}
-async function loadLogs(){const p=new URLSearchParams({q:$('q').value,host:$('host').value,max_severity:$('sev').value,rule:$('log_rule').value});BUF=0;
- const rows=(await get('/api/v1/logs?'+p)).slice(0,MAXROWS);LOGS=new Map();BUF=0;
+// Only the latest search may draw: an earlier one that takes longer would otherwise replace it.
+let LOGS_SEQ=0,LOGS_TIMER=0;
+function searchLogs(){clearTimeout(LOGS_TIMER);LOGS_TIMER=setTimeout(loadLogs,250)}
+async function loadLogs(){clearTimeout(LOGS_TIMER);const seq=++LOGS_SEQ,p=new URLSearchParams({q:$('q').value,host:$('host').value,max_severity:$('sev').value,rule:$('log_rule').value});BUF=0;
+ const got=await get('/api/v1/logs?'+p);if(seq!==LOGS_SEQ)return;
+ const rows=got.slice(0,MAXROWS);LOGS=new Map();BUF=0;
  $('logs').innerHTML=rows.map(m=>lrow(m)).join('')||`<div class="lempty">${$('q').value||$('host').value||$('sev').value!=='7'||$('log_rule').value?'No logs match':'No logs yet'}</div>`;
  $('logs').scrollTop=0;updateHold()}
 function flushLogs(){RAF=0;const batch=INQ.splice(0).slice(-MAXROWS),box=$('logs');if(!batch.length)return;
@@ -147,18 +164,18 @@ const alertSelKey=x=>x.rule+'\x00'+x.key+'\x00'+x.time;
 const canAckAlert=x=>ME.role!=='viewer'&&isLive(x)&&!x.acked_by;
 // Permanent ack ("never send this kind again") gets its own wording wherever the ack tag shows.
 const ackTag=x=>x.acked_by?'<span class="tag">'+esc(LBF(x.ack_permanent?'Acknowledged (this type muted): {1}':'Acknowledged by {1}',x.acked_by))+(x.ack_comment?' ('+esc(x.ack_comment)+')':'')+'</span>':(x.ack_permanent?'<span class="tag">Never send this kind again</span>':'');
-function alertCard(x,i){const rec=x.recovered;
+function alertCard(x,i){const rec=x.recovered,over=x.recovered_at;
  const pill=rec?'<span class="sv-ok">Recovered</span>':x.severity?`<span class="sv-${esc(x.severity)}">${SVN[x.severity]||esc(x.severity)}</span>`:lv(x.level);
- const act=ME.role==='viewer'||x.shadow||x.no_notify||rec?'':(x.acked_by?`<button data-click="unackAlert" data-arg="${i}">Un-ack</button>`:`<button data-click="ackAlert" data-arg="${i}">Ack</button>`);
+ const act=ME.role==='viewer'||x.shadow||x.no_notify||rec||over?'':(x.acked_by?`<button data-click="unackAlert" data-arg="${i}">Un-ack</button>`:`<button data-click="ackAlert" data-arg="${i}">Ack</button>`);
  const tags=(x.merged?`<span class="tag">${LBF('Related incident: {1} (notified separately)',esc(x.merged))}</span>`:'')+(x.muted?'<span class="tag">Muted (maintenance window, not notified)</span>':'')+
-  ackTag(x)+(x.shadow?'<span class="tag">Shadow (record only, not notified)</span>':'')+(x.no_notify?'<span class="tag">Info (recorded only, not pushed)</span>':'');
+  (over?'<span class="tag"><span class="ok">'+LBF('Over since {1}',tt(over))+'</span></span>':'')+ackTag(x)+(x.shadow?'<span class="tag">Shadow (record only, not notified)</span>':'')+(x.no_notify?'<span class="tag">Info (recorded only, not pushed)</span>':'');
  const det=x.details&&x.details.length?`<div class="alert-details"><div class="hint">${LBF('Details {1}',x.details.length)}</div>${x.details.map(d=>'<div>'+esc(d)+'</div>').join('')}</div>`:'';
  const portLink=x.source==='traffic'?`<a class="tag" href="#monitored">${LB.tr('SNMP port poll')} · ${LB.tr('View port')}</a>`:'';
  const who=x.host&&x.key&&x.key!==x.host?esc(x.key)+' '+alertHost(x.host,''):alertHost(x.key||x.host);
  const cnt=!SRC[x.source]&&x.count>1?`<span class="acnt">${x.count} / ${esc(x.window)}</span>`:'';
  const selable=canAckAlert(x),checked=selable&&ASEL.has(alertSelKey(x));
  const chk=selable?`<input type="checkbox" class="achk"${checked?' checked':''} data-change="toggleAlertSel" data-arg="${i}" aria-label="Select alert (batch acknowledge)" title="Select to acknowledge in batches">`:'';
- return `<div class="acard ${rec?'recovered':'s-'+esc(x.severity||'info')}${x.shadow?' dim':''}${checked?' checked':''}"><span>${chk}</span><span class="ap">${pill}</span><b class="ar" title="${esc(x.rule)}">${esc(x.rule)}</b>
+ return `<div class="acard ${rec||over?'recovered':'s-'+esc(x.severity||'info')}${x.shadow?' dim':''}${checked?' checked':''}"><span>${chk}</span><span class="ap">${pill}</span><b class="ar" title="${esc(x.rule)}">${esc(x.rule)}</b>
  <div class="am">${SRC[x.source]?'<span class="tag">'+SRC[x.source]+'</span> ':''}${portLink?portLink+' ':''}<span translate="no">${esc(cleanLine(x.text||x.message))}</span>${tags?' <span class="atags">'+tags+'</span>':''}</div>
  <span class="aw">${who}</span>${cnt||'<span></span>'}<time title="${t(x.time)}">${ago(x.time)}</time><span class="aa">${act}</span>${det?'<div class="ad">'+det+'</div>':''}</div>`}
 function updateBatchBar(){const wrap=$('aBatchWrap'),btn=$('aBatchBtn'),allChk=$('aSelAll');if(!wrap||!btn)return;
@@ -178,17 +195,20 @@ function renderAlerts(){const all=ALERTS.map((x,i)=>[x,i]),pick=AFILTER==='new'?
  $('aMore').textContent=pick.length>show.length?LBF('Showing the latest {1} of {2}',show.length,pick.length):'';
  updateBatchBar()}
 function alertFilter(a){AFILTER=a;renderAlerts()}
-const isLive=x=>!x.recovered&&!x.shadow&&!x.no_notify;
+const isLive=x=>!x.recovered&&!x.recovered_at&&!x.shadow&&!x.no_notify;
 async function loadHealth(){if(Date.now()-HEALTH.at<30000)return;HEALTH.at=Date.now();try{HEALTH={...(await get('/api/v1/health')),at:Date.now()}}catch(e){}}
-function renderHero(s,ig,idle){const recent=ALERTS.filter(x=>isLive(x)&&Date.now()-new Date(x.time)<36e5),open=recent.filter(x=>!x.muted&&!x.acked_by),
+function renderHero(s,ig,idle){const recent=ALERTS.filter(x=>!x.recovered&&!x.shadow&&!x.no_notify&&Date.now()-new Date(x.time)<36e5),open=recent.filter(x=>isLive(x)&&!x.muted&&!x.acked_by),
+  // An alert is an hour old and nobody has looked at it, but the port is still down: that is not "all clear".
+  still=INC.open.filter(x=>x.auto_recovers&&Date.now()-new Date(x.last_seen)>=36e5),
   crit=open.filter(x=>x.severity==='critical'||['emerg','alert','crit'].includes(x.level)),bad=(HEALTH.checks||[]).filter(c=>!c.ok);
  let k='ok',icon=ICON.ok,title='All clear',sub='No alerts need attention in the last 60 minutes';
  if(idle){k='idle';icon=ICON.idle;title='Awaiting logs';sub='No incoming logs yet. Verify the listen address under System › Receive.'}
  else if(crit.length||HEALTH.status==='fail'){k='crit';icon=ICON.warn;
   if(crit.length){title=LBF('{1} critical alerts',crit.length);sub=`${LBF('Latest:')} <b translate="no">${esc(LB.tr(crit[0].rule))}</b> · ${esc(crit[0].key||crit[0].host||'')} · ${ago(crit[0].time)}`}
   else{title='Logbell itself is unavailable';sub=bad.map(c=>HN[c.name]||esc(c.name)).join(', ')+' · <a href="#system">View details</a>'}}
- else if(open.length||HEALTH.status==='degraded'){k='warn';icon=ICON.warn;
+ else if(open.length||still.length||HEALTH.status==='degraded'){k='warn';icon=ICON.warn;
   if(open.length){title=LBF('{1} alerts need attention',open.length);sub=`${LBF('Latest:')} <b translate="no">${esc(LB.tr(open[0].rule))}</b> · ${esc(open[0].key||open[0].host||'')} · ${ago(open[0].time)}`}
+  else if(still.length){title=LBF('{1} problems are not over yet',still.length);sub=`${LBF('Latest:')} <b translate="no">${esc(LB.tr(still[0].rule))}</b> · ${esc(still[0].key||still[0].host||'')} · ${ago(still[0].last_seen)} · <a href="#incidents">${LB.tr('View incidents')}</a>`}
   else{title='Logbell itself needs attention';sub=bad.map(c=>HN[c.name]||esc(c.name)).join(', ')+' · <a href="#system">View details</a>'}}
  const h=$('hero');h.className='card span4 hero '+k;$('orb').innerHTML=icon;$('heroT').textContent=title;$('heroS').innerHTML=sub;
  $('nalerts').textContent=recent.length;$('kAl').classList.toggle('bad',open.length>0)}
@@ -197,10 +217,12 @@ async function refresh(){
  // Overlapping refreshes (5s timer plus the one after an ack) must not let
  // a slow pre-ack reply land last and resurrect acknowledged cards.
  const seq=++REFRESH_SEQ;
- const[st,a]=await Promise.all([get('/api/v1/stats'),get('/api/v1/alerts'),loadHealth()]),s=st.store,ig=st.ingest;
+ const[st,a,inc]=await Promise.all([get('/api/v1/stats'),get('/api/v1/alerts'),get('/api/v1/incidents?state=firing&limit=500'),loadHealth()]),s=st.store,ig=st.ingest;
  if(seq!==REFRESH_SEQ)return;
+ INC.open=inc.incidents;const n=inc.stats.firing;$('incN').hidden=!n;$('incN').textContent=n>99?'99+':n;document.title=(n?'('+n+') ':'')+'Logbell';
+ if(location.hash==='#incidents')loadIncidents();
  ALERTS=a;$('total').textContent=s.total;
- $('drop').innerHTML=ig.dropped?`<span class="bad">${LBF('Dropped in total {1} (received {2})',ig.dropped,ig.received)}</span>`:LBF('{1} received since start, none dropped',ig.received);
+ $('drop').innerHTML=ig.dropped+ig.kernel_dropped?`<span class="bad">${LBF('Dropped in total {1} (received {2})',ig.dropped+ig.kernel_dropped,ig.received)}</span>`:LBF('{1} received since start, none dropped',ig.received);
  if(ig.filtered)$('drop').insertAdjacentHTML('beforeend','<br>'+LBF('{1} dropped by rules',ig.filtered));
  if(ig.unrecognized)$('drop').insertAdjacentHTML('beforeend',`<br><a href="#archive">${LB.tr('Unrecognized')} ${ig.unrecognized} </a>`);
  const idle=ig.received===0&&!s.total&&!s.any;
@@ -214,6 +236,50 @@ async function refresh(){
  loadHandling()}
 const SRC={smart:'Incident recognition'};
 let ALERTS=[],HANDLING={acks:[],mutes:[]};
+
+// ---------- Incidents ----------
+let INC={open:[],list:[],stats:{}},INCF='open',INC_SEQ=0; // open: unacknowledged ones, for the badge and the headline; list: what the page shows
+const dur=s=>{s=Math.max(0,Math.round(s));const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
+ return s<60?LBF('{1} s',s):[d&&LBF('{1} d',d),h&&LBF('{1} h',h),!d&&m&&LBF('{1} min',m)].filter(Boolean).join(' ')};
+const ENDED={'@recovery':'Recovered','@quiet':'No further alerts','@unwatched':'No longer monitored'};
+const endedBy=x=>ENDED[x.resolved_by]?LB.tr(ENDED[x.resolved_by]):x.resolved_by?LBF('Closed by {1}',x.resolved_by):LB.tr('Closed');
+async function loadIncidents(){const seq=++INC_SEQ,since=new Date(Date.now()-$('incRange').value*36e5).toISOString().slice(0,19)+'Z';
+ const r=await get('/api/v1/incidents?limit=1000&since='+since);if(seq!==INC_SEQ)return;
+ INC.list=r.incidents;INC.stats=r.stats;renderIncidents()}
+function incFilter(f){INCF=f;for(const k of['open','closed','all'])$('inf-'+k).classList.toggle('on',k===f);renderIncidents()}
+function incRow(x,from,now){const open=x.state!=='resolved',t0=new Date(x.first_seen),t1=open?new Date(now):new Date(x.resolved_at),span=now-from,
+  pos=d=>Math.min(100,Math.max(0,(d-from)/span*100)),l=pos(t0),w=Math.max(0,pos(t1)-l),ack=x.acked_at&&new Date(x.acked_at)>from?`<u style="left:${pos(new Date(x.acked_at))}%"></u>`:'';
+ const when=t(x.first_seen)+' – '+(open?LB.tr('now'):t(x.resolved_at)),sev=incSev(x);
+ const state=open?`<span class="sv-${sev}">${SVN[sev]}</span>`:`<span class="${x.resolved_by==='@recovery'?'sv-ok':'tag'}">${esc(endedBy(x))}</span>`;
+ const note=[x.state==='acked'?esc(LBF(x.ack_permanent?'Acknowledged (this type muted): {1}':'Acknowledged by {1}',x.acked_by))+(x.ack_comment?' ('+esc(x.ack_comment)+')':''):'',
+  x.merged?LBF('Related incident: {1} (notified separately)',esc(x.merged)):''].filter(Boolean).join(' · ');
+ const acts=ME.role==='viewer'||!open?'':(x.state==='acked'?`<button data-click="incUnack" data-arg="${x.id}">Un-ack</button>`:`<button data-click="incAck" data-arg="${x.id}">Ack</button>`)+`<button data-click="incClose" data-arg="${x.id}">Close</button>`;
+ return `<div class="inc s-${sev}${open?'':' closed'}" id="inc${x.id}"><div><div class="ih">${state}<b>${esc(x.rule)}</b><span class="ik" translate="no">${esc(x.key||x.host||'')}</span></div>
+  <div class="im" translate="no" title="${esc(x.summary)}">${esc(cleanLine(x.summary))}</div>${note?`<div class="is">${note}</div>`:''}</div>
+  <div class="it" role="img" title="${esc(when)}" aria-label="${esc(when)}"><i style="left:${l}%;width:${w}%"></i>${ack}</div>
+  <div class="id" title="${esc(when)}"><b>${dur((t1-t0)/1000)}</b>${x.occurrence_count>1?`<span class="hint" title="${LB.tr('Alerts')}">×${x.occurrence_count}</span>`:''}</div>
+  <div class="ia">${acts}<button data-click="incLogs" data-arg="${x.id}">Logs</button></div></div>`}
+function renderIncidents(){const s=INC.stats,q=$('incQ').value.trim().toLowerCase(),hours=+$('incRange').value,now=Date.now();
+ $('incFiring').textContent=s.firing||0;$('kInc').classList.toggle('bad',s.firing>0);$('incAcked').textContent=s.acked||0;$('incClosed').textContent=s.resolved_24h||0;$('incMttr').textContent=s.avg_mttr_sec?dur(s.avg_mttr_sec):'-';
+ const pick=INC.list.filter(x=>(INCF==='all'||(x.state!=='resolved')===(INCF==='open'))&&(!q||[x.rule,LB.tr(x.rule),x.key,x.host,x.addr,x.summary].join(' ').toLowerCase().includes(q))),show=pick.slice(0,200);
+ $('incMore').textContent=pick.length>show.length?LBF('Showing the latest {1} of {2}',show.length,pick.length):'';
+ $('incList').innerHTML=show.length?`<div class="inc-ax" aria-hidden="true"><span></span><span class="ax"><span>${hours>24?LBF('{1} d ago',hours/24):LBF('{1} h ago',hours)}</span><span>${LB.tr('now')}</span></span><span>Duration</span><span></span></div>`+show.map(x=>incRow(x,now-hours*36e5,now)).join(''):
+  `<div class="empty">${ICON.ok}<b>${q?'No incidents match':INCF==='open'?'No open incidents':'No incidents in this period'}</b></div>`}
+// Versions up to 3.7.2 stored the level of the device's log here, not the level of the rule.
+const incSev=x=>SVN[x.severity]?x.severity:['emerg','alert','crit'].includes(x.severity)?'critical':['error','warning'].includes(x.severity)?'warning':'info';
+const incAt=id=>INC.list.find(x=>x.id===id);
+async function incAck(id){const x=incAt(id);if(!x)return;
+ const r=await dlg({title:'Acknowledge this incident',body:'Acknowledging tells the others that somebody is on it. By default nothing is silenced and further alerts still notify.',field:'Note (optional)',select:{label:'Silence repeat notifications',options:ACK_SILENCE},check:'Never send this kind again (permanent, until manually unacknowledged)',sub:x.rule+' / '+x.key,ok:'Ack'});
+ if(r===null||r===false)return;await api('POST','/api/v1/incidents/'+id+'/ack',{comment:r.value,silence_minutes:+r.select,permanent:!!r.check});toast('Acknowledged');refresh()}
+async function incUnack(id){const x=incAt(id);if(!x)return;await api('DELETE','/api/v1/alerts/ack?rule='+encodeURIComponent(x.rule)+'&key='+encodeURIComponent(x.key));refresh()}
+async function incClose(id){const x=incAt(id);if(!x)return;
+ if(!await dlg({title:'Close this incident?',body:'Use this when the problem is over and nothing reports it. If it goes on, the next alert opens a new incident and notifies.',sub:x.rule+' / '+x.key,ok:'Close incident'}))return;
+ await api('POST','/api/v1/incidents/'+id+'/resolve',{});toast('Closed');refresh()}
+// The logs of the device around the incident, from shortly before it began.
+async function incLogs(id){const x=incAt(id);if(!x)return;location.hash='#history';await histInit();
+ const at=d=>{const n=new Date(d);return `${n.getFullYear()}-${p2(n.getMonth()+1)}-${p2(n.getDate())}T${p2(n.getHours())}:${p2(n.getMinutes())}`};
+ $('hKind').value='logs';document.querySelectorAll('.hLog').forEach(e=>e.style.display='');$('hHost').value=x.host||x.addr||'';$('hQ').value='';$('hSev').value='-1';$('hEv').value='';
+ $('hFrom').value=at(new Date(x.first_seen)-3e5);$('hTo').value=x.resolved_at?at(+new Date(x.resolved_at)+3e5):'';histSearch()}
 function handlingTags(x){return (x.muted?'<br><span class="tag">Muted (maintenance window, not notified)</span>':'')+
  (ackTag(x)?'<br>'+ackTag(x):'')+
  (x.shadow?'<br><span class="tag">Shadow (record only, not notified)</span>':'')+
@@ -263,8 +329,10 @@ async function createMute(){const v=$('m_dur').value;let mins;
   $('m_rule').value=$('m_host').value=$('m_reason').value='';toast('Maintenance window created');loadHandling()}catch(e){$('m_msg').textContent=e.message}}
 async function delMute(id){if(!await confirmD('End this maintenance window early? Matching alerts will notify again.'))return;
  try{await api('DELETE','/api/v1/mutes?id='+id);loadHandling()}catch(e){toast(e.message,'bad')}}
-['q','host','sev','log_rule'].forEach(id=>$(id).addEventListener('input',loadLogs));
-function connect(){const es=new EventSource('/api/v1/stream');
+['q','host','sev','log_rule'].forEach(id=>$(id).addEventListener('input',searchLogs));
+function connect(){const es=new EventSource('/api/v1/stream');let lost=false;
+ es.onerror=()=>{lost=true}; // the browser connects again by itself; what arrived in between has to be fetched
+ es.onopen=()=>{if(lost){lost=false;if(!held())loadLogs()}};
  // Live-pushed logs are not stored yet and have no server id: give them a local negative id so the row can expand, copy, and create rules (details use only the log itself)
  es.onmessage=e=>{const m=JSON.parse(e.data);if(!match(m))return;m.id=--LID;
   if(held()){BUF++;updateHold();return}
@@ -280,19 +348,19 @@ const SYSSEC=['system','receive','archive','backup'];
 function route(){const hash=(location.hash||'#mon').slice(1);
  const h=hash==='https'?'system':hash==='sources'?'archive':hash;
  const sys=SYSSEC.includes(h);
- const G=sys?'sys':{mon:'mon',history:'mon',rules:'mon',notify:'mon',ports:'mon',monitored:'mon',users:'sys',audit:'sys'}[h]||'mon';
+ const G=sys?'sys':{mon:'mon',incidents:'mon',history:'mon',rules:'mon',notify:'mon',ports:'mon',monitored:'mon',users:'sys',audit:'sys'}[h]||'mon';
  document.querySelectorAll('#top a').forEach(a=>a.classList.toggle('on',a.dataset.g===G));
  document.querySelectorAll('#sub>span').forEach(x=>x.style.display=x.dataset.g===G?'':'none');
  document.querySelectorAll('#sub a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+h));
  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+(sys?'system':h)));
  if(sys)document.querySelectorAll('#p-system [data-sec]').forEach(c=>c.classList.toggle('sec-off',c.dataset.sec!==h));
  if(h!=='mon'){const bw=$('aBatchWrap'),bb=$('aBatchBtn');if(bw)bw.style.display='none';if(bb)bb.style.display='none'}
- if(h==='rules')loadRules();if(h==='notify')loadTargets();if(h==='ports')loadPortMon();if(h==='monitored')loadMonitored();if(h==='users')loadUsers();if(h==='audit')loadAudit();if(sys)loadSys();if(h==='history')histInit()}
+ if(h==='rules')loadRules();if(h==='notify')loadTargets();if(h==='ports')loadPortMon();if(h==='monitored')loadMonitored();if(h==='users')loadUsers();if(h==='audit')loadAudit();if(sys)loadSys();if(h==='incidents')loadIncidents();if(h==='history')histInit()}
 addEventListener('hashchange',route);
 const send=api;
 
 // ---------- Rules ----------
-let RULES=[],editing=-1,CAT=null,EVSEL=new Set();
+let RULES=[],EDIT=null,CAT=null,EVSEL=new Set(); // EDIT: the rule in the editor as it was opened, null for a new one
 const SEV=['emerg','alert','crit','error','warning','notice','info','debug'];
 const SVN={critical:'Critical',warning:'Warning',info:'Info'};
 const FIELDS={interface:'Port',port_desc:'Port description',state:'State up/down',src_ip:'Source IP (login)',user:'Username',status:'HTTP status',
@@ -353,19 +421,25 @@ async function toggleTpl(){const b=$('tplBox'),open=b.hidden;b.hidden=!open;$('t
 function tplKeywords(r){const ks=[];if(r.match)ks.push(LB.tr('Keywords:')+' '+r.match);if(r.module||r.mnemonic)ks.push([r.module,r.mnemonic].filter(Boolean).join('/'));if(r.events&&r.events.length){ks.push(r.events.map(id=>{const k=evKw(id);return evName(id)+(k?' ['+k+']':'')}).join('; '))}if(r.conds&&r.conds.length)ks.push(r.conds.map(c=>c.field+' '+c.op+' '+(Array.isArray(c.value)?c.value.join(','):c.value)).join(' · '));return ks.join(' | ')||'-'}
 function renderTpl(){const have=new Set(RULES.map(r=>r.name));const gs=[];TPL.forEach((x,i)=>{const gn=x.vendor?'Vendor-specific':x.group;let g=gs.find(y=>y.n===gn);if(!g)gs.push(g={n:gn,a:[]});g.a.push([x,i])});
  const miss=g=>g.a.filter(([x])=>!have.has(x.rule.name)).length;gs.sort((p,q)=>miss(q)-miss(p));
- $('tplBox').innerHTML=gs.map(g=>'<h3>'+esc(g.n)+'</h3><div class="tpl-list">'+g.a.map(([x,i])=>{const on=have.has(x.rule.name),kw=tplKeywords(x.rule);
+ const lost=lostDefaults(RULES).length;
+ $('tplBox').innerHTML=(lost?'<p class="hint">'+LBF('{1} default rules are not in the list.',lost)+' <button data-click="addDefaults">Add them all</button></p>':'')+gs.map(g=>'<h3>'+esc(g.n)+'</h3><div class="tpl-list">'+g.a.map(([x,i])=>{const on=have.has(x.rule.name),kw=tplKeywords(x.rule);
  return '<div class="tpl-row"><div class="tpl-main"><div class="tpl-top">'+(x.vendor?'<span class="tag">'+esc(x.vendor)+'</span> ':'')+'<b>'+esc(LB.tr(x.rule.name).replace(/^[^:：]+[:：] ?/,x.vendor?'':'$&'))+'</b> <span class="lv sv-'+esc(x.rule.severity)+'">'+SVN[x.rule.severity]+'</span>'+(x.default_on?' <span class="tag">Default on</span>':'')+'</div><div class="tpl-meta"><code class="tpl-kw" title="Match keywords / conditions">'+esc(kw)+'</code><span class="tpl-desc mut">'+esc(x.desc)+'</span></div></div><div class="tpl-act">'+(on?'<span class="tag">Added</span>':'<button class="btn-p" data-click="addTpl" data-arg="'+i+'">Add</button>')+'</div></div>'}).join('')+'</div>').join('')}
-async function addTpl(i){const x=structuredClone(TPL[i].rule);x.enabled=true;try{await saveRules([...RULES,x]);toast(LBF('Added: {1}',x.name));renderTpl()}catch(e){toast(e.message,'bad')}}
+async function addTpl(i){const x=structuredClone(TPL[i].rule);x.enabled=true;try{await saveRules(rs=>addRule(rs,x));toast(LBF('Added: {1}',x.name));renderTpl()}catch(e){toast(e.message,'bad')}}
+// Default rules that are gone, for whoever deleted too much.
+const lostDefaults=rs=>{const have=new Set(rs.map(r=>r.name));return TPL.filter(x=>x.default_on&&!have.has(x.rule.name)).map(x=>({...structuredClone(x.rule),enabled:true}))};
+async function addDefaults(){let n=0;try{await saveRules(rs=>{const add=lostDefaults(rs);n=add.length;return[...rs,...add]});toast(LBF('Added {1} rules',n));renderTpl()}catch(e){toast(e.message,'bad')}}
 function healthCell(h){if(!h)return '<span class="mut">-</span>';
  const flag={never_matched:'<span class="bad">Never matched</span>',frequent:'<span class="bad">Firing often</span>',shadow:'<span class="tag">Shadow accumulating</span>'};
  return LB.tr('Matched')+' '+h.matches_7d+' · '+LB.tr('Alerts')+' '+h.alerts_7d+(h.shadow_7d?' · '+LB.tr('Shadow')+' '+h.shadow_7d:'')+
   (h.last_match?'<br><span class="hint">'+LB.tr('Last match')+' '+t(h.last_match)+'</span>':'')+
   (h.flags&&h.flags.length?'<br>'+h.flags.map(f=>flag[f]||esc(f)).join(' '):'')}
-async function saveRules(rs){const d=await send('PUT','/api/v1/rules',rs);
+const addRule=(rs,x)=>{if(rs.some(y=>y.name===x.name))throw new Error('A rule with this name already exists; choose another');return[...rs,x]};
+const ruleAt=(rs,name)=>{const i=rs.findIndex(x=>x.name===name);if(i<0)throw new Error('This rule no longer exists: someone else deleted or renamed it');return i};
+async function saveRules(change){const d=await editList('/api/v1/rules',change);
  if(Array.isArray(d))RULES=d;else{RULES=d.rules;if(d.warnings&&d.warnings.length)toast(LBF('Saved, with logic warnings: {1}',d.warnings.join('; ')),'bad')}
  loadRules()}
-async function toggleRule(i,on){const rs=structuredClone(RULES);rs[i].enabled=on;try{await saveRules(rs)}catch(e){toast(e.message,'bad');loadRules()}}
-async function delRule(i){if(!await confirmD(LBF('Delete rule “{1}”?',RULES[i].name)))return;const rs=RULES.filter((_,j)=>j!==i);try{await saveRules(rs)}catch(e){toast(e.message,'bad')}}
+async function toggleRule(i,on){const{name}=RULES[i];try{await saveRules(rs=>{rs[ruleAt(rs,name)].enabled=on;return rs})}catch(e){toast(e.message,'bad');loadRules()}}
+async function delRule(i){const{name}=RULES[i];if(!await confirmD(LBF('Delete rule “{1}”?',name)))return;try{await saveRules(rs=>rs.filter(x=>x.name!==name))}catch(e){toast(e.message,'bad')}}
 function renderEv(){const q=$('r_evq').value.trim().toLowerCase();
  $('r_evsel').innerHTML=[...EVSEL].map(id=>`<span class="chip">${esc(evName(id))} <a href="#" data-click="evDel" data-arg="${id}">×</a></span>`).join('')||'<span class="hint">None selected (any event)</span>';
  $('r_evkw').innerHTML=[...EVSEL].map(id=>{const k=evKw(id);return k?'<div><b>'+esc(evName(id))+': </b><code>'+esc(k)+'</code></div>':''}).filter(Boolean).join('');
@@ -377,7 +451,7 @@ function addCond(c={field:'',op:'contains',value:''}){const d=document.createEle
  $('r_conds').appendChild(d)}
 function stateVis(){const d=$('r_state').value==='drop';document.querySelectorAll('#dlgRule .drop-hide').forEach(e=>e.style.display=d?'none':'');refreshSummary()}
 function modeVis(){const r=$('r_mode').value==='ratio';document.querySelectorAll('.m-ratio').forEach(e=>e.style.display=r?'':'none');document.querySelectorAll('.m-count').forEach(e=>e.style.display=r?'none':'')}
-async function editRule(i,preset){await catalog();editing=i;const x=preset||(i<0?{enabled:true,severity:'warning',count:1,window:'5m',cooldown:'0s',group_by:'host'}:RULES[i]);
+async function editRule(i,preset){await catalog();EDIT=i<0?null:structuredClone(RULES[i]);const x=preset||(i<0?{enabled:true,severity:'warning',count:1,window:'5m',cooldown:'0s',group_by:'host'}:RULES[i]);
  $('drTitle').textContent=i<0?'New rule':'Edit rule';$('r_err').textContent='';
  $('r_name').value=x.name||'';$('r_state').value=!x.enabled?'off':(x.mode==='shadow'||x.mode==='drop'?x.mode:'on');$('r_bt').textContent='';$('r_level').value=x.severity||'warning';
  EVSEL=new Set(x.events||[]);$('r_evq').value='';renderEv();
@@ -387,9 +461,11 @@ async function editRule(i,preset){await catalog();editing=i;const x=preset||(i<0
  $('r_hosts').value=(x.hosts||[]).join(', ');document.querySelector('details.adv').open=!!(x.match||x.exclude||x.module||x.mnemonic||x.max_severity!=null||(x.hosts&&x.hosts.length));
  $('r_window').value=x.window||'5m';$('r_count').value=x.count||1;
  $('r_mode').value=x.ratio_pct>0?'ratio':'count';$('r_pct').value=x.ratio_pct||5;$('r_rmin').value=x.ratio_min||20;
- $('r_base').innerHTML='<option value="">All logs in group</option>'+CAT.events.map(e=>`<option value="${e.id}" >${esc(LB.tr(e.name))}</option>`).join('');
- $('r_base').value=(x.ratio_base||[])[0]||'';modeVis();stateVis();
- $('r_group').value=x.group_by||'host';$('r_gf').value=(x.group_fields||[]).join(', ');$('r_cool').value=x.cooldown||'0s';$('r_absent').value=x.absent||'';dlgRule.showModal();refreshSummary()}
+ // A rule written through the API can count several events as its base; offer that set as one more choice, so saving here keeps it.
+ const base=(x.ratio_base||[]).join(',');
+ $('r_base').innerHTML='<option value="">All logs in group</option>'+(base.includes(',')?`<option value="${esc(base)}">${x.ratio_base.map(b=>esc(LB.tr(evName(b)))).join(' + ')}</option>`:'')+CAT.events.map(e=>`<option value="${e.id}" >${esc(LB.tr(e.name))}</option>`).join('');
+ $('r_base').value=base;modeVis();stateVis();
+ $('r_group').value=x.group_by||'host';$('r_gf').value=(x.group_fields||[]).join(', ');$('r_cool').value=x.cooldown||'0s';$('r_absent').value=x.absent||'';$('r_up').checked=!!x.notify_recovery;dlgRule.showModal();refreshSummary()}
 async function refreshSummary(){try{const r=ruleFromEditor();r.name=r.name||'Rule';const d=await send('POST','/api/v1/rules/summary',{rule:r});$('r_summary').textContent=d.summary}catch(e){$('r_summary').textContent=''}}
 function ruleFromEditor(){const v=id=>$(id).value.trim(),list=id=>v(id)?v(id).split(/[,\uff0c\s]+/).filter(Boolean):undefined;
  const conds=[...document.querySelectorAll('#r_conds .crow')].map(d=>({field:d.querySelector('.cf').value.trim(),op:d.querySelector('.co').value,value:d.querySelector('.cv').value.trim()})).filter(c=>c.field);
@@ -397,8 +473,8 @@ function ruleFromEditor(){const v=id=>$(id).value.trim(),list=id=>v(id)?v(id).sp
   conds:conds.length?conds:undefined,logic:conds.length>1?v('r_logic'):undefined,
   match:v('r_match'),exclude:v('r_exclude'),module:v('r_module'),mnemonic:v('r_mnemonic'),
   hosts:list('r_hosts'),count:+v('r_count')||1,window:v('r_window')||'5m',
-  group_by:v('r_group'),group_fields:list('r_gf'),cooldown:v('r_cool')||'0s',absent:v('r_absent')||undefined};
- if(v('r_mode')==='ratio'){r.ratio_pct=+v('r_pct');r.ratio_min=+v('r_rmin')||0;if(v('r_base'))r.ratio_base=[v('r_base')]}
+  group_by:v('r_group'),group_fields:list('r_gf'),cooldown:v('r_cool')||'0s',absent:v('r_absent')||undefined,notify_recovery:$('r_up').checked||undefined};
+ if(v('r_mode')==='ratio'){r.ratio_pct=+v('r_pct');r.ratio_min=+v('r_rmin')||0;if(v('r_base'))r.ratio_base=v('r_base').split(',')}
  if(v('r_sev')!=='')r.max_severity=+v('r_sev');
  return r}
 async function backtestRule(){const out=$('r_bt');out.textContent='Backtesting…';
@@ -453,12 +529,12 @@ async function flSave(){const r=flRule();$('fl_err').textContent='';
  if(!r.name){$('fl_err').textContent='Give the rule a name';return}
  if(flEmpty(r)){$('fl_err').textContent='Tick at least one condition';return}
  if(r.hosts&&flEmpty({...r,hosts:null})){$('fl_err').textContent='A single device is not a complete condition; tick one more';return}
- if(RULES.some(x=>x.name===r.name)){$('fl_err').textContent='A rule with this name already exists; choose another';return}
- try{await saveRules([...RULES,r]);dlgFl.close();toast('Rule saved and enabled')}catch(e){$('fl_err').textContent=e.message}}
+ try{await saveRules(rs=>addRule(rs,r));dlgFl.close();toast('Rule saved and enabled')}catch(e){$('fl_err').textContent=e.message}}
 function flAdvanced(){const r=flRule();dlgFl.close();location.hash='#rules';editRule(-1,r)}
-async function saveRule(){const r=ruleFromEditor();
- const rs=structuredClone(RULES);if(editing<0)rs.push(r);else rs[editing]=r;
- try{await saveRules(rs);dlgRule.close()}catch(e){$('r_err').textContent=e.message}}
+async function saveRule(){const r=ruleFromEditor(),old=EDIT;
+ try{await saveRules(rs=>{if(!old)return addRule(rs,r);const i=ruleAt(rs,old.name);
+   if(!same(rs[i],old))throw new Error('Someone else changed this rule while it was open here; close the editor and open it again');
+   rs[i]=r;return rs});dlgRule.close()}catch(e){$('r_err').textContent=e.message}}
 
 // ---- Rule wizard: pick event -> pick severity and frequency -> name and confirm ----
 let WZ=0,WSEL=new Set();
@@ -482,10 +558,10 @@ async function wizNext(){$('wz_err').textContent='';
  if(WZ===1){if(!WSEL.size&&!$('wz_match').value.trim()){$('wz_err').textContent='Select at least one built-in event, or enter a custom keyword or regular expression';return}}
  if(WZ===2){const n=[...WSEL].map(evName);const m=$('wz_match').value.trim();$('wz_name').value=n.length?(n.length>2?LBF('{1} and more',n.slice(0,2).map(LB.tr).join(', ')):n.map(LB.tr).join(', ')):LBF('Custom: {1}',m.slice(0,24))}
  if(WZ===3){if(!$('wz_name').value.trim()){$('wz_err').textContent='Enter a name';return}
-  try{await saveRules([...structuredClone(RULES),wizRule()]);$('dlgWiz').close();return}catch(e){$('wz_err').textContent=e.message;return}}
+  try{const x=wizRule();await saveRules(rs=>addRule(rs,x));$('dlgWiz').close();return}catch(e){$('wz_err').textContent=e.message;return}}
  WZ++;
  if(WZ===3){const r=wizRule(),lv={critical:'Critical',warning:'Warning',info:'Info'}[r.severity],[c]=$('wz_cnt').value.split('/');
-  const names=[...WSEL].map(evName).map(LB.tr).join(', '),span=s=>s.replace('m',' min').replace('h',' h');$('wz_sum').textContent=(c==='1'?LBF('When {1} occurs, raise a “{2}” alert.',names,LB.tr(lv)):LBF('When {1} occurs {2} times within {3}, raise a “{4}” alert.',names,c,span(r.window),LB.tr(lv)))+' '+(r.cooldown==='0s'?LBF('No silence: every match notifies.'):LBF('The same device notifies once per {1}.',span(r.cooldown)))+' '+LBF('It takes effect on saving and notifies the enabled channels.')}
+  const names=[...WSEL].map(evName).map(LB.tr).join(', ')||LBF('Custom: {1}',r.match),span=s=>s.replace('m',' min').replace('h',' h');$('wz_sum').textContent=(c==='1'?LBF('When {1} occurs, raise a “{2}” alert.',names,LB.tr(lv)):LBF('When {1} occurs {2} times within {3}, raise a “{4}” alert.',names,c,span(r.window),LB.tr(lv)))+' '+(r.cooldown==='0s'?LBF('No silence: every match notifies.'):LBF('The same device notifies once per {1}.',span(r.cooldown)))+' '+LBF('It takes effect on saving and notifies the enabled channels.')}
  wizShow()}
 async function wizTry(){const line=$('wz_line').value.trim(),res=$('wz_res');if(!line){res.innerHTML='<span class="hint">Paste a log line first</span>';return}
  try{const r=wizRule();r.name=r.name||'Trial';const d=await send('POST','/api/v1/rules/test',{line,rules:[r]});
@@ -499,16 +575,25 @@ async function tryLine(){await catalog();try{const d=await send('POST','/api/v1/
  (d.warnings&&d.warnings.length?'<br><span class="bad">'+LB.tr('Logic warnings:')+' '+d.warnings.map(esc).join('; ')+'</span>':'')+'<br><span class="hint">Only conditions are checked here; counts, ratios and cooldowns apply at runtime. Disabled rules are listed too.</span>'}catch(e){$('tres').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}}
 
 // ---------- Notification channels ----------
-let TARGETS=[],editingT=-1,NTYPES=null,NTYPES_P=null;const TN={dingtalk:'DingTalk',feishu:'Feishu',wecom:'WeCom',webhook:'Webhook',mail:'Email (local)',smtp:'Email (SMTP)'};
+let TARGETS=[],EDIT_T=null,NTYPES=null,NTYPES_P=null;const TN={dingtalk:'DingTalk',feishu:'Feishu',wecom:'WeCom',webhook:'Webhook',mail:'Email (local)',smtp:'Email (SMTP)'};
 async function loadTargets(){loadNtypes();loadDigest();TARGETS=await get('/api/v1/notify');
- $('ntTbl').innerHTML=TARGETS.length?'<tr><th style="width:50px">Enabled</th><th>Name</th><th>Type</th><th>Address</th><th style="width:110px"></th></tr>'+
+ $('ntTbl').innerHTML=TARGETS.length?'<tr><th style="width:50px">Enabled</th><th>Name</th><th>Type</th><th>Address</th><th>Delivery</th><th style="width:110px"></th></tr>'+
  TARGETS.map((x,i)=>`<tr class="${x.enabled?'':'row-off'}"><td><input type="checkbox" ${x.enabled?'checked':''} data-change="toggleT" data-arg="${i}" data-checked></td><td>${esc(x.name)}${x.mode==='shadow'?' <span class="tag">Shadow</span>':''}</td><td>${TN[x.type]||esc(x.type)}</td>
- <td class="raw">${esc(ntAddr(x))}</td><td><button data-click="editTarget" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delT" data-arg="${i}">Delete</button></td></tr>`).join('')
+ <td class="raw">${esc(ntAddr(x))}</td><td>${ntState(x.status)}</td><td><button data-click="editTarget" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delT" data-arg="${i}">Delete</button></td></tr>`).join('')
  :'<tr><td class="mut">No notification channels yet. Alerts only show in the console; click “Add channel” to configure DingTalk / Feishu / WeCom / Telegram / Slack / email and more.</td></tr>'}
 function ntAddr(x){if(x.url)return x.url.replace(/(token|key)=([^&]{4})[^&]*/i,'$1=$2****');const p=x.params||{};return Object.keys(p).filter(k=>!/token|key|secret|url|spt/i.test(k)).map(k=>p[k]).join(' · ').slice(0,80)}
-async function saveTargets(ts){ts=ts.map(({status,...t})=>t);TARGETS=await send('PUT','/api/v1/notify',ts);loadTargets()}
-async function toggleT(i,on){const ts=structuredClone(TARGETS);ts[i].enabled=on;try{await saveTargets(ts)}catch(e){toast(e.message,'bad');loadTargets()}}
-async function delT(i){if(!await confirmD(LBF('Delete channel “{1}”?',TARGETS[i].name)))return;try{await saveTargets(TARGETS.filter((_,j)=>j!==i))}catch(e){toast(e.message,'bad')}}
+// What became of the messages since Logbell started: whoever opens this page wants to know whether alerts arrive.
+function ntState(s){if(!s||!(s.sent||s.failed))return '<span class="hint">Nothing sent yet</span>';
+ const n='<span class="hint">'+LBF('{1} delivered, {2} failed',s.sent,s.failed)+'</span>',err=s.last_error?'<br><span class="hint" translate="no">'+esc(s.last_error)+'</span>':'';
+ if(s.down)return '<span class="bad">Not delivering</span> '+n+err;
+ const ok=new Date(s.last_ok||0),bad=new Date(s.last_fail||0);
+ return bad>ok?'<span class="txt-warn">Last message failed</span> '+n+err:'<span class="ok">OK</span> '+n+'<br><span class="hint">'+LB.tr('Last delivered')+' '+ago(s.last_ok)+'</span>'}
+const bare=({status,...t})=>t; // a channel without its delivery status, as it is saved
+async function saveTargets(change){TARGETS=await editList('/api/v1/notify',ts=>change(ts.map(bare)));loadTargets()}
+// Channel names may repeat, so a channel is found again by its whole content.
+const targetAt=(ts,x)=>{const i=ts.findIndex(y=>same(y,bare(x)));if(i<0)throw new Error('Someone else changed this channel in the meantime; reload the page and try again');return i};
+async function toggleT(i,on){const x=TARGETS[i];try{await saveTargets(ts=>{ts[targetAt(ts,x)].enabled=on;return ts})}catch(e){toast(e.message,'bad');loadTargets()}}
+async function delT(i){const x=TARGETS[i];if(!await confirmD(LBF('Delete channel “{1}”?',x.name)))return;try{await saveTargets(ts=>{ts.splice(targetAt(ts,x),1);return ts})}catch(e){toast(e.message,'bad');loadTargets()}}
 // The type catalogue ships with the page (/notify-types.js, generated from the same
 // registry as the API), so the type menu and every channel's fields are there on first
 // click. The API copy is only a refresh fallback if that script did not load.
@@ -536,7 +621,7 @@ function ntType(){const ty=$('n_type').value,t=NTYPES&&NTYPES.by[ty],dyn=!!(t&&t
  $('n_urllbl').textContent=m?(ty==='smtp'?'Recipients (full email addresses, comma-separated)':'Recipients (email addresses or local user names, comma-separated)'):'Webhook URL *';
  $('n_url').placeholder=m?'ops@example.com, noc@example.com':'https://oapi.dingtalk.com/robot/send?access_token=…';
  $('n_seclbl').textContent=ty==='smtp'?'Sign-in password':'Signing secret';$('n_secret').type='password';$('n_secret').placeholder=ty==='smtp'?'Leave empty without a sign-in account':'Fill in if signing is enabled on DingTalk / Feishu (optional)'}
-let ntVals={};
+let ntVals={},NT_OPENED=0;
 function ntBodyType(){Object.assign(ntVals,ntCollect());ntFields($('n_type').value)}
 function ntExample(a,el){const t=NTYPES.by[$('n_type').value],f=(t.fields||[]).find(x=>x.examples);if(!f||el.value==='')return;const cur=$('np_'+f.key);cur.value=f.examples[+el.value].body;el.value=''}
 function ntFields(ty){const t=NTYPES.by[ty],custom=(ntVals.body_type||'json')==='custom';
@@ -547,14 +632,14 @@ function ntFields(ty){const t=NTYPES.by[ty],custom=(ntVals.body_type||'json')===
   if(f.key==='headers'||f.key==='body')return lbl+(f.examples?`<select data-change="ntExample" style="grid-column:2"><option value="">Fill in an example for the receiving API…</option>`+f.examples.map((e,i)=>`<option value="${i}" >${esc(LB.tr(e.name))}</option>`).join('')+'</select>':'')+`<textarea id="${id}" data-np="${esc(f.key)}" style="grid-column:2" rows="${f.key==='body'?5:2}" placeholder="${esc(f.placeholder||'')}">${esc(v)}</textarea>`+hint;
   return lbl+`<input id="${id}" data-np="${esc(f.key)}" type="${f.secret?'password':'text'}" autocomplete="off" value="${esc(v)}" placeholder="${esc(f.placeholder||'')}">`+hint}).join('')}
 function ntCollect(){const p={};for(const e of $('n_dyn').querySelectorAll('[data-np]')){const v=e.value.trim();if(v)p[e.dataset.np]=v}return p}
-function editTarget(i){editingT=i;const x=i<0?{enabled:true,type:'dingtalk'}:TARGETS[i];$('n_err').textContent='';$('n_search').value='';ntVals={...(x.params||{}),url:x.url||'',secret:x.secret||'',server:x.server||'',tls:x.tls||'',from:x.from||'',user:x.user||''};ntRenderTypes();
+function editTarget(i){EDIT_T=i<0?null:TARGETS[i];const opened=++NT_OPENED,x=i<0?{enabled:true,type:'dingtalk'}:TARGETS[i];$('n_err').textContent='';$('n_search').value='';ntVals={...(x.params||{}),url:x.url||'',secret:x.secret||'',server:x.server||'',tls:x.tls||'',from:x.from||'',user:x.user||''};ntRenderTypes();
  $('n_name').value=x.name||'';$('n_enabled').checked=!!x.enabled;
  if(![...$('n_type').options].some(o=>o.value===x.type))$('n_type').innerHTML=`<option value="${esc(x.type)}">${esc(TN[x.type]||x.type)}</option>`;
  $('n_type').value=x.type;$('n_url').value=x.url||'';$('n_secret').value=x.secret||'';$('n_server').value=x.server||'';$('n_tls').value=x.tls||'starttls';$('n_from').value=x.from||'';$('n_user').value=x.user||'';ntType();
  if(!dlgNt.open)dlgNt.showModal();
  // Fill in the full type list and dynamic fields when the catalogue arrives; if it fails, say so
  // in the dialog instead of leaving the click looking dead. The legacy fields above stay usable.
- loadNtypes().then(ok=>{if(!dlgNt.open||editingT!==i)return;
+ loadNtypes().then(ok=>{if(!dlgNt.open||opened!==NT_OPENED)return;
   if(!ok){$('n_err').innerHTML='<span class="bad">Channel type list failed to load; only the common channels can be added right now. Check the network, close and retry.</span>';return}
   if($('n_type').value===x.type)ntType()})}
 const formT=()=>{const ty=$('n_type').value,base={enabled:$('n_enabled').checked,name:$('n_name').value.trim()||TN[ty],type:ty};
@@ -567,8 +652,8 @@ const formT=()=>{const ty=$('n_type').value,base={enabled:$('n_enabled').checked
 async function testTarget(){const b=$('n_test');b.disabled=true;$('n_err').innerHTML='Sending…';
  try{await send('POST','/api/v1/notify/test',formT());$('n_err').innerHTML='<span class="ok">Test message sent; check the destination</span>'}
  catch(e){$('n_err').innerHTML='<span class="bad">'+LB.tr('Test send failed:')+' '+esc(e.message)+'</span>'}finally{b.disabled=false}}
-async function saveTarget(){const ts=structuredClone(TARGETS);if(editingT<0)ts.push(formT());else ts[editingT]=formT();
- try{await saveTargets(ts);dlgNt.close()}catch(e){$('n_err').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}}
+async function saveTarget(){const x=formT(),old=EDIT_T;
+ try{await saveTargets(ts=>{if(old)ts[targetAt(ts,old)]=x;else ts.push(x);return ts});dlgNt.close()}catch(e){$('n_err').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}}
 
 // ---------- System ----------
 const HN={storage:'Storage',audit_write:'Audit log writes',syslog_listener:'Syslog listener',processing_queue:'Processing backlog',audit_integrity:'Audit log integrity',notify_channels:'Notifications',inputs:'Inputs',syslog_tls:'Syslog TLS listener',disk:'Executable directory',archive_disk:'Archive disk space',archive:'Log archive writes'};
@@ -708,7 +793,7 @@ function auditDetail(d){if(!d)return'';let v;try{v=JSON.parse(d)}catch(e){return
 const OLDACT={'PUT /api/v1/sources':'change log source settings','POST /api/v1/rules/backtest':'backtest rule on log history'};
 async function loadAudit(){const a=await get('/api/v1/audit');
  $('auditTbl').innerHTML='<tr><th>#</th><th style="width:150px">Time</th><th>User</th><th>IP</th><th>Action</th><th>Result</th><th>Details</th></tr>'+a.map(e=>`<tr><td>${e.seq}</td><td>${t(e.time)}</td><td>${esc(e.user)}</td><td>${esc(e.ip)}</td><td>${esc(OLDACT[e.action]||e.action)}${e.target?' <span class="tag">'+esc(e.target)+'</span>':''}</td>
- <td>${e.result==='ok'?'<span class="ok">Sent</span>':'<span class="bad">Failed</span>'}</td><td style="max-width:520px">${auditDetail(e.detail)}</td></tr>`).join('')}
+ <td>${e.result==='ok'?'<span class="ok">Succeeded</span>':'<span class="bad">Failed</span>'}</td><td style="max-width:520px">${auditDetail(e.detail)}</td></tr>`).join('')}
 async function verifyAudit(){const r=await get('/api/v1/audit/verify');$('auditMsg').innerHTML=r.ok?'<span class="ok">✓ '+esc(r.message)+'</span> <span class="hint">'+LB.tr('Last hash')+' '+esc((r.last_hash||'').slice(0,16))+'…</span>':'<span class="bad">✗ '+esc(r.message)+'</span>'}
 
 get('/api/v1/version').then(v=>{const h=$('ovVersion');if(h)h.textContent=v.version||''}).catch(()=>{});
@@ -1360,7 +1445,7 @@ function monBatchEdit(){
  inputs.tag.focus()}
 
 // ---------- History queries ----------
-let H={last:0,inited:false};
+let H={last:0,inited:false,seq:0};
 async function histInit(){if(H.inited)return;H.inited=true;
  const d=new Date(Date.now()-864e5),p=n=>String(n).padStart(2,'0');
  $('hFrom').value=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
@@ -1369,9 +1454,10 @@ async function histInit(){if(H.inited)return;H.inited=true;
  histSearch()}
 function histParams(){const p=new URLSearchParams({from:$('hFrom').value,to:$('hTo').value,host:$('hHost').value,q:$('hQ').value,limit:200});
  if($('hKind').value==='logs'){p.set('max_severity',$('hSev').value);p.set('event',$('hEv').value)}return p}
-async function histSearch(){H.last=0;HLOGS=new Map();$('hTbl').innerHTML='';await histMore()}
-async function histMore(){const p=histParams();if(H.last)p.set('before',H.last);const logs=$('hKind').value==='logs';
+async function histSearch(){H.last=0;H.seq++;HLOGS=new Map();$('hTbl').innerHTML='';await histMore()}
+async function histMore(){const p=histParams(),seq=H.seq;if(H.last)p.set('before',H.last);const logs=$('hKind').value==='logs';
  try{const rows=await get((logs?'/api/v1/logs?':'/api/v1/alerts/history?')+p);
+  if(seq!==H.seq)return; // another search was started meanwhile
   if(!H.last)$('hTbl').innerHTML=logs?'<tr><th>Received</th><th>Devices</th><th>Level</th><th>Module</th><th>Content</th></tr>':'<tr><th>Time</th><th>Rule</th><th>Object</th><th>Level</th><th>Content</th></tr>';
   $('hTbl').insertAdjacentHTML('beforeend',rows.map(r=>logs?row(r):`<tr><td>${t(r.time)}</td><td>${esc(r.rule)}</td><td>${r.host&&r.key!==r.host?esc(r.key)+' '+alertHost(r.host,''):alertHost(r.key)}</td><td>${lv(r.level)}</td><td class="raw">${esc(r.text||r.message)}${r.merged?'<br><span class="hint">'+LB.tr('Related incident:')+' '+esc(r.merged)+'</span>':''}${handlingTags(r)}</td></tr>`).join(''));
   if(rows.length)H.last=rows[rows.length-1].id;$('hMore').style.display=rows.length<200?'none':'';
@@ -1450,7 +1536,7 @@ function toast(msg,kind){const el=document.createElement('div');el.className='to
  setTimeout(()=>{el.classList.add('out');setTimeout(()=>el.remove(),220)},kind==='bad'?6000:2800)}
 
 // ---------- Command palette (Ctrl/Cmd+K): jump to pages, run common actions, search logs by device or keyword ----------
-const PAGES=[['mon','Monitor','Live'],['history','Monitor','History'],['rules','Monitor','Log rules'],
+const PAGES=[['mon','Monitor','Live'],['incidents','Monitor','Incidents'],['history','Monitor','History'],['rules','Monitor','Log rules'],
  ['notify','Monitor','Notifications',1],['monitored','Monitor','Port traffic',1],['ports','Monitor','SNMP probe',1],['system','System','Overview'],['receive','System','Receive'],['archive','System','Archive'],['backup','System','Backup'],['users','System','Accounts',1],['audit','System','Audit',1]];
 let PAL={sel:0,items:[],hosts:[],at:0};
 function palBuild(q){const ql=q.trim().toLowerCase(),out=[],go=h=>()=>{location.hash='#'+h};

@@ -17,6 +17,7 @@ import (
 // unreachable error, even though the address does not answer.
 func TestPausedPortsAreNotPolledOrAlerted(t *testing.T) {
 	m := New(filepath.Join(t.TempDir(), "portmon.json"))
+	m.timeout = 20 * time.Millisecond
 	alerts := 0
 	m.OnAlert = func(rules.Alert) { alerts++ }
 	d := DeviceConfig{ID: "sw1", Name: "core", Addr: "127.0.0.1:9", Community: "public",

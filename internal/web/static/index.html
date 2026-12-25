@@ -4,10 +4,11 @@
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="stylesheet" href="/app.css"></head><body>
 <script src="/i18n.js"></script>
+<div id="offline" role="alert" hidden></div>
 <header><h1 class="bh"><a class="brand" href="#mon" aria-label="Logbell"><span class="brand-logo"><img src="/logo.svg" alt="" width="72" height="72"></span><span class="brand-name">Logbell</span></a></h1>
  <nav id="top" aria-label="Main navigation"><a href="#mon" data-g="mon">Monitor</a><a href="#system" data-g="sys">System</a></nav>
  <span class="hdr-right"><span id="who" class="mut"></span><button class="ghost hdr-act" data-click="logout">Sign out</button></span></header>
-<nav id="sub" aria-label="Sub navigation"><span data-g="mon"><a href="#mon">Live</a><a href="#history">History</a><a href="#rules">Log rules</a><a href="#notify" class="adm">Notifications</a><a href="#monitored" class="adm">Port traffic</a><a href="#ports" class="adm">SNMP probe</a></span><span data-g="sys"><a href="#system">Overview</a><a href="#users" class="adm">Accounts</a><a href="#audit" class="adm">Audit</a><a href="#receive">Receive</a><a href="#archive">Archive</a><a href="#backup">Backup</a></span></nav>
+<nav id="sub" aria-label="Sub navigation"><span data-g="mon"><a href="#mon">Live</a><a href="#incidents">Incidents<span id="incN" class="navn" hidden></span></a><a href="#history">History</a><a href="#rules">Log rules</a><a href="#notify" class="adm">Notifications</a><a href="#monitored" class="adm">Port traffic</a><a href="#ports" class="adm">SNMP probe</a></span><span data-g="sys"><a href="#system">Overview</a><a href="#users" class="adm">Accounts</a><a href="#audit" class="adm">Audit</a><a href="#receive">Receive</a><a href="#archive">Archive</a><a href="#backup">Backup</a></span></nav>
 <main class="page on" id="p-mon">
  <div class="card span4 hero idle" id="hero">
   <div>
@@ -47,6 +48,22 @@
   <div class="pausebar" id="pausebar"><span id="pauseTxt"></span><span class="grow"></span><button data-click="logTop">Jump to latest</button></div>
   <div class="lhead" aria-hidden="true"><span>Received</span><span>Devices</span><span>Level</span><span>Module</span><span>Content</span></div>
   <div class="lstream" id="logs" role="log" aria-label="Log stream" aria-live="off"></div></div>
+</main>
+
+<main class="page" id="p-incidents">
+ <div class="card span4"><div class="toolbar"><h2 style="margin:0">Incidents</h2>
+   <div class="seg" role="group" aria-label="Incident filter"><button id="inf-open" class="on" data-click="incFilter" data-arg="open">Open</button><button id="inf-closed" data-click="incFilter" data-arg="closed">Closed</button><button id="inf-all" data-click="incFilter" data-arg="all">All</button></div>
+   <select id="incRange" aria-label="Period" data-change="loadIncidents"><option value="24">Last 24 hours</option><option value="168">Last 7 days</option><option value="720">Last 30 days</option></select>
+   <input id="incQ" type="search" placeholder="Filter rule / device / content" aria-label="Filter rule / device / content" data-input="renderIncidents">
+   <span class="grow"></span><span class="hint" id="incMore"></span></div>
+  <div class="kpis inc-kpis">
+   <div class="kpi" id="kInc"><div class="l">Unacknowledged</div><div class="num" id="incFiring">0</div></div>
+   <div class="kpi"><div class="l">Acknowledged</div><div class="num" id="incAcked">0</div></div>
+   <div class="kpi"><div class="l">Closed, last 24 h</div><div class="num" id="incClosed">0</div></div>
+   <div class="kpi"><div class="l">Average duration, last 24 h</div><div class="num" id="incMttr">-</div></div>
+  </div>
+  <div class="ilist" id="incList"></div>
+  <p class="hint">An incident is everything one rule reports about the same thing, from the first alert until it is over. It closes by itself when the device reports that the port or neighbor is back; when nothing can report that, it closes after 24 hours without another alert, and after 7 days when the report never came.</p></div>
 </main>
 
 <main class="page" id="p-rules">
@@ -107,7 +124,7 @@
   <select id="hSev" class="hLog"><option value="-1">All levels</option><option value="3">Error and above</option><option value="4">Warning and above</option></select>
   <select id="hEv" class="hLog"><option value="">All events</option></select>
   <button class="btn-p" data-click="histSearch">Search</button></div>
-  <p class="hint">Logs and alerts are stored in data/logbell.db per the retention policy; keywords are case-insensitive, and 3+ characters use the full-text index.</p>
+  <p class="hint">Logs and alerts are stored under data/ per the retention policy; keywords are case-insensitive, and 3+ characters use the full-text index.</p>
   <table id="hTbl"></table><div class="toolbar"><button id="hMore" data-click="histMore">Load more</button><span id="hMsg" class="hint"></span></div></div>
 </main>
 
@@ -274,6 +291,7 @@
    and by field <input id="r_gf" list="fieldList" placeholder="e.g. interface, src_ip (optional)" style="width:260px"></div>
   <label>Absence timeout</label><div><input id="r_absent" style="width:70px" placeholder="Empty"> <span class="hint">Setting this turns the rule into an absence alert: it triggers once when a device that reported this log before has not reported it again for the given time (for example 26h for a backup job). The count and cooldown above are then ignored.</span></div>
   <label>Cooldown</label><div><input id="r_cool" style="width:70px" placeholder="0s"> <span class="hint">The same group alerts once within this time; empty or 0s means no silence and every match notifies (default)</span></div>
+  <label>Recovery</label><label class="chk"><input type="checkbox" id="r_up"> Also notify when it is over: the port or neighbor is back, or the missing log appears</label>
  </div>
  <p class="hint">Durations: 30s, 5m, 1h. Fill at least one of events, field conditions, match, module, mnemonic or level.</p>
  <div class="hint"><b>Rule description:</b><span id="r_summary"></span> <button type="button" data-click="refreshSummary">Refresh explanation</button></div>
@@ -341,7 +359,7 @@
 
 <dialog id="pal" aria-label="Command palette"><input id="palQ" role="combobox" aria-expanded="true" aria-controls="palList" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Jump to a page, search devices…">
  <div id="palList" role="listbox"></div>
- <div class="pal-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> select</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> Off</span></div></dialog>
+ <div class="pal-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> select</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <script src="/notify-types.js"></script>
 <script src="/app.js"></script></body></html>

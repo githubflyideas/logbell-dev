@@ -117,7 +117,8 @@ func TestAggregatorHotToggleDisableFlushesImmediately(t *testing.T) {
 	}
 }
 
-func TestAggregatorFlushesOnRecoveryAndShutdown(t *testing.T) {
+// The recovery of something whose alert still waits goes out with it: one digest instead of an alert that is already out of date.
+func TestAggregatorDigestsRecoveryWithItsAlertAndFlushesOnShutdown(t *testing.T) {
 	ch := make(chan rules.Alert, 8)
 	agg := NewAggregator(AggregatorConfig{
 		GroupWait:     10 * time.Second,
@@ -134,15 +135,14 @@ func TestAggregatorFlushesOnRecoveryAndShutdown(t *testing.T) {
 
 	first := waitAlert(t, ch)
 	second := waitAlert(t, ch)
-	third := waitAlert(t, ch)
-	if !strings.Contains(first.Text, "Aggregated 2 alerts") {
-		t.Fatalf("expected firing digest first, got %+v", first)
+	if !strings.Contains(first.Text, "Aggregated 2 alerts") || !strings.Contains(first.Text, "\n- 10.0.0.2 (recovered)\n- 10.0.0.3\n") || first.Recovered {
+		t.Fatalf("expected one digest that names what has recovered, got %+v", first)
 	}
-	if !second.Recovered {
-		t.Fatalf("expected recovery second, got %+v", second)
+	if second.Rule != "Fan fail" {
+		t.Fatalf("expected shutdown flush second, got %+v", second)
 	}
-	if third.Rule != "Fan fail" {
-		t.Fatalf("expected shutdown flush third, got %+v", third)
+	if len(ch) != 0 {
+		t.Fatalf("nothing else was due: %+v", <-ch)
 	}
 }
 

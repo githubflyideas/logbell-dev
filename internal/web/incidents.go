@@ -10,16 +10,23 @@ import (
 
 // listIncidents returns first-class incidents filtered by state ("active",
 // "firing", "acked", "resolved", or empty for all) along with summary stats
-// and live pre-notification digest telemetry.
+// and live pre-notification digest telemetry. since leaves out those that ended before it.
 func (s *Server) listIncidents(w http.ResponseWriter, r *http.Request) {
 	state := r.URL.Query().Get("state")
 	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
 	if err != nil {
 		limit = 0 // missing or invalid: the store applies its default limit
 	}
+	var since time.Time
+	if v := r.URL.Query().Get("since"); v != "" {
+		if since, err = time.Parse(time.RFC3339, v); err != nil {
+			httpErr(w, "since must be a time such as 2026-12-24T08:00:00Z")
+			return
+		}
+	}
 	now := time.Now()
 	resp := map[string]any{
-		"incidents": s.Store.ListIncidents(state, limit),
+		"incidents": s.Store.ListIncidentsSince(state, since, limit),
 		"stats":     s.Store.IncidentStats(now),
 	}
 	if s.DigestStats != nil {
@@ -66,7 +73,7 @@ func (s *Server) resolveIncident(w http.ResponseWriter, r *http.Request) {
 		httpErr(w, "invalid incident id")
 		return
 	}
-	in, err := s.Store.ResolveIncidentByID(id, time.Now())
+	in, err := s.Store.ResolveIncidentByID(id, sessionOf(r).User, time.Now())
 	if err != nil {
 		httpErr(w, err.Error())
 		return
@@ -76,7 +83,10 @@ func (s *Server) resolveIncident(w http.ResponseWriter, r *http.Request) {
 
 // getDigest returns the persisted alert digest settings along with live telemetry.
 func (s *Server) getDigest(w http.ResponseWriter, r *http.Request) {
-	cfg := settings.DefaultDigest()
+	cfg := s.DigestDefault
+	if cfg == (settings.DigestConfig{}) {
+		cfg = settings.DefaultDigest()
+	}
 	if cur := s.Settings.Get().Digest; cur != nil {
 		cfg = *cur
 	}

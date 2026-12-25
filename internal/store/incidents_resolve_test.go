@@ -39,18 +39,18 @@ func TestResolveIncidentByID(t *testing.T) {
 	if _, err := st.AckIncidentByID(id, "ops", "looking", t0.Add(30*time.Minute), t0.Add(time.Minute), false); err != nil {
 		t.Fatal(err)
 	}
-	resolved, err := st.ResolveIncidentByID(id, time.Time{})
+	resolved, err := st.ResolveIncidentByID(id, "ops", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if resolved.State != IncidentResolved || resolved.ResolvedAt.IsZero() {
 		t.Fatalf("resolve did not mark the incident resolved: %+v", resolved)
 	}
-	again, err := st.ResolveIncidentByID(id, t0.Add(2*time.Minute))
+	again, err := st.ResolveIncidentByID(id, "ops", t0.Add(2*time.Minute))
 	if err != nil || again.State != IncidentResolved {
 		t.Fatalf("resolving an already resolved incident should be idempotent: %+v err=%v", again, err)
 	}
-	if _, err := st.ResolveIncidentByID(id+1000, t0); err == nil {
+	if _, err := st.ResolveIncidentByID(id+1000, "ops", t0); err == nil {
 		t.Fatal("resolving a missing incident should fail")
 	}
 	if _, err := st.AckIncidentByID(id, "ops", "", time.Time{}, t0, false); err == nil {
@@ -77,7 +77,7 @@ func TestIncidentStatsCountsStates(t *testing.T) {
 	if _, err := st.AckIncidentByID(list[0].ID, "ops", "ack", now.Add(time.Hour), now, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.ResolveIncidentByID(list[1].ID, now); err != nil {
+	if _, err := st.ResolveIncidentByID(list[1].ID, "ops", now); err != nil {
 		t.Fatal(err)
 	}
 	stats := st.IncidentStats(time.Time{})

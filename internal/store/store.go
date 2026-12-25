@@ -119,6 +119,9 @@ type Store struct {
 	lastErr  error
 	lastErrT time.Time
 
+	faultMu sync.RWMutex
+	faults  map[string]map[int64]bool // what is down, see syslog.Message.Down, to the active incidents that wait for its return
+
 	healthMu        sync.Mutex
 	flushMu         sync.Mutex // serializes flushHealth, see there
 	pendingMatches  map[string]*pendingMatch
@@ -165,10 +168,10 @@ func Open(dir string, retentionDays int) (*Store, error) {
 	}
 	// Backfill columns added after the tables first shipped; on a fresh database the
 	// CREATE TABLE above already has them and the ALTER is a duplicate-column no-op.
-	for _, stmt := range []string{
+	for _, stmt := range append([]string{
 		`ALTER TABLE alert_acks ADD COLUMN permanent INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE logs ADD COLUMN matches TEXT`,
-	} {
+	}, incidentColumns...) {
 		if err := addColumn(db, stmt); err != nil {
 			return nil, errors.Join(fmt.Errorf("cannot migrate the database: %w", err), db.Close())
 		}
@@ -184,6 +187,9 @@ func Open(dir string, retentionDays int) (*Store, error) {
 	s := &Store{db: db, retention: retentionDays, q: make(chan queued, queueCap), qbytes: syslog.NewBudget(queueBytes), flushc: make(chan chan struct{}), done: make(chan struct{}),
 		buckets: map[int64]*Bucket{}, subs: map[chan syslog.Message]struct{}{}}
 	if err := s.loadAlerts(); err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
+	if err := s.loadFaults(); err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
 	if err := migrate(db); err != nil {
@@ -765,6 +771,7 @@ func (s *Store) Alerts() []rules.Alert {
 	}
 	s.mu.Unlock()
 	s.overlayAcks(out, time.Now())
+	s.overlayRecoveries(out)
 	return out
 }
 
@@ -823,13 +830,56 @@ func (s *Store) QueryLogs(ctx context.Context, q LogQuery) ([]LogRow, error) {
 	if !q.To.IsZero() {
 		to = q.To.UnixMilli()
 	}
+	// The first way of searching that finds anything decides, for all files and all pages. Deciding for each
+	// file or page anew mixed exact hits with loose ones, and an exact search went on with loose hits at its end.
+	for _, search := range searches(q.Text) {
+		out, err := s.queryShards(ctx, q, from, to, search)
+		if err != nil || len(out) > 0 {
+			return out, err
+		}
+		if q.BeforeID > 0 {
+			first := q
+			first.BeforeID, first.Limit = 0, 1
+			if hits, err := s.queryShards(ctx, first, from, to, search); err != nil || len(hits) > 0 {
+				return []LogRow{}, err // this was the end of the list
+			}
+		}
+	}
+	return []LogRow{}, nil
+}
+
+type shardSearch func(context.Context, *sql.DB, LogQuery) ([]LogRow, error)
+
+// searches lists the ways to look for a text, strictest first.
+func searches(text string) []shardSearch {
+	exact := func(ctx context.Context, db *sql.DB, q LogQuery) ([]LogRow, error) {
+		return queryShardMode(ctx, db, q, false)
+	}
+	toks := strings.Fields(text)
+	if len(toks) == 0 || hasLiteralFTSOp(toks) {
+		return []shardSearch{exact}
+	}
+	out := []shardSearch{exact}
+	if len(toks) > 1 {
+		// "bgp down" should find "%BGP-5-ADJCHANGE: neighbor ... Down" even though the words are not adjacent in the raw line.
+		out = append(out, func(ctx context.Context, db *sql.DB, q LogQuery) ([]LogRow, error) {
+			return queryShardMode(ctx, db, q, true)
+		})
+	}
+	// The words may only exist in the matched rule's name or keywords (e.g. searching a Chinese rule name), recorded in logs.matches.
+	return append(out, func(ctx context.Context, db *sql.DB, q LogQuery) ([]LogRow, error) {
+		return queryShardByMatches(ctx, db, q, strings.TrimSpace(q.Text))
+	})
+}
+
+func (s *Store) queryShards(ctx context.Context, q LogQuery, from, to int64, search shardSearch) ([]LogRow, error) {
 	out := []LogRow{}
 	// Shards by descending maxID; stop once Limit entries are gathered and later shards all have ids below the Limit-th entry (usually only today's file is queried).
 	for _, sh := range s.shardsFor(from, to, q.BeforeID) {
 		if len(out) >= q.Limit && s.shardMaxID(sh) <= out[q.Limit-1].ID {
 			break
 		}
-		rows, err := queryShard(ctx, sh.db, q)
+		rows, err := search(ctx, sh.db, q)
 		if err != nil {
 			return nil, err
 		}
@@ -853,37 +903,7 @@ func hasLiteralFTSOp(toks []string) bool {
 	return false
 }
 
-// queryShard queries one DB (shard or main) by condition, newest first.
-// The text search first tries the input as one phrase; only when that finds
-// nothing does it fall back to a multi-token AND search, and then to searching
-// the matched rule names/keywords recorded in logs.matches.
-func queryShard(ctx context.Context, db *sql.DB, q LogQuery) ([]LogRow, error) {
-	out, err := queryShardMode(ctx, db, q, false)
-	if err != nil || len(out) > 0 {
-		return out, err
-	}
-	if t := strings.TrimSpace(q.Text); t != "" {
-		toks := strings.Fields(t)
-		if hasLiteralFTSOp(toks) {
-			return out, nil
-		}
-		// Multi-token fallback: "bgp down" should find "%BGP-5-ADJCHANGE: neighbor ... Down"
-		// even though the two words are not adjacent in the raw line.
-		if len(toks) > 1 {
-			if out2, err2 := queryShardMode(ctx, db, q, true); err2 == nil && len(out2) > 0 {
-				return out2, nil
-			}
-		}
-		// Rule-name fallback: the words may only exist in the matched rule's name or
-		// keywords (e.g. searching a Chinese rule name), recorded in logs.matches.
-		if out3, err3 := queryShardByMatches(ctx, db, q, t); err3 == nil && len(out3) > 0 {
-			return out3, nil
-		}
-	}
-	return out, nil
-}
-
-// queryShardMode is queryShard's phrase search; with multiToken set, each
+// queryShardMode queries one DB by condition, newest first. The text is one phrase; with multiToken set, each
 // whitespace-separated token must match somewhere in the raw line (AND).
 func queryShardMode(ctx context.Context, db *sql.DB, q LogQuery, multiToken bool) ([]LogRow, error) {
 	where, args := []string{"1=1"}, []any{}
@@ -1102,7 +1122,9 @@ func (s *Store) QueryAlerts(ctx context.Context, q AlertQuery) ([]AlertRow, erro
 		alerts[i] = out[i].Alert
 	}
 	s.overlayAcks(alerts, time.Now())
+	s.overlayRecoveries(alerts)
 	for i := range out {
+		out[i].RecoveredAt = alerts[i].RecoveredAt
 		out[i].AckedBy, out[i].AckNote, out[i].AckPermanent = alerts[i].AckedBy, alerts[i].AckNote, alerts[i].AckPermanent
 	}
 	return out, nil

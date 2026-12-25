@@ -79,6 +79,12 @@ func sessionOf(r *http.Request) *auth.Session {
 	return s
 }
 
+// stillSignedIn reports whether the session a long request began with is still good. It does not count as activity.
+func (s *Server) stillSignedIn(r *http.Request) bool {
+	c, err := r.Cookie(cookieName)
+	return err == nil && s.Auth.Valid(c.Value)
+}
+
 type statusWriter struct {
 	http.ResponseWriter
 	code int

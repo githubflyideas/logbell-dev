@@ -24,12 +24,23 @@ func TestChannelParamSecretsNeverReturnedToThePage(t *testing.T) {
 	if n := e.cfg.Get().Notify; n[0].Params["bot_token"] != "123:REAL" {
 		t.Fatalf("token lost or overwritten by the placeholder: %+v", n)
 	}
-	// Same name and type but no old value found: clear it instead of storing the placeholder (the required field is then empty and the save is rejected)
+	// The only channel of its type under another name is the same channel renamed: the token stays
 	other := replaceOnce(replaceOnce(ch, "%s", "********"), `"tg"`, `"other"`)
-	if code, _ := c.do("PUT", "/api/v1/notify", other); code == 200 {
+	if code, m := c.do("PUT", "/api/v1/notify", other); code != 200 {
+		t.Fatalf("rename: %d %v", code, m)
+	}
+	if n := e.cfg.Get().Notify; n[0].Name != "other" || n[0].Params["bot_token"] != "123:REAL" {
+		t.Fatalf("renaming must keep the token: %+v", n)
+	}
+	// With two of them it is unclear whose token is meant: clear it instead of guessing or storing the placeholder (the required field is then empty and the save is rejected)
+	two := `[{"enabled":false,"name":"a","type":"telegram","params":{"bot_token":"123:REAL","chat_id":"1"}},{"enabled":false,"name":"b","type":"telegram","params":{"bot_token":"456:REAL","chat_id":"2"}}]`
+	if code, m := c.do("PUT", "/api/v1/notify", two); code != 200 {
+		t.Fatalf("save two: %d %v", code, m)
+	}
+	if code, _ := c.do("PUT", "/api/v1/notify", replaceOnce(replaceOnce(ch, "%s", "********"), `"tg"`, `"c"`)); code == 200 {
 		t.Fatal("placeholder must not be saved as a token")
 	}
-	if n := e.cfg.Get().Notify; n[0].Params["bot_token"] != "123:REAL" {
+	if n := e.cfg.Get().Notify; len(n) != 2 || n[0].Params["bot_token"] != "123:REAL" {
 		t.Fatalf("a rejected save must not change the settings: %+v", n)
 	}
 	// The validation error names which field is at fault
