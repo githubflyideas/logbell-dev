@@ -412,7 +412,6 @@ LB_PACK("ja",{
 "Saved ports":"保存済みポート",
 "Monitored":"監視中",
 "Last poll":"最終ポーリング",
-"No data:":"データなし：",
 "Not monitored":"監視対象外",
 "Device disabled":"デバイス無効",
 "Device returned no counter":"カウンタが返されません",
@@ -1615,5 +1614,8 @@ LB_PACK("ja",{
 "No SNMP data: {1}":"SNMP データなし：{1}",
 "{1} devices without SNMP data":"SNMP データのないデバイス {1} 台",
 "Polling":"ポーリング",
-"Connection":"接続"
+"Connection":"接続",
+"Floor":"下限",
+"Surge":"急増",
+"Fall":"急減"
 });

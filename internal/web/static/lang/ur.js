@@ -412,7 +412,6 @@ LB_PACK("ur",{
 "Saved ports":"محفوظ شدہ پورٹس",
 "Monitored":"زیرِ نگرانی",
 "Last poll":"آخری پول",
-"No data:":"ڈیٹا نہیں:",
 "Not monitored":"زیرِ نگرانی نہیں",
 "Device disabled":"آلہ غیر فعال",
 "Device returned no counter":"آلے نے کاؤنٹر واپس نہیں کیا",
@@ -1615,5 +1614,8 @@ LB_PACK("ur",{
 "No SNMP data: {1}":"SNMP ڈیٹا نہیں: {1}",
 "{1} devices without SNMP data":"SNMP ڈیٹا کے بغیر {1} آلات",
 "Polling":"پولنگ",
-"Connection":"کنکشن"
+"Connection":"کنکشن",
+"Floor":"کم از کم حد",
+"Surge":"اضافہ",
+"Fall":"کمی"
 });

@@ -412,7 +412,6 @@ LB_PACK("tr",{
 "Saved ports":"Kayıtlı bağlantı noktaları",
 "Monitored":"İzleniyor",
 "Last poll":"Son sorgu",
-"No data:":"Veri yok:",
 "Not monitored":"İzlenmiyor",
 "Device disabled":"Cihaz devre dışı",
 "Device returned no counter":"Cihaz sayaç döndürmedi",
@@ -1615,5 +1614,8 @@ LB_PACK("tr",{
 "No SNMP data: {1}":"SNMP verisi yok: {1}",
 "{1} devices without SNMP data":"SNMP verisi olmayan {1} cihaz",
 "Polling":"Sorgulama",
-"Connection":"Bağlantı"
+"Connection":"Bağlantı",
+"Floor":"Alt sınır",
+"Surge":"Artış",
+"Fall":"Düşüş"
 });

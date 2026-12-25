@@ -120,12 +120,17 @@ versioning.
   the network between Logbell and the switches raised one alert for each
   of them; those that are open at the update are closed.
 - Port traffic: a port that cannot be read says "No SNMP data" instead of
-  showing its last values. The red list above the table is gone; a small
-  label opens the devices concerned, with the reason and the next
-  attempt.
-- SNMP probe editor: the device settings are in groups, one line each,
-  and the limits of a port are in a second line below it, so that the
-  table fits the page and Save and Delete stay close to the port.
+  showing its last values. The red list above the table is gone; the line
+  of the device names the reason and the next attempt, and a small label
+  at the top narrows the list to such devices.
+- Port traffic: the ports stand below their device, in rows that
+  alternate between light and tinted, with the status as a coloured
+  label. On a phone the page only shows the ports and their rates;
+  settings, and the SNMP probe page, are for a larger screen.
+- SNMP probe editor: the device has a panel of its own with its settings
+  in groups, and the limits of a port are in a second line below it, so
+  that the table fits the page and Save and Delete stay close to the
+  port. Changed rows are highlighted.
 - SNMP probe: a port whose status the device itself calls unknown is no
   longer reported as down.
 - SNMP probe: a device that does not answer is asked again after 10

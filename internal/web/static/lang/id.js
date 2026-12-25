@@ -412,7 +412,6 @@ LB_PACK("id",{
 "Saved ports":"Port tersimpan",
 "Monitored":"Dipantau",
 "Last poll":"Polling terakhir",
-"No data:":"Tidak ada data:",
 "Not monitored":"Tidak dipantau",
 "Device disabled":"Perangkat dinonaktifkan",
 "Device returned no counter":"Perangkat tidak mengembalikan penghitung",
@@ -1615,5 +1614,8 @@ LB_PACK("id",{
 "No SNMP data: {1}":"Tidak ada data SNMP: {1}",
 "{1} devices without SNMP data":"{1} perangkat tanpa data SNMP",
 "Polling":"Polling",
-"Connection":"Koneksi"
+"Connection":"Koneksi",
+"Floor":"Ambang",
+"Surge":"Naik",
+"Fall":"Turun"
 });

@@ -202,7 +202,7 @@ const { chromium } = require('playwright');
     assert.deepEqual([(await byIndex(6)).tag, await byIndex(300), await row(300).count()], ['edge', undefined, 0]);
 
     // A device that was off is switched on by ticking a port; one switched off here stays off.
-    await page.uncheck('[data-pmd="0:enabled"]');
+    await page.click('label:has([data-pmd="0:enabled"])');
     assert.match(await sum(), /The device is off/);
     await action('pmSaveAll');
     assert.equal((await saved())[0].enabled, false);

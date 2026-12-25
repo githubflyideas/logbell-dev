@@ -412,7 +412,6 @@ LB_PACK("ar",{
 "Saved ports":"المنافذ المحفوظة",
 "Monitored":"قيد المراقبة",
 "Last poll":"آخر استقصاء",
-"No data:":"لا توجد بيانات:",
 "Not monitored":"غير مراقَب",
 "Device disabled":"الجهاز معطّل",
 "Device returned no counter":"لم يُرجع الجهاز عدّاداً",
@@ -1615,5 +1614,8 @@ LB_PACK("ar",{
 "No SNMP data: {1}":"لا توجد بيانات SNMP: {1}",
 "{1} devices without SNMP data":"أجهزة بلا بيانات SNMP: {1}",
 "Polling":"الاستقصاء",
-"Connection":"الاتصال"
+"Connection":"الاتصال",
+"Floor":"الحد الأدنى",
+"Surge":"ارتفاع",
+"Fall":"انخفاض"
 });

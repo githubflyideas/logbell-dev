@@ -20,8 +20,9 @@ func TestMonitoredPortsAndRuleModeSurface(t *testing.T) {
 		"Rule matched", "Matched rule ID", "Rule run mode", "matchFieldsHtml", "matchIdsHtml", "matchModesHtml",
 		"source:m.source", "retryMatch", "Rule check failed:",
 		"loadMonitored", "renderMonitored", "monSort", "Monitored {1} ports",
-		// No bandwidth number must say why, never a bare dash.
-		"rateCell", "No data:", "No SNMP data", "Waiting for first poll", "Device returned no counter", "Unknown (not polled yet)", "monFailed",
+		// Where a rate is missing the page says why: once in the band of a
+		// device that cannot be read, otherwise in the cell or its tooltip.
+		"rateCell", "portState", "No SNMP data", "Waiting for first poll", "Device returned no counter", "Unknown (not polled yet)", "monOnlyFails", `class="band"`,
 		// Duplicate add opens the existing device; refresh cannot overlap
 		// or let a stale reply win; zero times never render as year 1.
 		"That address is already added", "pmAddrKey(x.addr,x.port)===pmAddrKey(addr,port)", "MON_LOADING", "MON_SEQ",
@@ -61,7 +62,7 @@ func TestMonitoredPortPauseSurface(t *testing.T) {
 	js := asset(t, "app.js")
 	for _, want := range []string{
 		"monTogglePause", "monBatchPause", "monBatchResume", "monBatchSetPaused",
-		"x.paused?'Resume':'Pause'", "st==='paused'?'<span class=\"hint\">Paused</span>'",
+		"x.paused?'Resume':'Pause'", "st==='paused'?'<span class=\"pst\">'+LB.tr('Paused')",
 		"rateCell(x.live,'in',true,x.devEnabled,x.lastError,x.paused)",
 		"'monBatchPause','monBatchResume'",
 	} {

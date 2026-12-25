@@ -570,22 +570,27 @@ async function main() {
         await click('Save', '.mon-form');
         await sees('#monTbl [data-click=monEvery]', '20 s');
         await page.waitForFunction(() => !document.querySelector('#monFail').hidden, null, { timeout: 30000 });
-        assert.equal(await $('#monFailPan').isVisible(), false);
-        await $('#monFailN').click();
-        await sees('#monFailPan', /timeout/);
-        await page.keyboard.press('Escape');
-        assert.equal(await $('#monFailPan').isVisible(), false);
-        await $('#monFailN').click();
-        await click('localhost', '#monFailPan');
-        assert.equal(await $('#mon_dev').inputValue(), 'localhost');
+        // The label narrows the list to such devices, and the second click shows all again.
+        await sees('#monTbl .band', /No SNMP data.*timeout/);
+        await $('#monFail').click();
+        assert.equal(await $('#mon_status').inputValue(), 'fails');
+        await sees('#monTbl .band', 'No SNMP data');
+        await $('#monFail').click();
+        assert.equal(await $('#mon_status').inputValue(), '');
         await page.selectOption('#mon_status', 'fails');
-        await sees('#monTbl', 'No SNMP data');
         const alerts = await page.evaluate(async () => (await fetch('/api/v1/alerts?limit=500')).text());
         assert.doesNotMatch(alerts, /SNMP device unreachable/);
         agent.mute(false);
         await page.waitForFunction(() => document.querySelector('#monFail').hidden, null, { timeout: 30000 });
         await page.selectOption('#mon_status', '');
-        await page.selectOption('#mon_dev', '');
+        // On a phone the page only shows: every port with its rates, no buttons and no columns to scroll to.
+        await page.setViewportSize({ width: 390, height: 844 });
+        for (const [what, seen] of [['.nm', true], ['.in', true], ['.out', true], ['.stt', true], ['.sel', false], ['[data-click=monDelPort]', false], ['[data-click=monEvery]', false]]) {
+          assert.equal(await $('#monTbl tr:not(.band) ' + what).last().isVisible(), seen, what);
+        }
+        assert.equal(await $('#sub a[href="#ports"]').isVisible(), false);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.setViewportSize({ width: 1366, height: 900 });
         const monitored = () => $('#monTbl [data-click=monDelPort]').count();
         const rows = () => page.waitForFunction(() => document.querySelectorAll('#monTbl [data-click=monDelPort]').length).then(monitored);
         const fewer = (n) => page.waitForFunction((m) => document.querySelectorAll('#monTbl [data-click=monDelPort]').length === m, n);

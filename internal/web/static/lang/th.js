@@ -412,7 +412,6 @@ LB_PACK("th",{
 "Saved ports":"พอร์ตที่บันทึกไว้",
 "Monitored":"เฝ้าระวัง",
 "Last poll":"ดึงข้อมูลล่าสุด",
-"No data:":"ไม่มีข้อมูล:",
 "Not monitored":"ไม่เฝ้าระวัง",
 "Device disabled":"อุปกรณ์ถูกปิดใช้",
 "Device returned no counter":"อุปกรณ์ไม่ส่งค่าตัวนับ",
@@ -1615,5 +1614,8 @@ LB_PACK("th",{
 "No SNMP data: {1}":"ไม่มีข้อมูล SNMP: {1}",
 "{1} devices without SNMP data":"อุปกรณ์ที่ไม่มีข้อมูล SNMP {1} เครื่อง",
 "Polling":"การดึงข้อมูล",
-"Connection":"การเชื่อมต่อ"
+"Connection":"การเชื่อมต่อ",
+"Floor":"ขั้นต่ำ",
+"Surge":"เพิ่ม",
+"Fall":"ลด"
 });

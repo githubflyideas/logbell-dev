@@ -412,7 +412,6 @@ LB_PACK("ru",{
 "Saved ports":"Сохранённые порты",
 "Monitored":"Отслеживаются",
 "Last poll":"Последний опрос",
-"No data:":"Нет данных:",
 "Not monitored":"Не отслеживается",
 "Device disabled":"Устройство отключено",
 "Device returned no counter":"Устройство не вернуло счётчик",
@@ -1615,5 +1614,8 @@ LB_PACK("ru",{
 "No SNMP data: {1}":"Нет данных SNMP: {1}",
 "{1} devices without SNMP data":"Устройств без данных SNMP: {1}",
 "Polling":"Опрос",
-"Connection":"Подключение"
+"Connection":"Подключение",
+"Floor":"Порог",
+"Surge":"Всплеск",
+"Fall":"Спад"
 });

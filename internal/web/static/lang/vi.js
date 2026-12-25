@@ -412,7 +412,6 @@ LB_PACK("vi",{
 "Saved ports":"Cổng đã lưu",
 "Monitored":"Đang giám sát",
 "Last poll":"Lần thăm dò cuối",
-"No data:":"Không có dữ liệu:",
 "Not monitored":"Không giám sát",
 "Device disabled":"Thiết bị bị tắt",
 "Device returned no counter":"Thiết bị không trả về bộ đếm",
@@ -1615,5 +1614,8 @@ LB_PACK("vi",{
 "No SNMP data: {1}":"Không có dữ liệu SNMP: {1}",
 "{1} devices without SNMP data":"{1} thiết bị không có dữ liệu SNMP",
 "Polling":"Thăm dò",
-"Connection":"Kết nối"
+"Connection":"Kết nối",
+"Floor":"Ngưỡng",
+"Surge":"Tăng",
+"Fall":"Giảm"
 });

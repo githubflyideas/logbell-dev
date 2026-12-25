@@ -412,7 +412,6 @@ LB_PACK("fr",{
 "Saved ports":"Ports enregistrés",
 "Monitored":"Surveillés",
 "Last poll":"Dernière interrogation",
-"No data:":"Pas de données :",
 "Not monitored":"Non surveillé",
 "Device disabled":"Équipement désactivé",
 "Device returned no counter":"L'équipement n'a renvoyé aucun compteur",
@@ -1615,5 +1614,8 @@ LB_PACK("fr",{
 "No SNMP data: {1}":"Pas de données SNMP : {1}",
 "{1} devices without SNMP data":"{1} équipements sans données SNMP",
 "Polling":"Interrogation",
-"Connection":"Connexion"
+"Connection":"Connexion",
+"Floor":"Plancher",
+"Surge":"Hausse",
+"Fall":"Baisse"
 });

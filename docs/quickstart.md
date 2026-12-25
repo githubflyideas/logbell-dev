@@ -135,7 +135,7 @@ How often a port is read is its **interval**, 60 seconds unless changed:
 
 - For a whole device it is set on the "SNMP probe" page. On "Port traffic", click the interval of a port to give it another one, or tick several ports and use "Batch edit": for example 10 seconds for an uplink and 5 minutes for access ports.
 - When something looks wrong, that port is read every 10 seconds until it is certain, so with the default settings a port that is down is reported after 10 to 70 seconds. This can be switched off for a device ("Recheck trouble every 10 s").
-- A device that does not answer has "No SNMP data" on "Port traffic"; the label at the top right opens the list of such devices, with the reason and the time of the next attempt. It raises no alert, unless "Alert when the device does not answer" is switched on for it on the "SNMP probe" page, for example for a core switch. It is asked again after 10 seconds and then less and less often, down to every 5 minutes; saving the device tries at once.
+- A device that does not answer has "No SNMP data" on "Port traffic", with the reason and the time of the next attempt; the label at the top right shows only such devices. It raises no alert, unless "Alert when the device does not answer" is switched on for it on the "SNMP probe" page, for example for a core switch. It is asked again after 10 seconds and then less and less often, down to every 5 minutes; saving the device tries at once.
 
 **Confirm**: the ports show their status at once and their rates within half a minute on the "Port traffic" page.
 

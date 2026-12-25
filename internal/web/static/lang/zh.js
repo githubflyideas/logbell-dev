@@ -412,7 +412,6 @@ LB_PACK("zh",{
 "Saved ports":"已保存端口",
 "Monitored":"已监控",
 "Last poll":"最近轮询",
-"No data:":"无数据：",
 "Not monitored":"未监控",
 "Device disabled":"设备已停用",
 "Device returned no counter":"设备未返回计数器",
@@ -1615,5 +1614,8 @@ LB_PACK("zh",{
 "No SNMP data: {1}":"取不到 SNMP 数据：{1}",
 "{1} devices without SNMP data":"{1} 台设备取不到数据",
 "Polling":"抓取",
-"Connection":"连接"
+"Connection":"连接",
+"Floor":"门槛",
+"Surge":"突增",
+"Fall":"突降"
 });

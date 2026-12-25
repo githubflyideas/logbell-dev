@@ -412,7 +412,6 @@ LB_PACK("ko",{
 "Saved ports":"저장된 포트",
 "Monitored":"모니터링 중",
 "Last poll":"마지막 폴링",
-"No data:":"데이터 없음:",
 "Not monitored":"모니터링 안 함",
 "Device disabled":"장치 비활성화",
 "Device returned no counter":"장치가 카운터를 반환하지 않음",
@@ -1615,5 +1614,8 @@ LB_PACK("ko",{
 "No SNMP data: {1}":"SNMP 데이터 없음: {1}",
 "{1} devices without SNMP data":"SNMP 데이터가 없는 장치 {1}대",
 "Polling":"폴링",
-"Connection":"연결"
+"Connection":"연결",
+"Floor":"하한",
+"Surge":"급증",
+"Fall":"급감"
 });

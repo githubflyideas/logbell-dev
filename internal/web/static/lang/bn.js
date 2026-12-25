@@ -412,7 +412,6 @@ LB_PACK("bn",{
 "Saved ports":"সংরক্ষিত পোর্ট",
 "Monitored":"নজরদারিতে",
 "Last poll":"সর্বশেষ পোল",
-"No data:":"তথ্য নেই:",
 "Not monitored":"নজরদারিতে নেই",
 "Device disabled":"ডিভাইস নিষ্ক্রিয়",
 "Device returned no counter":"ডিভাইস কাউন্টার ফেরত দেয়নি",
@@ -1615,5 +1614,8 @@ LB_PACK("bn",{
 "No SNMP data: {1}":"SNMP তথ্য নেই: {1}",
 "{1} devices without SNMP data":"SNMP তথ্য ছাড়া {1}টি ডিভাইস",
 "Polling":"পোলিং",
-"Connection":"সংযোগ"
+"Connection":"সংযোগ",
+"Floor":"ন্যূনতম",
+"Surge":"বৃদ্ধি",
+"Fall":"পতন"
 });

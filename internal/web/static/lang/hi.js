@@ -412,7 +412,6 @@ LB_PACK("hi",{
 "Saved ports":"सहेजे गए पोर्ट",
 "Monitored":"निगरानी में",
 "Last poll":"अंतिम पोल",
-"No data:":"कोई डेटा नहीं:",
 "Not monitored":"निगरानी में नहीं",
 "Device disabled":"डिवाइस निष्क्रिय",
 "Device returned no counter":"डिवाइस ने काउंटर नहीं लौटाया",
@@ -1615,5 +1614,8 @@ LB_PACK("hi",{
 "No SNMP data: {1}":"SNMP डेटा नहीं: {1}",
 "{1} devices without SNMP data":"SNMP डेटा के बिना {1} डिवाइस",
 "Polling":"पोलिंग",
-"Connection":"कनेक्शन"
+"Connection":"कनेक्शन",
+"Floor":"न्यूनतम",
+"Surge":"वृद्धि",
+"Fall":"गिरावट"
 });

@@ -30,7 +30,7 @@
  --fg:#e9edf3;--mut:#c3cad5;--faint:#b4bcc8;--line:#46505e;--line2:#56616f;
  --acc:#5b9bff;--acc-h:#a9c9ff;--acc-fg:#10203a;--acc-bg:rgba(91,155,255,.18);--bell:#5b9bff;
  --crit:#ff9a97;--major:#ffa940;--warn:#ffd666;--ok:#73d13d;--info:#5b9bff;--unknown:#b4bcc8;--maint:#b37feb;
- --bad:#ff7875;--bad-fg:#2a0603;--bad-bg:rgba(255,120,117,.16);--ok-bg:rgba(115,209,61,.14);--warn-bg:rgba(255,197,61,.14);--info-bg:rgba(91,155,255,.18);--major-bg:rgba(255,169,64,.14);--maint-bg:rgba(179,127,235,.16);
+ --bad:#ff8a87;--bad-fg:#2a0603;--bad-bg:rgba(255,120,117,.16);--ok-bg:rgba(115,209,61,.14);--warn-bg:rgba(255,197,61,.14);--info-bg:rgba(91,155,255,.18);--major-bg:rgba(255,169,64,.14);--maint-bg:rgba(179,127,235,.16);
  --sh1:0 1px 2px rgba(0,0,0,.35);--sh2:0 2px 8px rgba(0,0,0,.35);--sh3:0 8px 24px rgba(0,0,0,.35);
  --ring:0 0 0 3px rgba(91,155,255,.35);--scrim:rgba(0,0,0,.6);--ver:#b4bcc8;
 }
@@ -55,6 +55,8 @@
  --ring:0 0 0 3px rgba(64,150,255,.35);--scrim:rgba(0,0,0,.6);--ver:#8c8c8c;
 }
 :root{
+ --zebra:color-mix(in srgb,var(--acc) 12%,var(--card)); /* every second row */
+ --band:color-mix(in srgb,var(--acc) 26%,var(--card)); /* the line that names a device */
  /* One centered column: header, sub-navigation and main share it, so content stays centered on common screens instead of hugging the left edge. */
  --page-width:1200px;--gutter:clamp(12px,2vw,28px);
  --page-inset:max(var(--gutter),calc((100% - var(--page-width)) / 2 + var(--gutter)));
@@ -532,27 +534,43 @@ tr.hdet-row td{padding:0;background:var(--raised)}
 .mon-form .bad:empty{display:none}
 /* A changed row carries its own Save, which stays in view when the table is wider than the page. */
 .pm-acts,#pmDevs .pm-scroll th:last-child{position:sticky;right:0;text-align:right;white-space:nowrap}
-.pm-acts{background:var(--bg)}
 #pmDevs .pm-scroll td{vertical-align:middle}
 #pmDevs .pm-scroll th:last-child{z-index:2}
 #pmDevs .pm-scroll:has(.pm-acts) :is(th,td){padding-left:6px;padding-right:6px}
 #pmDevs .pm-scroll td input[type=number]{width:58px;padding-left:8px;padding-right:4px}
 #pmDevs .pm-scroll td input[data-pm$=":tag"]{width:92px}
-.pm-chg td{background:linear-gradient(var(--warn-bg),var(--warn-bg)),var(--bg)}
+/* Lists of devices and ports: solid rows, one light, one tinted, without lines between them. */
+.pm-scroll{border:1px solid var(--line2);border-radius:var(--r2);background:var(--card)}
+.pm-scroll td{border-bottom:0;vertical-align:middle}
+.pm-scroll tbody:only-child>tr:nth-child(odd)>td,#pmDevs tbody[id]:nth-of-type(odd)>tr>td,#monTbl tbody>tr:nth-child(odd)>td{background:var(--zebra)}
+.pm-scroll tbody>tr:hover>td,#pmDevs tbody[id]:hover>tr>td{background:var(--sel)}
+.pm-scroll table{border-collapse:separate;border-spacing:0}
+.pm-scroll .rate{font-size:var(--f-md);font-weight:600;font-variant-numeric:tabular-nums}
+.pm-scroll .rate-off{color:var(--warn)}
+.pst{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;background:var(--line);color:var(--fg);font-size:var(--f-sm);font-weight:550;line-height:1.5;white-space:nowrap}
+.pst-up{background:color-mix(in srgb,var(--ok) 9%,var(--card));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ok) 40%,var(--card));color:var(--ok)}
+.pst-down{background:var(--bad);color:var(--bad-fg)}
+/* Port traffic: a band names the device, its ports stand below. */
+#monTbl .band>td{background:var(--band)!important;padding:8px 14px;font-size:var(--f-md)}
+#monTbl .band .hint,#monTbl .band .txt-warn{margin-inline-start:8px;font-size:var(--f-sm)}
+#monTbl .band .hint{color:var(--fg)}
+#monTbl .band .txt-warn{display:inline-block;padding:1px 10px;border-radius:999px;background:var(--card);font-weight:600}
+#monTbl .sel{width:36px;padding-inline-start:14px}
+.chip,.chip:hover{border-radius:999px;color:var(--warn);background:var(--card)}
+.chip[aria-pressed=true]{background:var(--warn-bg);border-color:var(--warn)}
+/* The device of the editor: a panel of its own above the ports. */
+.pm-dev{display:grid;gap:var(--s3);padding:var(--s3) var(--s4);margin-bottom:var(--s3);border:1px solid var(--line2);border-radius:var(--r2);background:var(--card)}
+.pm-dev .toolbar{gap:var(--s2) var(--s4);margin:0}
+.pm-name{font-size:var(--f-lg)}
+.pm-set>b{min-width:76px;color:var(--mut);font-size:var(--f-sm)}
 /* The second line of a port: the limits of its traffic, only while it is monitored. */
-.pm-lim div{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s4)}
-.pm-lim label{display:inline-flex;align-items:center;gap:6px;color:var(--mut);font-size:var(--f-sm);white-space:nowrap}
+.pm-lim div{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s5)}
+.pm-lim div>span{display:inline-flex;align-items:center;gap:6px;color:var(--mut);font-size:var(--f-sm);white-space:nowrap}
+.pm-lim b{color:var(--fg);font-weight:550}
 #pmDevs .pm-scroll .pm-lim td{padding-top:0}
-#pmDevs .pm-scroll tbody:has(:checked)>tr:not(.pm-lim)>td{border-bottom:0;padding-bottom:var(--s2)}
+#pmDevs .pm-scroll tbody:has(:checked)>tr:not(.pm-lim)>td{padding-bottom:var(--s2)}
 #pmDevs .pm-scroll tbody:not(:has(:checked))>.pm-lim{display:none}
-.pm-set>b{min-width:72px;font-size:var(--f-sm);color:var(--mut);font-weight:600}
-/* A small label that opens a list over the page. */
-.drop{position:relative}
-.drop>summary{padding:5px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--warn);font-size:var(--f-sm);white-space:nowrap}
-.drop-pan{position:absolute;inset-inline-end:0;top:calc(100% + 6px);z-index:8;width:min(440px,calc(100vw - 48px));max-height:300px;overflow:auto;padding:var(--s3) var(--s4);border:1px solid var(--line2);border-radius:var(--r2);background:var(--card);box-shadow:var(--sh2);font-size:var(--f-sm)}
-.drop-pan p{margin:0 0 var(--s1);color:var(--mut)}
-.drop-pan ul{margin:0 0 var(--s2);padding:0;list-style:none}
-.drop-pan li{padding:5px 0;border-top:1px solid var(--line)}
+#pmDevs tbody[id].pm-chg>tr>td{background:linear-gradient(var(--warn-bg),var(--warn-bg)),var(--card)}
 .pm-chg td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
 .mon-form::backdrop{background:var(--scrim)}
 .mon-fields{display:grid;grid-template-columns:1fr 1fr;gap:0 var(--s3)}
@@ -563,9 +581,7 @@ tr.hdet-row td{padding:0;background:var(--raised)}
 .every-fast{color:var(--warn);font-size:var(--f-sm)}
 .pm-scroll th{position:sticky;top:0;background:var(--thead);z-index:1}
 #pmDevs .pm-scroll td:first-child:has([data-pm]){text-align:center}
-/* Port rows: more air between rows and a clear separator line under each
-   one. Only the vertical rhythm changes; column widths stay as they are. */
-.pm-scroll td{padding-top:12px;padding-bottom:12px;border-bottom:1px solid var(--line2)}
+.pm-scroll td{padding-top:12px;padding-bottom:12px}
 .pm-scroll th{border-bottom:1px solid var(--line2)}
 /* Hover / focus narration for the note and floor inputs. */
 .pm-tip{position:relative;display:inline-block}
@@ -603,7 +619,7 @@ table button,.acard .aa button{min-height:28px}
 
 .switch{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .switch input{position:absolute;opacity:0;width:0;height:0}
-.sw-track{width:36px;height:20px;border-radius:10px;background:var(--line-2,#c9d2c0);position:relative;transition:background .15s;flex:none}
+.sw-track{width:36px;height:20px;border-radius:10px;background:color-mix(in srgb,var(--mut) 45%,var(--card));position:relative;transition:background .15s;flex:none}
 .sw-track::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
 .switch input:checked+.sw-track{background:var(--acc,#476627)}
 .switch input:checked+.sw-track::after{left:18px}
@@ -630,9 +646,20 @@ body:has(#p-ports.on #pmActs:not([hidden])) #toasts{bottom:88px}
  #pmDevs table.cards>tbody[id]>tr{border:0;padding:0;margin:0;background:none}
  #pmDevs table.cards>tbody[id].pm-chg{background:linear-gradient(var(--warn-bg),var(--warn-bg)),var(--card);border-color:var(--warn)}
  #pmDevs table.cards .pm-lim td[colspan]{border:0;text-align:left}
- .pm-lim div{display:grid;grid-template-columns:1fr 1fr}
- .pm-lim label{display:flex;justify-content:space-between}
- .drop{position:static}.toolbar:has(>.drop){position:relative}.drop-pan{inset-inline:0;width:auto}
+ .pm-lim div{display:grid;gap:var(--s2)}
+ .pm-scroll:has(.cards){border:0;background:none}
+ /* On a phone Port traffic is for looking: one line for each port, nothing to set. The probe is set up on a computer. */
+ #sub a[href="#ports"],#monBar>:not(#mon_q),#p-monitored [data-click=loadMonitored],#monTbl>tbody:first-child>tr:first-child,#monTbl .sel,#monTbl .more,#monTbl .base,#monTbl .why{display:none}
+ #monTbl,#monTbl>tbody,#monTbl .band,#monTbl .band>td{display:block}
+ #monTbl tr:not(.band){display:grid;grid-template:"n s i" auto "n s o" auto/minmax(0,1fr) auto 76px;align-items:center}
+ #monTbl tr:nth-child(odd){background:var(--zebra)}
+ #monTbl td{padding:0 6px;white-space:normal;overflow-wrap:anywhere;background:none!important}
+ #monTbl .band{background:var(--band)}#monTbl .band>td{padding:8px 12px}
+ #monTbl .nm{grid-area:n;padding:9px 6px 9px 12px;padding-inline:12px 6px}#monTbl .nm b{font-weight:550}
+ #monTbl .stt{grid-area:s}
+ #monTbl :is(.in,.out){grid-area:i;padding-inline-end:12px;text-align:end;white-space:nowrap;line-height:1.7}#monTbl .out{grid-area:o}
+ #monTbl .in::before{content:"↓ ";color:var(--mut)}#monTbl .out::before{content:"↑ ";color:var(--mut)}
+ #p-monitored .pm-scroll{max-height:none}
 }
 
 /* Delivery log */
