@@ -391,7 +391,11 @@ func logStarted(o options, webTLS *web.WebTLSManager, firstRun bool) {
 		log.Printf("Console address for other hosts on the network: %s", strings.Join(urls[1:], "  "))
 	}
 	if firstRun {
-		log.Printf("Next: open the console and sign in as %s (the temporary password is above and must be changed); set the switches' syslog server to %s. The default rules are enabled. Alerts appear in the console only; to push them to DingTalk, Feishu or WeCom, add a channel under Monitoring > Notification channels.", o.user, syslogTarget(o.listen, lan))
+		signIn := "sign in as " + o.user
+		if o.password == "" { // generated and printed by bootstrapAdmin; one that was given is neither printed nor has to be changed
+			signIn += " (the temporary password is above and must be changed)"
+		}
+		log.Printf("Next: open the console and %s; set the switches' syslog server to %s. The default rules are enabled. Alerts appear in the console only; to push them to DingTalk, Feishu or WeCom, add a channel under Monitoring > Notification channels.", signIn, syslogTarget(o.listen, lan))
 	}
 	if webTLS.Current().Mode == "off" {
 		log.Printf("Warning: HTTPS is disabled for the web console; passwords and sessions travel in clear text. Use only on a trusted network or behind a reverse proxy")
