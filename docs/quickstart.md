@@ -131,7 +131,13 @@ The rules page flags rules that have never matched or trigger too often; check i
 
 Under "Monitor → SNMP probe", enter the switch's IP and its community (or SNMPv3 credentials under "Advanced") and choose "Add device & discover ports". Tick the ports to watch and choose "Save all changes". A single port can be saved in its own row. Logbell then alerts when a port goes down, when its traffic jumps or drops against its own average, and when the switch stops answering. "Monitor → Port traffic" shows the ports being watched; there a port can also be paused without losing its settings.
 
-**Confirm**: within a minute the ports show their status and rates on the "Port traffic" page.
+How often a port is read is its **interval**, 60 seconds unless changed:
+
+- For a whole device it is set on the "SNMP probe" page. On "Port traffic", click the interval of a port to give it another one, or tick several ports and use "Batch edit": for example 10 seconds for an uplink and 5 minutes for access ports.
+- When something looks wrong, that port is read every 10 seconds until it is certain, so with the default settings a port that is down is reported after 10 to 70 seconds. This can be switched off for a device ("Recheck trouble every 10 s").
+- A device that does not answer is asked again after 10 seconds; once it is reported as unreachable, the attempts become less frequent, down to every 5 minutes. The page says when the next one is; saving the device tries at once.
+
+**Confirm**: the ports show their status at once and their rates within half a minute on the "Port traffic" page.
 
 ## 9. Run it long-term
 

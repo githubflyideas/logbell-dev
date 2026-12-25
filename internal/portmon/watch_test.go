@@ -24,6 +24,7 @@ type labSwitch struct {
 	octets map[int]uint64
 	uptime uint64
 	silent bool
+	asked  int // requests that arrived
 }
 
 func newLabSwitch(t *testing.T, names ...string) *labSwitch {
@@ -60,6 +61,7 @@ func (s *labSwitch) serve() {
 			return
 		}
 		s.mu.Lock()
+		s.asked++
 		a := newBigAgent(0)
 		add := func(oid string, tag byte, text string, u uint64) {
 			v := mockVar{oid: oid, tag: tag, sVal: text, uVal: u}

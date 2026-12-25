@@ -1070,12 +1070,12 @@ function pmRememberDeleted(d){
  const saved=pmBase.get(d)?.device;
  const ports=(saved?.ports||d.ports||[]).map(p=>({...p}));
  if(!ports.length)return;
- pmDeleted.set(pmAddrKey(d.addr,d.port),{name:d.name,port:d.port||161,enabled:d.enabled,interval_sec:d.interval_sec,confirm:d.confirm,ports});
+ pmDeleted.set(pmAddrKey(d.addr,d.port),{name:d.name,port:d.port||161,enabled:d.enabled,interval_sec:d.interval_sec,confirm:d.confirm,quick_confirm:d.quick_confirm,ports});
 }
-const pmBare=x=>{const{has_community,has_v3_auth,has_v3_priv,last_poll,last_error,live,...cfg}=x;return cfg};
+const pmBare=x=>{const{has_community,has_v3_auth,has_v3_priv,last_poll,next_poll,last_error,live,...cfg}=x;return cfg};
 const savePorts=change=>editList('/api/v1/portmon',ds=>change(ds.map(pmBare)));
-const pmSet=['tag','min_mbps','up_pct','down_pct','abs_up_mbps','abs_down_mbps'],pmSeen=['name','alias','speed_mbps','oper_status'];
-const pmOwn=['port','community','snmp_version','v3_user','v3_auth_proto','v3_auth_pass','v3_priv_proto','v3_priv_pass','enabled','interval_sec','confirm'];
+const pmSet=['tag','interval_sec','min_mbps','up_pct','down_pct','abs_up_mbps','abs_down_mbps'],pmSeen=['name','alias','speed_mbps','oper_status'];
+const pmOwn=['port','community','snmp_version','v3_user','v3_auth_proto','v3_auth_pass','v3_priv_proto','v3_priv_pass','enabled','interval_sec','confirm','quick_confirm'];
 // A port nobody has saved yet, as discovery lists it.
 const pmNew={enabled:false,min_mbps:50,up_pct:50,down_pct:50,abs_up_mbps:0,abs_down_mbps:0};
 const pmSaved=(d,p)=>pmBase.get(d)?.ports.get(p.index);
@@ -1407,6 +1407,7 @@ function renderPortMon(){
    <label><input type="checkbox" data-pmd="${di}:enabled" ${d.enabled?'checked':''}> ${LB.tr('Enabled')}</label>
    <label>${LB.tr('Interval (s)')} <input size="4" style="width:64px" type="number" min="10" max="3600" data-pmd="${di}:interval_sec" value="${d.interval_sec||60}"></label>
    <label>${LB.tr('Confirm count')} <input size="3" style="width:56px" type="number" min="1" max="20" data-pmd="${di}:confirm" value="${d.confirm||2}"></label>
+   <label title="${esc(LB.tr('When something looks wrong, a port is read every 10 seconds until that is certain, instead of at its interval.'))}"><input type="checkbox" data-pmd="${di}:quick_confirm" ${d.quick_confirm!==false?'checked':''}> ${LB.tr('Recheck trouble every 10 s')}</label>
    <label>${LB.tr('Community')} <input type="password" size="12" style="width:120px" data-pmd="${di}:community" value="${esc(d.community||'')}" placeholder="public" title="Community (optional, blank = public)" autocomplete="off"></label>
    <label>${LB.tr('Port')} <input type="number" min="1" max="65535" size="5" style="width:72px" data-pmd="${di}:port" value="${d.port||161}"></label>
    <button data-click="pmDevAdv" data-arg="${di}">${LB.tr('Advanced')}</button>
@@ -1439,8 +1440,8 @@ function renderPortMon(){
  pmSummary(di);
 }
 function pmConfig(d,ports){
- const {id,name,addr,port,enabled,interval_sec,confirm,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps}=d;
- return {id,name,addr,port:port||161,...pmCredOf(d),enabled,interval_sec,confirm,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps,ports};
+ const {id,name,addr,port,enabled,interval_sec,confirm,quick_confirm=true,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps}=d;
+ return {id,name,addr,port:port||161,...pmCredOf(d),enabled,interval_sec,confirm,quick_confirm,default_min_mbps,default_up_pct,default_down_pct,default_abs_up_mbps,default_abs_down_mbps,ports};
 }
 // Saves the device open in the editor: 'all', 'device' for its own settings, or one port by its index.
 async function pmPut(what){
@@ -1525,7 +1526,7 @@ async function pmDiscover(d){
   }else{
    if(gone)pmDeleted.delete(pmAddrKey(addr,port));
    const nd={id:'',name:gone?.name||addr,addr,port,...cred,
-    enabled:gone?gone.enabled:true,interval_sec:gone?.interval_sec||60,confirm:gone?.confirm||2,ports};
+    enabled:gone?gone.enabled:true,interval_sec:gone?.interval_sec||60,confirm:gone?.confirm||2,quick_confirm:gone?.quick_confirm??true,ports};
    PM.push(nd);PM_EDIT=nd;
    // Keep the typed community in the form, like name and address: clearing
    // only it made delete-then-re-add silently send public and time out.
@@ -1552,7 +1553,7 @@ function rateCell(lv,dir,portEnabled,devEnabled,lastError,paused){
  else if(lv.updated_at)why='Sampled; rate after next poll';
  else why='Waiting for first poll';
  const bad=why==='SNMP poll failed'||why==='Device returned no counter';
- return '<span class="'+(bad?'bad':'hint')+'"'+(lastError?' title="'+esc(lastError)+'"':'')+'>'+LB.tr('No data:')+' '+LB.tr(why)+'</span>'}
+ return '<span class="'+(bad?'bad':'hint')+'"'+(lastError?' title="'+esc(LB.tr(lastError))+'"':'')+'>'+LB.tr('No data:')+' '+LB.tr(why)+'</span>'}
 
 // ---------- Monitored ports: flat view of saved, enabled ports, with edit/delete per row ----------
 let MON=[],MON_SORT={k:'device',dir:1},MON_ERRS=[],MON_TIMER=null,MON_LOADING=false,MON_SEQ=0;const MON_SEL=new Set();
@@ -1564,10 +1565,10 @@ async function loadMonitored(){
  if(btn){btn.disabled=true;btn.textContent='Refreshing…'}
  try{const devs=await get('/api/v1/portmon');
   if(seq!==MON_SEQ)return;
-  MON=[];MON_ERRS=devs.filter(d=>d.enabled&&d.last_error&&(d.ports||[]).some(p=>p.enabled&&!p.paused)).map(d=>(d.name||d.addr)+' ('+d.addr+'): '+d.last_error);
+  MON=[];MON_ERRS=devs.filter(d=>d.enabled&&d.last_error&&(d.ports||[]).some(p=>p.enabled&&!p.paused)).map(d=>(d.name||d.addr)+' ('+d.addr+'): '+LB.tr(d.last_error)+(monWait(d.next_poll)?' · '+LBF('next attempt in {1}',monWait(d.next_poll)):''));
   if(!MON_TIMER)MON_TIMER=setInterval(()=>{if(location.hash==='#monitored'&&!document.hidden)loadMonitored()},5000);
   for(const d of devs){const live=Object.fromEntries((d.live||[]).map(x=>[x.index,x]));
-   for(const pr of d.ports||[])if(pr.enabled)MON.push({_i:MON.length,device:d.name||d.addr,devId:d.id,addr:d.addr,devEnabled:!!d.enabled,lastError:d.last_error||'',...pr,live:live[pr.index]||{}})}
+   for(const pr of d.ports||[])if(pr.enabled)MON.push({_i:MON.length,device:d.name||d.addr,devId:d.id,addr:d.addr,devEnabled:!!d.enabled,lastError:d.last_error||'',devEvery:d.interval_sec||60,...pr,live:live[pr.index]||{}})}
   const keys=new Set(MON.map(monKey));for(const k of[...MON_SEL])if(!keys.has(k))MON_SEL.delete(k);
   renderMonitored();
  }catch(e){if(seq===MON_SEQ)$('monTbl').innerHTML='<tr><td class="hint">'+esc(e.message)+'</td></tr>'}
@@ -1579,8 +1580,17 @@ function monVal(x,k){switch(k){
  case 'status':return x.paused?0:(x.live.oper_status||x.oper_status||0);
  case 'in':return x.live.in_mbps||0;
  case 'out':return x.live.out_mbps||0;
+ case 'every':return x.interval_sec||x.devEvery;
  case 'tag':return (x.tag||'').toLowerCase();
  default:return ''}}
+const everyText=s=>s<=90||s%60?LBF('{1} s',s):s%3600?LBF('{1} min',s/60):LBF('{1} h',s/3600);
+const monWait=at=>{const s=Math.round((new Date(at)-Date.now())/1000);return !(s>0)?'':everyText(s<=90?s:Math.round(s/60)*60)};
+// How often a port is read, and when that was the last time.
+function everyCell(x,adm){
+ const own=everyText(x.interval_sec||x.devEvery),at=x.live.updated_at,on=x.devEnabled&&!x.paused,title=x.interval_sec?'Set for this port':'As set for the device';
+ const s=at?Math.max(0,Math.round((Date.now()-new Date(at))/1000)):0;
+ return (adm?'<button type="button" class="lnk'+(x.interval_sec?'':' mut')+'" data-click="monEvery" data-arg="'+x._i+'" title="'+title+'">'+own+'</button>':'<span'+(x.interval_sec?'':' class="hint"')+' title="'+title+'">'+own+'</span>')+
+  (!on||!at?'':x.live.every_sec<(x.interval_sec||x.devEvery)?'<br><span class="every-fast">'+LBF('now every {1}',everyText(x.live.every_sec))+'</span>':'<br><span class="hint">'+(s<90?LBF('{1} s ago',s):ago(at))+'</span>')}
 function renderMonitored(){
  const q=($('mon_q').value||'').trim().toLowerCase(),dev=$('mon_dev').value,st=$('mon_status').value;
  const devs=[...new Set(MON.map(x=>x.device))].sort((a,b)=>a.localeCompare(b,'zh-CN'));
@@ -1599,7 +1609,7 @@ function renderMonitored(){
   let c=(typeof va==='number'&&typeof vb==='number')?va-vb:String(va).localeCompare(String(vb),'zh-CN',{numeric:true});
   if(c===0)c=String(a.device).localeCompare(String(b.device),'zh-CN')||String(a.name).localeCompare(String(b.name),'zh-CN',{numeric:true});
   return c*MON_SORT.dir});
- $('monCount').textContent=LBF('Monitored {1} ports · {2} devices · Visible {3} · auto-refresh every 5s · updated {4}',MON.length,devs.length,rows.length,tt(new Date().toISOString()));
+ $('monCount').textContent=LBF('Monitored {1} ports · {2} devices · Visible {3} · updated {4}',MON.length,devs.length,rows.length,tt(new Date().toISOString()));
  const me=$('monErr');if(me)me.innerHTML=MON_ERRS.length?'<p class="bad">SNMP polling failed for these devices; traffic data is not updating and surge monitoring is not running:<br>'+MON_ERRS.map(esc).join('<br>')+'</p>':'';
  const th=(k,lbl)=>'<th class="sortable'+(MON_SORT.k===k?' on':'')+'" data-click="monSort" data-arg="'+k+'" title="Click to sort">'+LB.tr(lbl)+(MON_SORT.k===k?(MON_SORT.dir>0?' ▲':' ▼'):'')+'</th>';
  const adm=typeof ME!=='undefined'&&ME&&ME.role==='admin';
@@ -1607,26 +1617,28 @@ function renderMonitored(){
  for(const id of['monBatchEdit','monBatchPause','monBatchResume','monBatchDel']){const b=$(id);if(b){b.style.display=adm?'':'none';b.disabled=!selN}}
  const sn=$('monSelN');if(sn)sn.textContent=adm&&selN?LBF('{1} selected',selN):'';
  const allSel=adm&&rows.length>0&&rows.every(x=>MON_SEL.has(monKey(x)));
- $('monTbl').innerHTML='<tr>'+(adm?'<th style="width:34px"><input type="checkbox" data-change="monToggleAllSel" aria-label="Select all visible" title="Select all visible"'+(allSel?' checked':'')+'></th>':'')+th('device','Devices')+th('port','Port')+th('status','Status')+th('in','In Mbps / baseline')+th('out','Out Mbps / baseline')+th('tag','Note')+'<th>Threshold</th>'+(adm?'<th>Action</th>':'')+'</tr>'+
+ $('monTbl').innerHTML='<tr>'+(adm?'<th style="width:34px"><input type="checkbox" data-change="monToggleAllSel" aria-label="Select all visible" title="Select all visible"'+(allSel?' checked':'')+'></th>':'')+th('device','Devices')+th('port','Port')+th('status','Status')+th('in','In Mbps / baseline')+th('out','Out Mbps / baseline')+th('every','Interval')+th('tag','Note')+'<th>Threshold</th>'+(adm?'<th>Action</th>':'')+'</tr>'+
  (rows.map(x=>{const known=!!x.live.updated_at,up=known&&x.live.oper_status===1;
   return '<tr>'+(adm?'<td><input type="checkbox" data-change="monToggleSel" data-arg="'+esc(monKey(x))+'" aria-label="Select port (batch actions)"'+(MON_SEL.has(monKey(x))?' checked':'')+'></td>':'')+'<td><b>'+esc(x.device)+'</b><br><span class="hint">'+esc(x.addr)+(x.devEnabled?'':' · '+LB.tr('Device disabled'))+'</span></td>'+
   '<td>'+esc(x.name||('#'+x.index))+(x.alias?'<br><span class="hint">'+esc(x.alias)+'</span>':'')+'</td>'+
   '<td>'+(x.paused?'<span class="hint">Paused</span>':!known?'<span class="hint">Unknown (not polled yet)</span>':up?'<span class="ok">up</span>':'<span class="bad">down</span>')+'</td>'+
   '<td>'+rateCell(x.live,'in',true,x.devEnabled,x.lastError,x.paused)+'</td>'+
   '<td>'+rateCell(x.live,'out',true,x.devEnabled,x.lastError,x.paused)+'</td>'+
+  '<td class="nowrap">'+everyCell(x,adm)+'</td>'+
   '<td>'+esc(x.tag||'-')+'</td>'+
   '<td class="hint">'+LBF('Floor {1} · surge {2}%/{3}M · drop {4}%/{5}M',x.min_mbps||0,x.up_pct||0,x.abs_up_mbps||0,x.down_pct||0,x.abs_down_mbps||0)+'</td>'+
   (adm?'<td style="white-space:nowrap"><button data-click="monTogglePause" data-arg="'+x._i+'">'+(x.paused?'Resume':'Pause')+'</button> <button data-click="monEdit" data-arg="'+x._i+'">Edit</button> <button class="btn-d" data-click="monDelPort" data-arg="'+x._i+'">Delete</button></td>':'')+'</tr>'}).join('')||
-  '<tr><td colspan="9" class="hint" style="padding:18px;text-align:center">'+(MON.length?'No ports match the filter':'No monitored ports yet; tick and save them in “SNMP discovery”')+'</td></tr>')}
+  '<tr><td colspan="10" class="hint" style="padding:18px;text-align:center">'+(MON.length?'No ports match the filter':'No monitored ports yet; tick and save them in “SNMP discovery”')+'</td></tr>')}
 
 // One port, edited where it is listed. Only what was changed is sent, on top of what the server has.
-function monEdit(i){
+function monEvery(i){monEdit(i,'interval_sec')}
+function monEdit(i,field){
  const x=MON[i];if(!x)return;
  const name=x.device+' / '+(x.name||'#'+x.index);
  monForm(name,x.alias||'',x,async v=>{
   const patch=pmPick(v,x,pmSet);
   if(Object.keys(patch).length)await monBatchApply(p=>{Object.assign(p,patch)},new Set([monKey(x)]));
-  toast(LBF('Saved: {1}',name))});
+  toast(LBF('Saved: {1}',name))},field);
 }
 async function monDelPort(i){
  const x=MON[i];if(!x)return;
@@ -1675,21 +1687,33 @@ function monBatchEdit(){
   await monBatchApply(p=>{Object.assign(p,v)});toast(LBF('Batch-edited {1} ports',n))});
 }
 // The settings of a port in a dialog: those of x, or blank fields for several ports at once.
-function monForm(title,hint,x,save){
+function monForm(title,hint,x,save,field='tag'){
  const box=document.createElement('dialog');box.className='dlg mon-form';
  box.innerHTML=`<form><h3>${esc(title)}</h3>${hint?'<p>'+esc(LB.tr(hint))+'</p>':''}<div class="mon-fields">`+
-  [['tag','Note'],['min_mbps','Floor Mbps'],['up_pct','Spike %'],['abs_up_mbps','Spike Mbps'],['down_pct','Drop %'],['abs_down_mbps','Drop Mbps']].map(([k,l])=>
+  [['tag','Note'],['interval_sec','Interval'],['min_mbps','Floor Mbps'],['up_pct','Spike %'],['abs_up_mbps','Spike Mbps'],['down_pct','Drop %'],['abs_down_mbps','Drop Mbps']].map(([k,l])=>
+   k==='interval_sec'?`<label>${esc(LB.tr(l))}${monEveryField(x)}</label>`:
    `<label>${esc(LB.tr(l))}<input name="${k}" ${k==='tag'?'maxlength="200"':'type="number" min="0" step="any"'} value="${x?esc(String(x[k]||(k==='tag'?'':0))):''}"></label>`).join('')+
   `</div><p class="bad" role="alert"></p><div class="dlg-btns"><button type="button">${LB.tr('Cancel')}</button><button class="primary">${LB.tr('Save')}</button></div></form>`;
  document.body.append(box);
  const form=box.firstChild,[no,ok]=box.querySelectorAll('button');
  box.onclose=()=>box.remove();no.onclick=()=>box.close();
  form.onsubmit=async e=>{e.preventDefault();
-  const v={};for(const f of form.querySelectorAll('input'))if(x||f.value.trim()!=='')v[f.name]=f.type==='number'?Number(f.value):f.value.trim();
+  const v={};for(const f of form.querySelectorAll('[name]'))if(x||f.value.trim()!=='')v[f.name]=f.name!=='tag'?Number(f.value):f.value.trim();
   ok.disabled=true;
   try{await save(v);box.close();loadMonitored()}
   catch(err){ok.disabled=false;box.querySelector('.bad').textContent=LB.tr(err.message)}};
- box.showModal();form.elements.tag.select();
+ form.elements.interval_sec.onchange=e=>{ // the menu becomes a field for any other number of seconds
+  if(e.target.value!=='custom')return;
+  const f=document.createElement('input');
+  Object.assign(f,{name:'interval_sec',type:'number',min:10,max:3600,required:true,placeholder:LB.tr('10 to 3600 seconds')});
+  e.target.replaceWith(f);f.focus()};
+ box.showModal();const f=form.elements[field];f.focus();f.select?.();
+}
+function monEveryField(x){
+ const now=x?.interval_sec||0,steps=[10,30,60,300],o=(v,t,on)=>`<option value="${v}"${on?' selected':''}>${esc(t)}</option>`;
+ if(now&&!steps.includes(now))steps.push(now);
+ return '<select name="interval_sec">'+(x?'':o('',LB.tr('Unchanged'),1))+o(0,x?LBF('As the device ({1})',everyText(x.devEvery)):LB.tr('As the device'),x&&!now)+
+  steps.sort((a,b)=>a-b).map(s=>o(s,everyText(s),s===now)).join('')+o('custom',LB.tr('Other…'))+'</select>';
 }
 
 // ---------- History queries ----------

@@ -17,12 +17,12 @@ import (
 const goneRecheck = 10 * time.Minute
 
 // uptime reads the device's sysUpTime in hundredths of a second, 0 when it does not say.
-func uptime(ctx context.Context, client *snmpClient, timeout time.Duration) uint64 {
+func uptime(ctx context.Context, client *snmpClient, timeout time.Duration) (uint64, error) {
 	vbs, err := snmpGetBatchClient(ctx, client, []string{oidSysUpTime}, timeout)
 	if err != nil || len(vbs) == 0 || vbs[0].noVal {
-		return 0
+		return 0, err
 	}
-	return vbs[0].uVal
+	return vbs[0].uVal, nil
 }
 
 // moved compares the ports with the interface names of the device. It returns the current index of every

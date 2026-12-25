@@ -52,6 +52,9 @@ versioning.
   is sent after the restart instead of being lost.
 - A channel that refuses messages for good is reported as such, and not
   as having "failed 4 times in a row" after a single attempt.
+- A digest counts every log line once. A port that went down ten times
+  was reported with "55 hits", because the counts of overlapping windows
+  were added up.
 - History: the "No channel" mark is shown in the chosen language.
 
 ### Added
@@ -68,6 +71,16 @@ versioning.
   again to that channel alone, or to all that lack it; a message in
   several parts continues with the first missing one. Channels that have
   it already do not get it twice.
+- Port traffic: every port has its own interval, from 10 seconds to an
+  hour, for one port or for several at once; a port without one follows
+  its device as before. The page shows the interval of each port and when
+  it was last read.
+- SNMP probe: when something looks wrong, the port is read every 10
+  seconds until that is certain, and again until it is over. With the
+  default settings a port that is down is reported after 10 to 70 seconds
+  instead of up to two minutes. It can be switched off for a device, and
+  is off for devices whose confirm count was raised above two before the
+  update, because they were meant to be slow.
 - `GET /api/v1/notify/log`, `/notify/log/{id}`, `/notify/log/alerts` and
   `POST /api/v1/notify/resend`.
 - New rule: one window instead of a three-step wizard and a separate
@@ -101,6 +114,20 @@ versioning.
 
 ### Changed
 
+- SNMP probe: a device that does not answer is asked again after 10
+  seconds; once it is reported, the attempts become less frequent, down
+  to every 5 minutes, and take two small requests each. Any number of
+  devices that are down no longer delays the others. The page says when
+  the next attempt is, and saving the device tries at once.
+- SNMP probe: polls are spread over time instead of all starting in the
+  same second, and ports with different intervals share requests. A
+  change to one device no longer polls all the others.
+- SNMP probe: a counter that stands still is taken for "no traffic" only
+  after 30 seconds. Many devices bring their counters up to date only
+  every 10 to 30 seconds, and read faster than that they seemed to stop
+  and to surge in turns.
+- SNMP alerts say how long the problem was observed, such as "70s",
+  instead of the interval times the count.
 - SNMP probe editor: a ticked port is monitored. A changed port has its
   own Save and Undo in its row (Enter saves it too), the device settings
   have theirs, and "Save all changes" does everything at once. Saving

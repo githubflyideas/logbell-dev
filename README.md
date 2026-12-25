@@ -29,7 +29,7 @@ No rsyslog? Logbell receives Syslog itself (UDP/TCP 514, TLS 6514). Already have
 - **Alert** — event, field, regex, severity and device rules; "M times in N minutes"; a new rule takes one window that says what it will do and how often it would have fired in the last 24 hours; shadow mode first if you like. Every hit is recorded; a burst from one device arrives as one summary message. Rules can also tell you when it is over.
 - **Incidents** — what is broken now and since when, on one timeline. An incident closes by itself when the device logs that the port or neighbor is back.
 - **Notify** — 62 channels: DingTalk, Feishu, WeCom, Telegram, Slack, Discord, Teams, email, Webhook, PagerDuty and more. A delivery log shows every message, the alerts folded into it and the result for each channel, and sends it again to the ones that missed it.
-- **SNMP probe** — optional. Add a switch by IP, tick ports, get alerted on traffic spikes and drops; the alerts also stand among the logs of the device; pause a port any time without losing its settings. SNMPv2c and v3.
+- **SNMP probe** — optional. Add a switch by IP, tick ports, get alerted when a port goes down and on traffic spikes and drops; every port can have its own interval, from 10 seconds to an hour, and trouble is rechecked every 10 seconds; the alerts also stand among the logs of the device; pause a port any time without losing its settings. SNMPv2c and v3.
 - **Store and search** — raw archive in `data/hosts/<device IP>/<date>.log`, kept long-term; 90 days searchable in the console.
 - **Watches itself** — if it drops logs or disk writes fail, it alerts you through the same channels. Data loss is never hidden.
 

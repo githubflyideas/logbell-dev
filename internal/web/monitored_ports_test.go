@@ -25,7 +25,7 @@ func TestMonitoredPortsAndRuleModeSurface(t *testing.T) {
 		// Duplicate add opens the existing device; refresh cannot overlap
 		// or let a stale reply win; zero times never render as year 1.
 		"That address is already added", "pmAddrKey(x.addr,x.port)===pmAddrKey(addr,port)", "MON_LOADING", "MON_SEQ",
-		"auto-refresh every 5s", "Never polled", "getFullYear()<2000", "Discovering ports…",
+		"Never polled", "getFullYear()<2000", "Discovering ports…",
 	} {
 		if !strings.Contains(js, want) {
 			t.Fatalf("app.js missing %s", want)

@@ -928,6 +928,15 @@ func PollPortsAuth(ctx context.Context, addr string, cred Credentials, targets [
 	return ports, err
 }
 
+// request is what the monitor wants to know from a device.
+type request struct {
+	ports, all []PortRule     // to be read now, and all that are monitored
+	lastUp     uint64         // the uptime at the last poll, 0 when it is not known
+	failing    bool           // the device did not answer the last time
+	check      bool           // check the interface numbers in any case
+	gone       map[int]string // ports it did not have at the last check
+}
+
 // pollResult is one poll of a device by the monitor.
 type pollResult struct {
 	ports     []PortInfo
@@ -938,19 +947,34 @@ type pollResult struct {
 }
 
 // pollDevice polls the ports. After a restart of the device, or when asked, it also checks whether the numbers still belong to them.
-func pollDevice(ctx context.Context, addr string, cred Credentials, targets []PortRule, lastUp uint64, check bool, gone map[int]string, timeout time.Duration) (res pollResult, err error) {
-	err = withDevice(addr, cred, targets, timeout, func(client *snmpClient, timeout time.Duration) (err error) {
-		if res.ports, err = pollWithClient(ctx, client, targets, timeout); err != nil {
+func pollDevice(ctx context.Context, addr string, cred Credentials, q request, timeout time.Duration) (res pollResult, err error) {
+	err = withDevice(addr, cred, q.ports, timeout, func(client *snmpClient, timeout time.Duration) (err error) {
+		// The uptime is asked for first: a device that is gone is noticed after two small requests, where
+		// the ports would be asked for in smaller and smaller portions, in case it was only their number.
+		res.uptime, err = uptime(ctx, client, timeout)
+		if silent(err) && (q.lastUp > 0 || q.failing) {
+			if res.uptime, err = uptime(ctx, client, timeout); silent(err) {
+				return err
+			}
+		}
+		if res.ports, err = pollWithClient(ctx, client, q.ports, timeout); err != nil {
 			return err
 		}
-		res.uptime = uptime(ctx, client, timeout)
-		res.restarted = res.uptime < lastUp && res.uptime > 0
-		if res.named = check || res.restarted; res.named {
-			res.index = moved(ctx, client, targets, gone, timeout)
+		res.restarted = res.uptime < q.lastUp && res.uptime > 0
+		if res.named = q.check || res.restarted; res.named {
+			res.index = moved(ctx, client, q.all, q.gone, timeout)
 		}
 		return nil
 	})
 	return res, err
+}
+
+var errNoAnswer = errors.New("no SNMP answer (timeout); check that the device is on, its address, the community and firewalls")
+
+// silent reports whether an error means that nothing came back.
+func silent(err error) bool {
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout()
 }
 
 // withDevice checks the parameters and opens a socket for f.

@@ -519,6 +519,7 @@ async function main() {
         await sees('#toasts', 'Saved: ');
         await sees('#pmSum', 'Everything is saved');
         await page.fill('[data-pmd$=":interval_sec"]', '20');
+        await page.locator('[data-pmd$=":quick_confirm"]').uncheck();
         await $('[data-click=pmSaveDev]').click();
         await sees('#pmSum', 'Everything is saved');
         await $('[data-click=pmBack]').click();
@@ -541,6 +542,23 @@ async function main() {
         await page.keyboard.press('Enter');
         await sees('#monTbl', 'Floor 6 ·');
         await sees('#monTbl', 'Floor 5 ·');
+        // The interval: that of the device, one for all selected ports, and any other for a single one.
+        await sees('#monTbl [data-click=monEvery]', '20 s');
+        await $('#monBatchEdit').click();
+        await page.selectOption('.mon-form [name=interval_sec]', { label: '5 min' });
+        await click('Save', '.mon-form');
+        await sees('#monTbl [data-click=monEvery]', '5 min');
+        assert.equal(await $('#monTbl [data-click=monEvery]').filter({ hasText: '20 s' }).count(), 0);
+        await $('#monTbl [data-click=monEvery]').first().click();
+        await page.selectOption('.mon-form [name=interval_sec]', { label: 'Other…' });
+        await page.fill('.mon-form [name=interval_sec]', '45');
+        await page.keyboard.press('Enter');
+        await sees('#monTbl [data-click=monEvery]', '45 s');
+        await sees('#monTbl', /\d s ago/);
+        await $('#monTbl [data-click=monEvery]').filter({ hasText: '45 s' }).click();
+        await page.selectOption('.mon-form [name=interval_sec]', { label: 'As the device (20 s)' });
+        await click('Save', '.mon-form');
+        await sees('#monTbl [data-click=monEvery]', '20 s');
         const monitored = () => $('#monTbl [data-click=monDelPort]').count();
         const rows = () => page.waitForFunction(() => document.querySelectorAll('#monTbl [data-click=monDelPort]').length).then(monitored);
         const fewer = (n) => page.waitForFunction((m) => document.querySelectorAll('#monTbl [data-click=monDelPort]').length === m, n);

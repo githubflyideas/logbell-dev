@@ -51,10 +51,10 @@ async function seed(tempPw) {
     await s.call('PUT', '/api/v1/portmon', [
       { id: 'sw-v2c', name: 'Upgrade test switch v2c', addr: '192.0.2.10', community: 'Upgrade-Community-2026', enabled: false, interval_sec: 60, confirm: 3,
         ports: [{ index: 1, name: 'GigabitEthernet0/0/1', enabled: true, min_mbps: 10, up_pct: 200, down_pct: 80 },
-          { index: 2, name: 'GigabitEthernet0/0/2', alias: 'paused uplink', enabled: true, paused: true, min_mbps: 5, up_pct: 300, down_pct: 90 }] }, // paused (since v3.4.1)
+          { index: 2, name: 'GigabitEthernet0/0/2', alias: 'paused uplink', enabled: true, paused: true, min_mbps: 5, up_pct: 300, down_pct: 90, interval_sec: 300 }] }, // paused (since v3.4.1), own interval (since v3.8.0)
       { id: 'sw-v3', name: 'Upgrade test switch v3', addr: '192.0.2.11', snmp_version: 'v3', v3_user: 'upgrade-monitor',
         v3_auth_proto: 'sha256', v3_auth_pass: 'Upgrade-Auth-2026', v3_priv_proto: 'aes128', v3_priv_pass: 'Upgrade-Priv-2026',
-        enabled: false, interval_sec: 60, confirm: 3, ports: [] },
+        enabled: false, interval_sec: 60, confirm: 2, quick_confirm: false, ports: [] }, // quick_confirm since v3.8.0
     ]);
   } catch (e) { console.log('portmon skipped:', e.message); }
   // Alert digest (since v3.7.0): values other than the defaults. A pending digest is not left behind: it is sent after the wait.

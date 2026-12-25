@@ -542,7 +542,11 @@ tr.hdet-row td{padding:0;background:var(--raised)}
 .pm-chg td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
 .mon-form::backdrop{background:var(--scrim)}
 .mon-fields{display:grid;grid-template-columns:1fr 1fr;gap:0 var(--s3)}
-.mon-fields label:nth-child(-n+2){grid-column:1/-1}
+.mon-fields label:first-child{grid-column:1/-1}
+.mon-fields select{width:100%}
+#monTbl .lnk.mut{color:var(--mut)}
+#monTbl td.nowrap{white-space:nowrap}
+.every-fast{color:var(--warn);font-size:var(--f-sm)}
 .pm-scroll th{position:sticky;top:0;background:var(--thead);z-index:1}
 #pmDevs .pm-scroll td:first-child:has([data-pm]){text-align:center}
 /* Port rows: more air between rows and a clear separator line under each
