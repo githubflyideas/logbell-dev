@@ -4,7 +4,7 @@ All notable changes to Logbell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
-## [Unreleased]
+## [3.8.0] - 2026-12-26
 
 ### Fixed
 
