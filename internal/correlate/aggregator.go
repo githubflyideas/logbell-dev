@@ -494,7 +494,11 @@ func (b *digestBucket) add(al rules.Alert, maxSamples int) {
 		return
 	}
 	it.n++
-	it.hits += max(1, al.Count)
+	if al.New > 0 {
+		it.hits += al.New // the windows of two alerts overlap, so their counts must not be added up
+	} else {
+		it.hits += max(1, al.Count)
+	}
 	if severityRank(al.Level) > severityRank(it.level) {
 		it.level = al.Level
 	}

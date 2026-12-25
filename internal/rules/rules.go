@@ -87,8 +87,9 @@ type Rule struct {
 type Alert struct {
 	Time         time.Time       `json:"time"`
 	Rule         string          `json:"rule"`
-	Key          string          `json:"key"`   // Group key (device name/IP)
-	Count        int             `json:"count"` // Hits within the window
+	Key          string          `json:"key"`           // Group key (device name/IP)
+	Count        int             `json:"count"`         // Hits within the window
+	New          int             `json:"new,omitempty"` // Hits since the alert before, so that several alerts can be added up; 0 = not known
 	Window       string          `json:"window"`
 	Level        string          `json:"level"`
 	Message      string          `json:"message"`             // The log line that triggered the alert
@@ -310,6 +311,7 @@ type state struct {
 	hits      tally
 	samples   []sample
 	lastAlert time.Time
+	fresh     int // hits since the last alert
 }
 
 // Engine is thread-safe and can Load new rules at runtime (hot update).
@@ -585,6 +587,7 @@ func (e *Engine) ProcessWithMatches(m syslog.Message) ([]Alert, []syslog.RuleMat
 			continue
 		}
 		s.hits.add(now, time.Duration(r.Window))
+		s.fresh++
 		if len(s.samples) >= 5 {
 			s.samples = s.samples[1:]
 		}
@@ -620,9 +623,10 @@ func (e *Engine) ProcessWithMatches(m syslog.Message) ([]Alert, []syslog.RuleMat
 		}
 		s.lastAlert = now
 		msg := m
-		a := Alert{Time: now, Rule: r.Name, Key: k, Count: s.hits.n, Window: r.Window.String(),
+		a := Alert{Time: now, Rule: r.Name, Key: k, Count: s.hits.n, New: min(s.fresh, s.hits.n), Window: r.Window.String(),
 			Level: m.Level, Message: m.Raw, Samples: lines(s.samples, cut), Source: "syslog",
 			Host: m.Host, Addr: m.Source, Events: m.Events, Severity: r.Severity, Shadow: r.Mode == "shadow", Msg: &msg}
+		s.fresh = 0
 		if r.Count <= 1 && r.RatioPct == 0 { // what a rate says is not over when one port is back
 			a.Faults = m.Down()
 		}
