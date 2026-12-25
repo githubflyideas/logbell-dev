@@ -4,7 +4,7 @@
 
 **Your logs say "error." Your phone buzzes. One binary, with or without rsyslog.**
 
-<p align="center"><img src="docs/logbell-demo-20261225.gif" alt="An error log line rings the bell and buzzes a phone" width="920"></p>
+<p align="center"><img src="docs/logbell-demo-20261225-v2.gif" alt="An error log line rings the bell and buzzes a phone" width="920"></p>
 
 Switch and server logs come in, the important lines alert you at once, and every line is archived raw, per device and per day. All setup in the web console (17 languages); no config files, no separate database.
 

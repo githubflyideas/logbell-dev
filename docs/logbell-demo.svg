@@ -23,10 +23,9 @@
 <g class="mono" font-size="15.5">
  <text x="48" y="124" class="dim">10:41:02 INFO  port Gi1/0/3 up</text>
  <text x="48" y="158" class="dim">10:41:05 INFO  BGP neighbor up</text>
- <g>
-  <rect x="38" y="177" width="434" height="32" rx="8" fill="#3a1712">
-   <animate attributeName="opacity" values=".35;.35;1;1;.35" keyTimes="0;.22;.30;.88;1" dur="6s" repeatCount="indefinite"/>
-  </rect>
+ <g opacity="0">
+  <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.18;.24;.92;1" dur="6s" repeatCount="indefinite"/>
+  <rect x="38" y="177" width="434" height="32" rx="8" fill="#3a1712"/>
   <text x="48" y="198" class="err">10:41:12 ERROR port Gi1/0/7 down</text>
  </g>
  <text x="48" y="236" class="dim">10:41:15 INFO  user admin login</text>
@@ -102,7 +101,8 @@
   <animate attributeName="stroke-dashoffset" from="0" to="-44" dur="1.7s" repeatCount="indefinite"/>
  </path>
  <!-- Stream 3 (middle RED ERROR): center arc -> dead-center of funnel mouth (x=680, y=118) -->
- <path class="stream-err" d="M 484 193 C 534 148, 576 52, 630 52 C 668 52, 680 76, 680 118">
+ <path class="stream-err" opacity="0" d="M 484 193 C 534 148, 576 52, 630 52 C 668 52, 680 76, 680 118">
+  <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.30;.40;.92;1" dur="6s" repeatCount="indefinite"/>
   <animate attributeName="stroke-dashoffset" from="0" to="-46" dur="1.2s" repeatCount="indefinite"/>
  </path>
  <!-- Stream 4 (4th green): mid-low arc -> left-center of funnel mouth (x=666, y=118) -->
