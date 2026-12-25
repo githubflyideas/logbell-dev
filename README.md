@@ -36,4 +36,6 @@ No rsyslog? Logbell receives Syslog itself (UDP/TCP 514, TLS 6514). Already have
 
 [Quickstart](docs/quickstart.md) · [Languages](docs/LANGUAGES.md) · [Architecture](docs/architecture.md) · [Compatibility](COMPATIBILITY.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
-Inspired by **swatch**, the classic log watcher. Apache-2.0.
+Inspired by [swatchdog](https://github.com/ToddAtkins/swatchdog), the classic log watcher formerly known as swatch. It did one job, and did it well, for many years. Many of us learned log alerting from it. Thank you.
+
+Apache-2.0.
