@@ -3,8 +3,11 @@ package web
 import (
 	"encoding/json"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/githubflyideas/logbell/internal/portmon"
 )
 
 func fetchBackup(t *testing.T, c *client) (Backup, string) {
@@ -156,5 +159,129 @@ func TestRestoreV1BackupWithRemovedFeatures(t *testing.T) {
 	}
 	if code, _ := c.do("GET", "/api/v1/rules", ""); code != 200 {
 		t.Fatalf("console must keep working after v1 restore: %d", code)
+	}
+}
+
+const twoSwitches = `[
+ {"id":"a","name":"Core","addr":"192.0.2.10","community":"Quartz-Community","enabled":false,"interval_sec":60,"confirm":3,
+  "ports":[{"index":1,"name":"Gi0/1","tag":"uplink","enabled":true,"min_mbps":10,"up_pct":200,"down_pct":80},{"index":2,"name":"Gi0/2","enabled":true,"paused":true,"min_mbps":5,"up_pct":50,"down_pct":50}]},
+ {"id":"b","name":"Edge","addr":"192.0.2.11","snmp_version":"v3","v3_user":"mon","v3_auth_proto":"sha256","v3_auth_pass":"Quartz-Auth-1","v3_priv_proto":"aes128","v3_priv_pass":"Quartz-Priv-1","enabled":false,"interval_sec":60,"confirm":3,"ports":[]}]`
+
+func snmpEnv(t *testing.T) (*env, *client) {
+	t.Helper()
+	e := newEnv(t)
+	e.s.PortMon = portmon.New(filepath.Join(e.dir, "portmon.json"))
+	c := e.client()
+	c.login("admin", adminPass)
+	return e, c
+}
+
+// The devices polled over SNMP used to be missing from the backup: after a move every switch had to be set up again.
+func TestBackupHoldsTheSNMPDevices(t *testing.T) {
+	e, c := snmpEnv(t)
+	if code, m := c.do("PUT", "/api/v1/portmon", twoSwitches); code != 200 {
+		t.Fatalf("%d %v", code, m)
+	}
+	bk, raw := fetchBackup(t, c)
+	for _, bad := range []string{"Quartz-Community", "Quartz-Auth-1", "Quartz-Priv-1"} {
+		if strings.Contains(raw, bad) {
+			t.Fatalf("backup contains %q in clear", bad)
+		}
+	}
+	bk.Users = nil // stay signed in
+	restore := func(want int) map[string]any {
+		t.Helper()
+		body, err := json.Marshal(bk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		code, m := c.do("POST", "/api/v1/restore", string(body))
+		if code != want {
+			t.Fatalf("restore: %d %v, want %d", code, m, want)
+		}
+		return m
+	}
+	before := portConfigs(e.s.PortMon.Snapshot())
+	if code, _ := c.do("PUT", "/api/v1/portmon", `[]`); code != 200 {
+		t.Fatal(code)
+	}
+	if m := restore(200); m["portmon"] != true {
+		t.Fatalf("%v", m)
+	}
+	was, _ := json.Marshal(before)
+	now, _ := json.Marshal(portConfigs(e.s.PortMon.Snapshot()))
+	if string(was) != string(now) {
+		t.Fatalf("restored devices differ:\nwas %s\nnow %s", was, now)
+	}
+	if got := e.s.PortMon.ResolveCredentials("b", "192.0.2.11", 0, portmon.Credentials{Version: "v3"}); got.AuthPass != "Quartz-Auth-1" || got.PrivPass != "Quartz-Priv-1" {
+		t.Fatal("the SNMPv3 passwords did not survive")
+	}
+	if got := e.s.PortMon.ResolveCredentials("a", "192.0.2.10", 0, portmon.Credentials{}); got.Community != "Quartz-Community" {
+		t.Fatal("the community did not survive")
+	}
+
+	good := bk.PortMon
+	bk.PortMon = nil // a backup from before
+	restore(200)
+	if n := len(e.s.PortMon.Snapshot()); n != 2 {
+		t.Fatalf("a backup without SNMP devices must leave them alone: %d left", n)
+	}
+	bk.PortMon = []portmon.DeviceConfig{} // made while there were none
+	restore(200)
+	if n := len(e.s.PortMon.Snapshot()); n != 0 {
+		t.Fatalf("%d devices left, the backup had none", n)
+	}
+
+	// Devices that are not valid stop the restore before anything is changed.
+	rules := len(e.cfg.Get().Rules)
+	bk.Settings.Rules = bk.Settings.Rules[:1]
+	for name, bad := range map[string][]portmon.DeviceConfig{
+		"no address": {{ID: "x"}}, "same id": {good[0], {ID: "a", Addr: "192.0.2.99"}}, "same address": {good[0], {ID: "z", Addr: "192.0.2.10"}},
+	} {
+		bk.PortMon = bad
+		restore(400)
+		if len(e.cfg.Get().Rules) != rules || len(e.s.PortMon.Snapshot()) != 0 {
+			t.Fatalf("%s: a refused restore changed the configuration", name)
+		}
+	}
+}
+
+// The key of the other installation is missing: say so, and change nothing.
+func TestSNMPDevicesOfAnotherInstallation(t *testing.T) {
+	_, ca := snmpEnv(t)
+	b, cb := snmpEnv(t)
+	ca.do("PUT", "/api/v1/portmon", twoSwitches)
+	bk, _ := fetchBackup(t, ca)
+	body, _ := json.Marshal(bk)
+	code, m := cb.do("POST", "/api/v1/restore", string(body))
+	if code != 400 || !strings.Contains(m["error"].(map[string]any)["message"].(string), "secret.key") {
+		t.Fatalf("%d %v", code, m)
+	}
+	if len(b.s.PortMon.Snapshot()) != 0 {
+		t.Fatal("devices without usable credentials were taken over")
+	}
+}
+
+// A backup of many switches is larger than any other request may be.
+func TestLargeBackupRestores(t *testing.T) {
+	e, c := snmpEnv(t)
+	bk, _ := fetchBackup(t, c)
+	bk.Users = nil
+	for i := range 20 {
+		d := portmon.DeviceConfig{ID: string(rune('a' + i)), Addr: "192.0.2." + string(rune('1'+i%9)), Port: 1000 + i}
+		for p := 1; p <= 300; p++ {
+			d.Ports = append(d.Ports, portmon.PortRule{Index: p, Name: "TenGigabitEthernet1/0/1", Alias: strings.Repeat("uplink ", 20), Enabled: true})
+		}
+		bk.PortMon = append(bk.PortMon, d)
+	}
+	body, _ := json.Marshal(bk)
+	if len(body) <= maxBody {
+		t.Fatalf("only %d bytes: this does not test the limit", len(body))
+	}
+	if code, m := c.do("POST", "/api/v1/restore", string(body)); code != 200 {
+		t.Fatalf("%d %v", code, m)
+	}
+	if n := len(e.s.PortMon.Snapshot()); n != 20 {
+		t.Fatalf("%d devices", n)
 	}
 }

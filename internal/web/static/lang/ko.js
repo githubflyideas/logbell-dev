@@ -974,7 +974,7 @@ LB_PACK("ko",{
 "Run this on the target host as administrator (rsyslog must be installed). Logs queue locally while offline and are sent when the network returns.":"대상 호스트에서 관리자 권한으로 실행하세요(rsyslog 필요). 오프라인일 때 로그는 로컬에 대기하다가 네트워크가 복구되면 전송됩니다.",
 "Restart to apply. With mTLS, only devices with a valid client certificate can connect; the source identity comes from the certificate subject.":"적용하려면 다시 시작하세요. mTLS를 사용하면 유효한 클라이언트 인증서가 있는 장치만 연결할 수 있으며, 원본 식별은 인증서 주체를 따릅니다.",
 "Unrecognized-format logs are still archived and keyword-matched, but field extraction and event classification do not apply.":"형식을 인식하지 못한 로그도 보관하고 키워드로 대조하지만, 필드 추출과 이벤트 분류는 적용되지 않습니다.",
-"A backup contains rules, notification channels, receive settings and accounts (password hashes only). Restoring overwrites current configuration immediately; if accounts are included, everyone must log in again. Back up logs and audit data by directory separately.":"백업에는 규칙, 알림 채널, 수신 설정, 계정(비밀번호 해시만)이 포함됩니다. 복원하면 현재 구성을 즉시 덮어쓰며, 계정이 포함되면 모두 다시 로그인해야 합니다. 로그와 감사 데이터는 디렉터리를 따로 백업하세요.",
+"A backup contains rules, notification channels, SNMP devices, receive settings and accounts (password hashes only). Restoring overwrites current configuration immediately; if accounts are included, everyone must log in again. Back up logs and audit data by directory separately.":"백업에는 규칙, 알림 채널, SNMP 장치, 수신 설정, 계정(비밀번호 해시만)이 포함됩니다. 복원하면 현재 구성을 즉시 덮어쓰며, 계정이 포함되면 모두 다시 로그인해야 합니다. 로그와 감사 데이터는 디렉터리를 따로 백업하세요.",
 "Advanced settings…":"고급 설정…",
 "Next":"다음",
 "just now":"방금",

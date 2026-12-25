@@ -211,7 +211,11 @@ func (s *Server) protect(next http.Handler) http.Handler {
 		if act == "" {
 			act = r.Method + " " + p
 		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+		limit := int64(maxBody)
+		if p == "/api/v1/restore" {
+			limit = maxBackup
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 		if err != nil {
 			// never hand a truncated body to the handler: it could apply half a change
 			status, code, msg := http.StatusBadRequest, ErrInvalidJSON, "cannot read the request"

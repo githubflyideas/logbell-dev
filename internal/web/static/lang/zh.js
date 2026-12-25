@@ -974,7 +974,7 @@ LB_PACK("zh",{
 "Run this on the target host as administrator (rsyslog must be installed). Logs queue locally while offline and are sent when the network returns.":"在目标主机以管理员权限执行以下命令（需系统已安装 rsyslog）。断网期间本地队列缓存日志，网络恢复后自动补发。",
 "Restart to apply. With mTLS, only devices with a valid client certificate can connect; the source identity comes from the certificate subject.":"修改后需重启服务生效。启用 mTLS 后仅校验通过客户端证书的设备可接入，来源标识取自证书主体名称。",
 "Unrecognized-format logs are still archived and keyword-matched, but field extraction and event classification do not apply.":"未识别格式日志仍正常归档并支持关键字匹配，暂不支持字段提取与事件归类。",
-"A backup contains rules, notification channels, receive settings and accounts (password hashes only). Restoring overwrites current configuration immediately; if accounts are included, everyone must log in again. Back up logs and audit data by directory separately.":"备份包含规则、通知渠道、接收配置及账号信息（仅含密码哈希）。恢复将立即覆盖当前配置；若包含账号数据，所有用户需重新登录。日志与审计数据请按目录另行备份。",
+"A backup contains rules, notification channels, SNMP devices, receive settings and accounts (password hashes only). Restoring overwrites current configuration immediately; if accounts are included, everyone must log in again. Back up logs and audit data by directory separately.":"备份包含规则、通知渠道、SNMP 设备、接收配置及账号信息（仅含密码哈希）。恢复将立即覆盖当前配置；若包含账号数据，所有用户需重新登录。日志与审计数据请按目录另行备份。",
 "Advanced settings…":"高级设置…",
 "Next":"下一步",
 "just now":"刚刚",

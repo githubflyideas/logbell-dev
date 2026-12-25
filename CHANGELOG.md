@@ -26,6 +26,9 @@ versioning.
 - SNMP probe: after a device restarts, ports are followed by name when
   their numbers changed; a counter that was reset is no longer reported
   as traffic; the alerts of a port that is paused or removed end.
+- A settings backup contains the SNMP devices with their ports and
+  limits, and restoring it brings them back. Backups made up to 3.7.2 do
+  not have them and leave the devices alone when restored.
 - History search returns the same results on every page and in every
   weekly database file.
 - A source that is silent is noticed however many sources there are.

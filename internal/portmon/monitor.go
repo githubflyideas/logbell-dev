@@ -238,18 +238,9 @@ func (m *Monitor) Load() error {
 	if err := json.Unmarshal(b, &devs); err != nil {
 		return err
 	}
-	box, err := m.sealer()
+	plain, err := m.unseal(devs)
 	if err != nil {
 		return err
-	}
-	plain := false
-	for i := range devs {
-		if err := credentials(&devs[i], func(v string) (string, error) {
-			plain = plain || (v != "" && !secret.Sealed(v))
-			return box.Open(v)
-		}); err != nil {
-			return fmt.Errorf("SNMP credentials of switch %s: %w", devs[i].Addr, err)
-		}
 	}
 	// Older builds could save the same switch twice (slow page refresh,
 	// operator added it again). Merge duplicates by address before
@@ -458,14 +449,9 @@ func validateDevices(devs []DeviceConfig) error {
 // write persists devs atomically with every credential sealed; devs itself
 // keeps the plaintext the poller uses. The caller holds saveMu.
 func (m *Monitor) write(devs []DeviceConfig) error {
-	box, err := m.sealer()
+	sealed, err := m.seal(devs)
 	if err != nil {
 		return err
-	}
-	sealed := make([]DeviceConfig, len(devs))
-	for i, d := range devs {
-		_ = credentials(&d, func(v string) (string, error) { return box.Seal(v), nil }) // Seal cannot fail, so neither can this
-		sealed[i] = d
 	}
 	b, err := json.MarshalIndent(sealed, "", "  ")
 	if err != nil {

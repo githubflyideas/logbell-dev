@@ -329,8 +329,10 @@ func (s *Server) Handler() http.Handler {
 
 const maxBody = 1 << 20
 
-func decode(w http.ResponseWriter, r *http.Request, v any) bool {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
+func decode(w http.ResponseWriter, r *http.Request, v any) bool { return decodeUpTo(w, r, v, maxBody) }
+
+func decodeUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(v); err != nil {
 		jsonErr(w, http.StatusBadRequest, ErrInvalidJSON, "malformed request: "+err.Error())
 		return false
 	}

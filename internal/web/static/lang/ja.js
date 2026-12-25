@@ -974,7 +974,7 @@ LB_PACK("ja",{
 "Run this on the target host as administrator (rsyslog must be installed). Logs queue locally while offline and are sent when the network returns.":"対象ホストで管理者として実行してください（rsyslog が必要）。オフライン中はローカルにキューされ、復旧後に送信されます。",
 "Restart to apply. With mTLS, only devices with a valid client certificate can connect; the source identity comes from the certificate subject.":"再起動で適用されます。mTLS 有効時は有効なクライアント証明書の機器のみ接続でき、送信元は証明書の主体名です。",
 "Unrecognized-format logs are still archived and keyword-matched, but field extraction and event classification do not apply.":"未識別形式のログもアーカイブとキーワード一致は行われますが、フィールド抽出とイベント分類は対象外です。",
-"A backup contains rules, notification channels, receive settings and accounts (password hashes only). Restoring overwrites current configuration immediately; if accounts are included, everyone must log in again. Back up logs and audit data by directory separately.":"バックアップにはルール、通知チャネル、受信設定、アカウント（パスワードハッシュのみ）が含まれます。復元すると現在の設定が直ちに上書きされます。アカウント情報が含まれる場合、全員の再ログインが必要です。ログと監査データはディレクトリごとに別途バックアップしてください。",
+"A backup contains rules, notification channels, SNMP devices, receive settings and accounts (password hashes only). Restoring overwrites current configuration immediately; if accounts are included, everyone must log in again. Back up logs and audit data by directory separately.":"バックアップにはルール、通知チャネル、SNMP デバイス、受信設定、アカウント（パスワードハッシュのみ）が含まれます。復元すると現在の設定が直ちに上書きされます。アカウント情報が含まれる場合、全員の再ログインが必要です。ログと監査データはディレクトリごとに別途バックアップしてください。",
 "Advanced settings…":"詳細設定…",
 "Next":"次へ",
 "just now":"たった今",

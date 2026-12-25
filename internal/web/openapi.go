@@ -77,7 +77,7 @@ var apiRoutes = []apiRoute{
 	{"GET", "/api/v1/portmon", "SNMP probe devices (community and v3 passwords masked) and live rates", "admin"},
 	{"PUT", "/api/v1/portmon", "Replace SNMP probe configuration (masked secrets keep the saved ones); a port with paused:true keeps its settings but is not polled and does not alert until resumed. If-Match as for rules", "admin"},
 	{"POST", "/api/v1/portmon/discover", "Discover switch interfaces via SNMPv2c/v3 (addr, port default 161, community, or v3 user/auth/priv when a username is given, optional id)", "admin"},
-	{"GET", "/api/v1/backup", "Download a settings backup (including accounts)", "admin"},
+	{"GET", "/api/v1/backup", "Download a settings backup (including accounts and SNMP devices)", "admin"},
 	{"POST", "/api/v1/restore", "Restore from a backup", "admin"},
 }
 
