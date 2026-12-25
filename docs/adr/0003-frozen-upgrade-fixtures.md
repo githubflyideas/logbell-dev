@@ -8,7 +8,7 @@ The worst failure for an operator is an upgrade that loses rules, accounts or hi
 
 ## Decision
 
-After each release, commit the data directory that release itself produced, plus what its API showed (`cmd/logbell/testdata/upgrade/<version>/`). `TestUpgradeFromReleases` opens every fixture with the current code and requires every record and field to survive. Fixtures are frozen: when old data stops loading, the code changes, not the fixture. A change to a fixture or a comparison rule goes in its own commit with its own review. The release pipeline refuses a tag when the previous release has no fixture.
+After each release, commit the data directory that release itself produced, plus what its API showed (`cmd/logbell/testdata/upgrade/<version>/`). `TestUpgradeFromReleases` opens every fixture with the current code and requires every record and field to survive. Fixtures are frozen: when old data stops loading, the code changes, not the fixture. A change to a fixture or a comparison rule goes in its own commit with its own review. The gate fails when the previous release has no fixture.
 
 ## Consequences
 

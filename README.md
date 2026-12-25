@@ -19,7 +19,7 @@ sudo setcap cap_net_bind_service=+ep ./logbell   # allow port 514
 ./logbell
 ```
 
-Open `https://localhost:8080`, log in as `admin` with the temporary password printed at startup, point your switches' Syslog here. Seven key rules are on by default. Full steps: [quickstart](docs/quickstart.md).
+Open `https://localhost:8080`, log in as `admin` with the temporary password printed at startup, point your switches' Syslog here. Rules for the key faults are on by default. Full steps: [quickstart](docs/quickstart.md).
 
 No rsyslog? Logbell receives Syslog itself (UDP/TCP 514, TLS 6514). Already have rsyslog writing to disk? It can tail those files instead. It does not replace local rsyslog/journald or forward to a SIEM.
 

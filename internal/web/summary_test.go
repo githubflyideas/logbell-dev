@@ -24,7 +24,7 @@ func TestRuleSummaryEndpoint(t *testing.T) {
 		{`{"rule":{"name":"Ratio","ratio_pct":5,"ratio_min":20,"window":"5m"}}`,
 			[]string{"at least 5%", "at least 20 entries"}},
 		{`{"rule":{"name":"Regex","match":"(?i)down","exclude":"test","hosts":["sw1"]}}`,
-			[]string{"text matches regex (?i)down", "excluding matches of test", "only devices sw1"}},
+			[]string{"text matches regex (?i)down", "excluding logs that match test", "only devices sw1"}},
 		{`{"rule":{"name":"Absence","events":["reboot"],"absent":"26h"}}`,
 			[]string{"more than 26 hours without recurring"}},
 	}
@@ -34,6 +34,9 @@ func TestRuleSummaryEndpoint(t *testing.T) {
 			t.Fatalf("summary: %d %v", code, m)
 		}
 		got, _ := m["summary"].(string)
+		if parts, _ := m["parts"].([]any); len(parts) != strings.Count(got, "; ")+1 {
+			t.Errorf("summary=%q does not match the phrases for the console: %v", got, m["parts"])
+		}
 		for _, w := range tc.want {
 			if !strings.Contains(got, w) {
 				t.Errorf("summary=%q is missing %q", got, w)

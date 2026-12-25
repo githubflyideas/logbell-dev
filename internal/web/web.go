@@ -434,7 +434,7 @@ func (s *Server) ruleSummary(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	writeJSON(w, map[string]any{"summary": rules.Summary(req.Rule)})
+	writeJSON(w, map[string]any{"summary": rules.Summary(req.Rule), "parts": rules.Explain(req.Rule)})
 }
 
 // suggestRule splits one log line into tickable candidate conditions for "create rule from this log". Parse only; it reads and writes no data.

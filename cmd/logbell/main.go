@@ -303,7 +303,7 @@ func bootstrapAdmin(o options, users *auth.Store, aud *audit.Log) error {
 			log.Printf("Created initial administrator %s", o.user)
 		}
 	case o.explicit["user"] || o.explicit["password"]:
-		log.Printf("Note: accounts already exist, so -user and -password apply only on first start and are ignored; see the README to recover a forgotten password")
+		log.Printf("Note: accounts already exist, so -user and -password apply only on first start and are ignored; see the quickstart guide to recover a forgotten password")
 	}
 	return nil
 }

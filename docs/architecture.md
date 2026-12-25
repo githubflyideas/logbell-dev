@@ -46,7 +46,7 @@ Dependencies point one way; nothing under `internal/` imports `cmd`. Direct thir
 
 ## Where state lives
 
-See the README's "Data directory". In short: configuration in `settings.json` (credentials encrypted with `secret.key`), accounts in `users.json`, audit in `audit.jsonl`, alerts in `logbell.db`, logs in `logs/`, raw lines in `hosts/`. JSON files are written atomically (temporary file, fsync, rename).
+Everything is in the data directory (`-data`, default `data/`): configuration in `settings.json` and SNMP devices in `portmon.json` (credentials encrypted with `secret.key`), accounts in `users.json`, audit in `audit.jsonl`, alerts in `logbell.db`, logs in `logs/`, raw lines in `hosts/`. JSON files are written atomically (temporary file, fsync, rename).
 
 ## Failure behaviour
 

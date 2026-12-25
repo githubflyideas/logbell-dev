@@ -19,6 +19,17 @@ func reopen(t *testing.T, path string) *Log {
 	return l
 }
 
+// openBroken opens a log that should fail its check. It is usable all the same, so it holds the
+// file, and Windows does not let go of a directory with an open file in it.
+func openBroken(t *testing.T, path string) error {
+	t.Helper()
+	l, err := Open(filepath.Dir(path))
+	if l != nil {
+		l.Close()
+	}
+	return err
+}
+
 // A power failure can cut the last record short. The next one used to be written onto the
 // fragment, and the log failed verification from then on, through every restart.
 func TestARecordCutShortDoesNotBreakTheChain(t *testing.T) {
@@ -79,12 +90,12 @@ func TestAFragmentWrittenOverByAnOlderVersionIsIgnored(t *testing.T) {
 	l.Close()
 	// Tampering is still found in such a line, and a line without any record in it is still refused.
 	write(strings.Replace(strings.Join(lines, ""), `"action":"action 3"`, `"action":"nothing"`, 1))
-	if _, err := Open(filepath.Dir(path)); err == nil {
+	if err := openBroken(t, path); err == nil {
 		t.Fatal("an altered record behind a fragment must be found")
 	}
 	lines[2] = "garbage\n"
 	write(strings.Join(lines, ""))
-	if _, err := Open(filepath.Dir(path)); err == nil || !strings.Contains(err.Error(), "line 3") {
+	if err := openBroken(t, path); err == nil || !strings.Contains(err.Error(), "line 3") {
 		t.Fatalf("garbage must be found: %v", err)
 	}
 }

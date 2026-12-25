@@ -447,7 +447,7 @@ function renderEv(){const q=$('r_evq').value.trim().toLowerCase();
  $('r_evsel').innerHTML=[...EVSEL].map(id=>`<span class="chip">${esc(evName(id))} <a href="#" data-click="evDel" data-arg="${id}">×</a></span>`).join('')||'<span class="hint">None selected (any event)</span>';
  $('r_evkw').innerHTML=[...EVSEL].map(id=>{const k=evKw(id);return k?'<div><b>'+esc(evName(id))+': </b><code>'+esc(k)+'</code></div>':''}).filter(Boolean).join('');
  $('r_evp').innerHTML=CAT.groups.map(g=>{const es=CAT.events.filter(e=>e.group===g&&(!q||(e.name+e.id+(e.hint||'')+(e.keywords||'')).toLowerCase().includes(q)));
-  return es.length?`<h4>${esc(g)}</h4>`+es.map(e=>`<label title="${esc((e.hint?LB.tr(e.hint):'')+(e.keywords?'\n'+LB.tr('Matched by:')+' '+e.keywords:''))}"><input type="checkbox" ${EVSEL.has(e.id)?'checked':''} data-change="evToggle" data-arg="${e.id}">${esc(e.name)}</label>`).join(''):''}).join('')}
+  return es.length?`<h3>${esc(g)}</h3>`+es.map(e=>`<label title="${esc((e.hint?LB.tr(e.hint):'')+(e.keywords?'\n'+LB.tr('Matched by:')+' '+e.keywords:''))}"><input type="checkbox" ${EVSEL.has(e.id)?'checked':''} data-change="evToggle" data-arg="${e.id}">${esc(e.name)}</label>`).join(''):''}).join('')}
 function opOpts(v){return Object.entries(CAT.ops).map(([k,n])=>`<option value="${k}" ${k===v?'selected':''}>${n}</option>`).join('')}
 function addCond(c={field:'',op:'contains',value:''}){const d=document.createElement('div');d.className='crow';
  d.innerHTML=`<input class="cf" list="fieldList" placeholder="Field" value="${esc(c.field)}"><select class="co">${opOpts(c.op)}</select><input class="cv" placeholder="Value" value="${esc(c.value||'')}"><button type="button" data-click="removeParent">×</button>`;
@@ -469,7 +469,9 @@ async function editRule(i,preset){await catalog();EDIT=i<0?null:structuredClone(
  $('r_base').innerHTML='<option value="">All logs in group</option>'+(base.includes(',')?`<option value="${esc(base)}">${x.ratio_base.map(b=>esc(LB.tr(evName(b)))).join(' + ')}</option>`:'')+CAT.events.map(e=>`<option value="${e.id}" >${esc(LB.tr(e.name))}</option>`).join('');
  $('r_base').value=base;modeVis();stateVis();
  $('r_group').value=x.group_by||'host';$('r_gf').value=(x.group_fields||[]).join(', ');$('r_cool').value=x.cooldown||'0s';$('r_absent').value=x.absent||'';$('r_up').checked=!!x.notify_recovery;dlgRule.showModal();refreshSummary()}
-async function refreshSummary(){try{const r=ruleFromEditor();r.name=r.name||'Rule';const d=await send('POST','/api/v1/rules/summary',{rule:r});$('r_summary').textContent=d.summary}catch(e){$('r_summary').textContent=''}}
+async function refreshSummary(){try{const r=ruleFromEditor();r.name=r.name||'Rule';const d=await send('POST','/api/v1/rules/summary',{rule:r});$('r_summary').textContent=d.parts.map(inWords).join(/zh|ja/.test(LB.lang)?'\uff1b':'; ')}catch(e){$('r_summary').textContent=''}}
+// inWords puts one phrase of the description into the chosen language, see rules.Phrase.
+function inWords(p){return typeof p==='string'?p:p.f?LB.tr(FIELDS[p.f]||p.f):LBF(p.t,...(p.a||[]).map(inWords))}
 function ruleFromEditor(){const v=id=>$(id).value.trim(),list=id=>v(id)?v(id).split(/[,\uff0c\s]+/).filter(Boolean):undefined;
  const conds=[...document.querySelectorAll('#r_conds .crow')].map(d=>({field:d.querySelector('.cf').value.trim(),op:d.querySelector('.co').value,value:d.querySelector('.cv').value.trim()})).filter(c=>c.field);
  const r={enabled:$('r_state').value!=='off',mode:($('r_state').value==='shadow'||$('r_state').value==='drop')?$('r_state').value:undefined,severity:v('r_level'),name:v('r_name'),events:EVSEL.size?[...EVSEL]:undefined,
@@ -546,7 +548,7 @@ function wizEv(){const q=$('wz_q').value.trim().toLowerCase();
  $('wz_sel').innerHTML=[...WSEL].map(id=>`<span class="chip">${esc(evName(id))} <a href="#" data-click="wizDel" data-arg="${id}">×</a></span>`).join('')||'<span class="hint">No built-in event selected (you can enter custom keywords below)</span>';
  $('wz_evkw').innerHTML=[...WSEL].map(id=>{const k=evKw(id);return k?'<div><b>'+esc(evName(id))+': </b><code>'+esc(k)+'</code></div>':''}).filter(Boolean).join('');
  $('wz_evp').innerHTML=CAT.groups.map(g=>{const es=CAT.events.filter(e=>e.group===g&&(!q||(e.name+e.id+(e.hint||'')+(e.keywords||'')).toLowerCase().includes(q)));
-  return es.length?`<h4>${esc(g)}</h4>`+es.map(e=>`<label title="${esc((e.hint?LB.tr(e.hint):'')+(e.keywords?'\n'+LB.tr('Matched by:')+' '+e.keywords:''))}"><input type="checkbox" ${WSEL.has(e.id)?'checked':''} data-change="wizTog" data-arg="${e.id}">${esc(e.name)}</label>`).join(''):''}).join('')}
+  return es.length?`<h3>${esc(g)}</h3>`+es.map(e=>`<label title="${esc((e.hint?LB.tr(e.hint):'')+(e.keywords?'\n'+LB.tr('Matched by:')+' '+e.keywords:''))}"><input type="checkbox" ${WSEL.has(e.id)?'checked':''} data-change="wizTog" data-arg="${e.id}">${esc(e.name)}</label>`).join(''):''}).join('')}
 function wizShow(){[1,2,3].forEach(i=>$('wz'+i).style.display=i===WZ?'':'none');$('wz_step').textContent=LBF('(step {1} of 3)',WZ);
  $('wz_back').style.display=WZ>1?'':'none';$('wz_next').textContent=WZ===3?'Save and enable':'Next'}
 function wizRule(){const[c,w]=$('wz_cnt').value.split('/');
@@ -1556,7 +1558,10 @@ function cardify(){document.querySelectorAll('table').forEach(t=>{
 function a11yFix(){
  document.querySelectorAll('.scroll:not([tabindex])').forEach(e=>{e.tabIndex=0;e.setAttribute('role','region');if(!e.getAttribute('aria-label'))e.setAttribute('aria-label',T('Scrollable table'))});
  document.querySelectorAll('th:empty').forEach(e=>{const s=document.createElement('span');s.className='sr';s.textContent=T('Action');e.append(s)});
- document.querySelectorAll('label:not([for])').forEach(l=>{if(l.querySelector('input,select,textarea'))return;const n=l.nextElementSibling,c=n&&n.querySelector('input:not([type=hidden]),select,textarea');
+ const field='input:not([type=hidden]),select,textarea';
+ document.querySelectorAll('label:not([for])').forEach(l=>{if(l.querySelector('input,select,textarea'))return;const n=l.nextElementSibling;
+  if(n&&n.id&&n.matches(field)){l.htmlFor=n.id;return} // the field itself follows: a click on its name focuses it, too
+  const c=n&&n.querySelector(field);
   if(c&&l.textContent.trim()&&!c.getAttribute('aria-label')&&!(c.labels&&c.labels.length))c.setAttribute('aria-label',l.textContent.trim())});
  document.querySelectorAll('input:not([type=hidden]):not([aria-label]):not([aria-labelledby]),select:not([aria-label]):not([aria-labelledby]),textarea:not([aria-label]):not([aria-labelledby])').forEach(e=>{
   if(e.labels&&e.labels.length)return;

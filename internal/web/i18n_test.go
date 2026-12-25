@@ -4,14 +4,17 @@ import (
 	"encoding/json"
 	"html"
 	"io/fs"
+	"os"
 	"os/exec"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/githubflyideas/logbell/internal/auth"
+	"github.com/githubflyideas/logbell/internal/rules"
 	"github.com/githubflyideas/logbell/internal/settings"
 	"github.com/githubflyideas/logbell/internal/syslog"
 )
@@ -263,5 +266,84 @@ func TestNoHardcodedChineseInConsole(t *testing.T) {
 	js = regexp.MustCompile(`const LANGS=\{[^}]*\}`).ReplaceAllString(js, "")
 	if m := han.FindString(js); m != "" {
 		t.Errorf("i18n.js contains hardcoded Chinese %q outside the language names", m)
+	}
+}
+
+// The description of a rule is put together from phrases by the server and translated by the console.
+func TestEveryRuleDescriptionIsTranslated(t *testing.T) {
+	src, err := os.ReadFile("../rules/summary.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	word := regexp.MustCompile(`[A-Za-z]{2}`)
+	var keys []string
+	for _, m := range regexp.MustCompile(`"((?:[^"\\\n]|\\.)*\{1\}(?:[^"\\\n]|\\.)*)"|say\("((?:[^"\\\n]|\\.)*)"`).FindAllStringSubmatch(string(src), -1) {
+		if k := m[1] + m[2]; word.MatchString(k) {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) < 30 {
+		t.Fatalf("only %d phrases found; the pattern must be out of date", len(keys))
+	}
+	for _, op := range rules.Ops {
+		keys = append(keys, op)
+	}
+	needKeys(t, "a rule description", append(keys, "Critical", "Warning", "Info"))
+}
+
+// The same phrases in English must read like the summary of the API, and in another language hold no English.
+func TestRuleDescriptionInTheConsole(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	max := 3
+	r := rules.Rule{Events: []string{"port_down", "bgp_down"}, Exclude: "test", MaxSeverity: &max, GroupFields: []string{"interface"},
+		Conds: []rules.Cond{{Field: "neighbor", Op: "eq", Value: "10.0.0.1"}, {Field: "my_field", Op: "exists"}},
+		Count: 3, Window: rules.Duration(10 * time.Minute), Cooldown: rules.Duration(90 * time.Minute), Severity: "critical", NotifyUp: true}
+	parts, err := json.Marshal(rules.Explain(r))
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := asset(t, "app.js")
+	line := func(start string) string {
+		_, rest, ok := strings.Cut(js, "\n"+start)
+		if !ok {
+			t.Fatalf("app.js has no %q", start)
+		}
+		end := "\n"
+		if strings.HasPrefix(start, "const FIELDS") {
+			end = "};"
+		}
+		body, _, _ := strings.Cut(rest, end)
+		return start + body + strings.TrimSpace(end)
+	}
+	say := func(lang string) string {
+		probe := `const fs=require('fs'),vm=require('vm'),noop=()=>{};
+const window={alert:noop,confirm:noop};
+const ctx={window,localStorage:{getItem:()=>'` + lang + `',setItem:noop},
+ document:{write:noop,documentElement:{dataset:{}},readyState:'loading',addEventListener:noop,querySelectorAll:()=>[]},MutationObserver:class{observe(){}takeRecords(){}}};
+vm.createContext(ctx);vm.runInContext(fs.readFileSync('static/i18n.js','utf8'),ctx);ctx.LB=window.LB;ctx.LB_PACK=window.LB_PACK;ctx.LBF=(k,...a)=>window.LB.f(k,...a);
+if('` + lang + `'!=='en')vm.runInContext(fs.readFileSync('static/lang/` + lang + `.js','utf8'),ctx);
+vm.runInContext(process.argv[1]+';out=JSON.parse(process_parts).map(inWords).join("; ")',Object.assign(ctx,{process_parts:process.argv[2]}));
+console.log(ctx.out);`
+		out, err := exec.Command(node, "-e", probe, line("const FIELDS=")+"\n"+line("function inWords("), string(parts)).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if got, want := say("en"), rules.Summary(r); strings.ReplaceAll(got, "Neighbor", "neighbor") != want {
+		t.Errorf("English:\ngot  %s\nwant %s", got, want)
+	}
+	zh := say("zh")
+	for _, keep := range []string{"10.0.0.1", "my_field", "test"} { // typed by the operator
+		if !strings.Contains(zh, keep) {
+			t.Errorf("%q is gone from %s", keep, zh)
+		}
+		zh = strings.ReplaceAll(zh, keep, "")
+	}
+	if m := regexp.MustCompile(`[A-Za-z]{2,}`).FindAllString(strings.NewReplacer("down", "", "BGP", "").Replace(zh), -1); len(m) > 0 {
+		t.Errorf("English left in the Chinese description: %q in %s", m, zh)
 	}
 }

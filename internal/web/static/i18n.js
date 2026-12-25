@@ -32,7 +32,7 @@ function tr(s){
  return s;
 }
 function f(key,...args){const e=lookup(key),s=(e===null?key:e).replace(/\{(\d+)\}/g,(m,n)=>n>0&&n<=args.length?String(args[n-1]):m);
- return e===null?s.replace(/(^|[^\d.,])1 (default rule|day|device|port|problem|rule|channel|alert)s( are)?\b/g,(m,a,w,are)=>a+'1 '+w+(are?' is':'')):s} // English only: "1 port", not "1 ports"
+ return e===null?s.replace(/(^|[^\d.,])1 (default rule|day|device|port|problem|rule|channel|alert|hour|minute|second)s( are)?\b/g,(m,a,w,are)=>a+'1 '+w+(are?' is':'')):s} // English only: "1 port", not "1 ports"
 
 const orig=new WeakMap(); // text node -> English source
 const SKIP=/^(SCRIPT|STYLE|CODE|PRE|TEXTAREA)$/;

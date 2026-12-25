@@ -12,8 +12,9 @@ versioning.
   alert rules with the new one when the rules page had not been opened
   yet. Rules, notification channels and SNMP devices are now changed on
   top of what the server has, so two administrators cannot undo each
-  other's work. Update before creating rules from logs. Rules that were
-  lost can be put back with one click under "Common rules".
+  other's work. Before the update, open the rules page once before you
+  create a rule from a log. Rules that were lost can be put back with
+  one click under "Common rules".
 - The raw archive no longer loses lines around midnight and when a disk
   write fails: a daily file is compressed only once it is complete, and
   the original is removed only after the compressed copy was verified.
@@ -31,6 +32,10 @@ versioning.
 - The live stream stops as soon as the login ends.
 - The console says when it cannot reach the server instead of showing
   old numbers, and loads what it missed after reconnecting.
+- The description of a rule is shown in the chosen language, and says
+  whether the rule also notifies when it is over.
+- The fields of the change-password form and of the rule editor are
+  named for screen readers.
 
 ### Added
 
@@ -40,13 +45,15 @@ versioning.
 - An incident ends by itself when the device logs that the port,
   neighbor or other fault is over. A rule can also notify about that
   ("Also notify when it is over"); new installations do so for BGP and
-  OSPF / IS-IS neighbors.
+  OSPF / IS-IS neighbors. An incident that nothing can end closes after
+  24 hours without another alert, and one whose recovery was never
+  logged after 7 days. This includes those left open by 3.7.
 - SNMP port alerts are also recorded as logs of the device (module
   `SNMP`), in the live stream, in the history and in the filter by
   device. They do not count as a sign of life of a silent log source.
 - `GET /api/v1/incidents` takes `since`. `PUT` of rules, channels and
   SNMP devices accepts `If-Match` and answers 412 when the list was
-  changed since it was read.
+  changed since it was read. The rule summary also returns its `parts`.
 
 ### Changed
 
