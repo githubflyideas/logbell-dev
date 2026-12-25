@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 var (
@@ -18,6 +19,36 @@ var (
 		`x?gei|ge|xe|et|ae|irb|ethernet|port` +
 		`)[-_ ]?(\d+(?:[/:.]\d+)*)\b`)
 )
+
+// mayNameIface says quickly that reIface cannot match, which holds for most lines: a port name is one of a few words directly before a number,
+// with at most one separator between them. The words are told by their last two letters.
+func mayNameIface(s string) bool {
+	for i := 2; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			continue
+		}
+		j := i - 1
+		if c := s[j]; c == '-' || c == '_' || c == ' ' {
+			j--
+		}
+		if j < 1 {
+			continue
+		}
+		a, b := s[j-1], s[j]
+		if a >= utf8.RuneSelf || b >= utf8.RuneSelf { // (?i)k also matches the Kelvin sign
+			return true
+		}
+		switch string([]byte{a | 0x20, b | 0x20}) {
+		case "ge", "te", "-e", " e", "et", "nk", "el", "ce", "if", "rt", "ck", "al", "th", "gi", "fa", "fo", "hu", "we", "po", "ei", "xe", "ae", "rb":
+			return true
+		case "on": // Bridge-Aggregation, but not every connection and session
+			if j >= 4 && strings.EqualFold(s[j-4:j+1], "ation") {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 func (m *Message) addField(k, v string) {
 	if m.Fields == nil {
@@ -86,7 +117,7 @@ func (m *Message) extractFields() {
 			break
 		}
 	}
-	if strings.ContainsAny(m.Message, "0123456789") {
+	if mayNameIface(m.Message) {
 		if f := reIface.FindStringSubmatch(m.Message); f != nil && !isTCPPort(m.Message, f) {
 			m.addField("interface", strings.ReplaceAll(f[0], " ", ""))
 		}
