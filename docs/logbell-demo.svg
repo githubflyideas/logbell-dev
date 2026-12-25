@@ -146,4 +146,9 @@
 </g>
 
 <text x="28" y="340" class="small">Syslog in → keyword rule → 62 channels. Raw logs archived per device, per day.</text>
+
+<!-- Loop boundary: fade to black, hold black, restart clean -->
+<rect width="960" height="360" rx="24" fill="#000000" opacity="0">
+ <animate attributeName="opacity" values="0;0;1;1" keyTimes="0;.92;.97;1" dur="6s" repeatCount="indefinite"/>
+</rect>
 </svg>
