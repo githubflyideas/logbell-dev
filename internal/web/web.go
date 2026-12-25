@@ -82,7 +82,7 @@ func (s *Server) Health() health.Report {
 		checks = append(checks,
 			diskCheck("disk", a.Program),
 			diskCheck("archive_disk", archive.Volume{Known: a.Known, Low: a.Low, Free: a.Free, Total: a.Total, FreePct: a.FreePct}),
-			health.Check{Name: "archive", OK: a.Errors == 0, Detail: fmt.Sprintf("%d lines written, %d failures", a.Lines, a.Errors)})
+			health.Check{Name: "archive", OK: !a.Failing, Detail: fmt.Sprintf("%d lines written, %d failures", a.Lines, a.Errors)})
 	}
 	var bad []string
 	for _, in := range s.Inputs.List() {

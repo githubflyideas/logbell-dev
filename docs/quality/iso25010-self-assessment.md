@@ -45,7 +45,7 @@
 | Operability | Partially tested | All configuration is done in the web UI and takes effect on save, with no restart |
 | User error protection | Tested | The server validates all configuration (invalid regex, duplicate rule names, and invalid channel parameters are rejected with a reason in Chinese); the last administrator cannot be deleted |
 | Self-descriptiveness | Partially tested | 20 of 35 events carry a recognition-basis hint, the rest are self-evident from their names (gap: not fully covered); alerts include details and the merging reason |
-| Inclusivity / accessibility | Partially tested | Interface in 17 languages (Arabic and Urdu right to left), 5 themes (including high contrast). Gap: no WCAG assessment done |
+| Inclusivity / accessibility | Partially tested | Interface in 17 languages (Arabic and Urdu right to left), 3 themes. Gap: no WCAG assessment done |
 
 ## 5. Reliability
 

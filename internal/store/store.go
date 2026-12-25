@@ -260,7 +260,7 @@ func (s *Store) scanNote(what string, row *sql.Row, dst ...any) {
 func (s *Store) Health() (ok bool, detail string) {
 	s.errMu.Lock()
 	defer s.errMu.Unlock()
-	detail = fmt.Sprintf("%d written, %d write errors, %d dropped because disk writes are too slow, %d queued", s.written.Load(), s.errCount.Load(), s.dropped.Load(), len(s.q))
+	detail = fmt.Sprintf("%d written, %d write errors, %d dropped, %d queued", s.written.Load(), s.errCount.Load(), s.dropped.Load(), len(s.q))
 	if s.lastErr != nil && time.Since(s.lastErrT) < time.Minute {
 		return false, detail + ", latest error: " + s.lastErr.Error()
 	}
