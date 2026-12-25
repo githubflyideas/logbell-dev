@@ -18,7 +18,7 @@ const COVERAGE_FLOOR = 80;
 const MARK = '<i data-x=1>';
 
 const binary = path.resolve(process.argv[2] || './logbell');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'logbell-e2e-'));
+const dir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'logbell-e2e-'));
 const freePort = () => new Promise((resolve) => {
   const s = net.createServer();
   s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); });
@@ -84,6 +84,15 @@ async function main() {
     const context = await browser.newContext({ viewport: { width: 1366, height: 900 }, acceptDownloads: true });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
+    // Loading a page in a new browser context also starts processes, which a busy machine can take long for: that is reported, and an error only after 30 s.
+    page.setDefaultNavigationTimeout(30000);
+    const waiting = new Map();
+    page.on('request', (r) => waiting.set(r, Date.now()));
+    for (const e of ['requestfinished', 'requestfailed']) page.on(e, (r) => waiting.delete(r));
+    page.on('framenavigated', (f) => {
+      if (f === page.mainFrame()) for (const r of waiting.keys()) if (r.isNavigationRequest()) waiting.delete(r);
+    });
+    page.waitingFor = () => [...waiting].map(([r, at]) => `${r.method()} ${r.url()} for ${((Date.now() - at) / 1000).toFixed(1)} s`);
     page.on('pageerror', (e) => errors.push(`${current}: ${e.message}`));
     page.on('console', (m) => {
       // Refused requests are expected where a step tries something the server must reject.
@@ -105,7 +114,11 @@ async function main() {
     } catch (e) {
       failed++;
       console.log('FAIL', name, '\n     ', e.message.split('\n').slice(0, 4).join('\n      '), (/run\.cjs:\d+/.exec(e.stack) || [''])[0]);
-      for (const p of sessions) await p.screenshot({ path: path.join(dir, `fail-${failed}.png`) }).catch(() => {});
+      for (const [i, p] of sessions.entries()) {
+        const open = p.waitingFor();
+        if (open.length) console.log(`      browser ${i + 1} at ${p.url()} still waits for ${open.join('; ')}`);
+        await p.screenshot({ path: path.join(dir, `fail-${failed}-${i + 1}.png`) }).catch(() => {});
+      }
       // Leave no dialog open for the following steps.
       for (const p of sessions) await p.reload().catch(() => {});
     }
@@ -127,7 +140,10 @@ async function main() {
     const gone = (selector, text) => $(selector).filter({ hasText: text }).first().waitFor({ state: 'detached' });
     const signIn = async (p, user, password) => {
       await harvest(p);
-      await p.goto(`${base}/login.html`);
+      const from = Date.now();
+      const slow = setTimeout(() => console.log('slow', current, '\n      the sign-in page has not loaded after 5 s; waiting for', p.waitingFor().join('; ') || 'nothing'), 5000);
+      await p.goto(`${base}/login.html`).finally(() => clearTimeout(slow));
+      if (Date.now() - from > 5000) console.log('slow', current, `\n      the sign-in page took ${((Date.now() - from) / 1000).toFixed(1)} s`);
       await p.fill('#u', user);
       await p.fill('#p', password);
       await harvest(p);
@@ -217,8 +233,54 @@ async function main() {
       await $('#offline').waitFor({ state: 'hidden' });
     });
 
+    await step('any number of tabs can be open, and one that comes back shows what it missed', async () => {
+      // Over plain HTTP a browser opens at most six connections to a server: tabs in the background must not keep one each.
+      const hide = (p, hidden) => p.evaluate((h) => {
+        Object.defineProperty(document, 'hidden', { value: h, configurable: true }); // tabs of a headless browser all count as visible
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, hidden);
+      await go('mon');
+      await $('#logs .lrow').first().waitFor();
+      await hide(page, true);
+      const tabs = [];
+      for (let i = 0; i < 8; i++) {
+        const tab = await page.context().newPage();
+        tabs.push(tab);
+        await tab.goto(`${base}/#mon`, { timeout: 8000 });
+        await tab.locator('#logs .lrow').first().waitFor({ timeout: 8000 });
+        await hide(tab, true);
+      }
+      await send('<190>Dec 23 10:06:00 app1 notes: written while the tab was in the background');
+      await hide(page, false);
+      await sees('#logs .lrow', 'written while the tab was in the background');
+      for (const tab of tabs) await tab.close();
+    });
+
+    await step('the Live page says when logs cannot be saved', async () => {
+      await go('mon');
+      const change = (url, edit) => page.route(url, async (route) => {
+        const response = await route.fetch();
+        const json = await response.json();
+        edit(json);
+        await route.fulfill({ response, json });
+      });
+      await change('**/api/v1/stats', (j) => { j.ingest.store_dropped = 42; });
+      await change('**/api/v1/health', (j) => {
+        j.status = 'fail';
+        Object.assign(j.checks.find((c) => c.name === 'storage'), { ok: false, detail: '7 written, latest error: disk is full' });
+      });
+      await page.evaluate(() => { ALERTS = []; INC.open = []; HEALTH.at = 0; return refresh(); });
+      await sees('#drop', '42 logs could not be saved');
+      assert.doesNotMatch(await $('#drop').innerText(), /none dropped/);
+      assert.match(await page.evaluate(() => selfTrouble(HEALTH.checks.filter((c) => !c.ok))), /Storage.*disk is full.*#archive/);
+      await page.unroute('**/api/v1/stats');
+      await page.unroute('**/api/v1/health');
+      await go('mon');
+      await sees('#drop', 'received since start');
+    });
+
     await step('a maintenance window is created and ended', async () => {
-      await $('#m_host').selectOption('core-sw1').catch(() => page.fill('#m_host', 'core-sw1'));
+      await $('#m_host').selectOption('core-sw1'); // not the latest device behind the address all logs of this test come from
       await $('#m_reason').fill('planned work');
       await click('New maintenance window');
       await sees('#muteTbl', 'core-sw1');
@@ -723,7 +785,7 @@ async function main() {
       await viewer.locator('#ruleTbl tr').nth(1).waitFor();
       assert.equal(await viewer.locator('#newRule:visible, #tplBtn:visible, #ruleTbl button:visible').count(), 0, 'no buttons that would be refused');
       assert.equal(await viewer.evaluate(async () => (await fetch('/api/v1/users')).status), 403);
-      await viewer.locator('[data-click=logout]').click();
+      await viewer.locator('.hdr-act[data-click=logout]').click();
       await viewer.waitForURL(/login\.html/);
       await $('#userTbl tr').filter({ hasText: 'watcher' }).getByRole('button', { name: 'Delete' }).click();
       await confirm();
@@ -737,6 +799,9 @@ async function main() {
       }
       await $('[data-click=verifyAudit]').click();
       await sees('#auditMsg', '✓');
+      const detail = (d) => page.evaluate((x) => auditDetail(x).replace(/ <details.*/, ''), d);
+      assert.equal(await detail('{"name":"admin","role":"admin","disabled":false}'), 'Name: admin; Role: Admin; Disabled: No');
+      assert.equal(await detail('[{"name":"a rule"},{"na'), await page.evaluate(() => rawText('[{"name":"a rule"},{"na'))); // stored cut off
     });
 
     await step('a backup restores, and a broken file is refused', async () => {
@@ -782,7 +847,7 @@ async function main() {
 
     await step('signing out ends the session', async () => {
       await go('mon');
-      await $('[data-click=logout]').click();
+      await $('.hdr-act[data-click=logout]').click();
       await page.waitForURL(/login\.html/);
       assert.equal((await fetch(`${base}/api/v1/me`)).status, 401);
     });
