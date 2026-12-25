@@ -96,6 +96,14 @@ If you see no logs, check in this order:
 
 Under "Monitor → Notifications", create a channel (DingTalk, Feishu, WeCom, generic Webhook, email), enter the robot URL (if DingTalk signing is enabled, enter the secret too), and **send a test message** to confirm the group received it before continuing. Email comes in two forms: **local mail command** (mailutils / mailx installed locally and able to send) and **direct SMTP** (enter server:port, encryption mode, sender, account and password; no local dependency; STARTTLS by default, and if the server does not support it, it errors directly rather than falling back to plaintext). Recipients accept plain email addresses only (the local mail channel also accepts a local username); forms like `|command` and `/path` are always rejected. Channel send failures are retried automatically (permanent failures such as a bad URL or rejected credentials are not retried), and a channel that stays broken is reported through other channels.
 
+Alerts of the same device and rule are collected for 15 seconds and sent as one message; the times are set at the top of the page.
+
+**Delivery log**, below the channels, answers "what was in that message" and "did everyone get it":
+
+- One line for each notification: time, device, rule, how many alerts it contains, and a mark for each channel. What is still being collected is listed with the seconds left. Click a line to see every alert in it with its log, and the message as it was sent.
+- Search for a port or any text of a log to find the message it was in; the menus filter by device, rule, channel and result. "Show" next to a channel lists what went to it.
+- A channel that did not get a message shows the reason. Correct the channel, then click "Send again" on the message: only the channels that lack it get it.
+
 ## 6. Write your own rules (try first)
 
 Under "Monitor → Log rules", click **New rule**. One window asks four things: what to look for, which devices, how to notify, and the name (it is filled in for you).

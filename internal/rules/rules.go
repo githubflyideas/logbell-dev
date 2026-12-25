@@ -112,6 +112,7 @@ type Alert struct {
 	RecoveredAt  *time.Time      `json:"recovered_at,omitempty"`  // when the incident this alert belongs to ended; filled in when alerts are read
 	Faults       []string        `json:"-"`                       // what went down, see syslog.Message.Down; empty when its return cannot be recognised
 	Msg          *syslog.Message `json:"-"`
+	StoreID      int64           `json:"-"` // its number in the store, once it is kept there
 }
 
 func (r *Rule) compile() error {

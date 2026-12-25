@@ -88,7 +88,8 @@ CREATE TABLE IF NOT EXISTS alerts (
 	severity TEXT,
 	text     TEXT,
 	merged   TEXT,
-	data     TEXT NOT NULL      -- full alert JSON
+	data     TEXT NOT NULL,     -- full alert JSON
+	push_id  INTEGER            -- the notification it went out with, see pushes; NULL when none did
 );
 CREATE INDEX IF NOT EXISTS alerts_ts ON alerts(ts);
 `
@@ -163,7 +164,7 @@ func Open(dir string, retentionDays int) (*Store, error) {
 	// now 16 MB, and connections idle for two minutes are closed, releasing their cache.
 	db.SetMaxOpenConns(4)
 	db.SetConnMaxIdleTime(2 * time.Minute)
-	if _, err := db.Exec(schema + healthSchema + silenceSchema + handlingSchema + incidentSchema); err != nil {
+	if _, err := db.Exec(schema + healthSchema + silenceSchema + handlingSchema + incidentSchema + pushSchema); err != nil {
 		return nil, errors.Join(fmt.Errorf("cannot initialize the database: %w", err), db.Close())
 	}
 	// Backfill columns added after the tables first shipped; on a fresh database the
@@ -171,10 +172,14 @@ func Open(dir string, retentionDays int) (*Store, error) {
 	for _, stmt := range append([]string{
 		`ALTER TABLE alert_acks ADD COLUMN permanent INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE logs ADD COLUMN matches TEXT`,
+		`ALTER TABLE alerts ADD COLUMN push_id INTEGER`,
 	}, incidentColumns...) {
 		if err := addColumn(db, stmt); err != nil {
 			return nil, errors.Join(fmt.Errorf("cannot migrate the database: %w", err), db.Close())
 		}
+	}
+	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS alerts_push ON alerts(push_id) WHERE push_id IS NOT NULL`); err != nil {
+		return nil, errors.Join(fmt.Errorf("cannot index the delivery log: %w", err), db.Close())
 	}
 	// FTS5 merges every 4 segments by default, and under continuous writes merging dominates the cost; relaxing to 16 segments before merging
 	// clearly raises write throughput, while queries scan at most a dozen-odd extra segments. Set on every Open, so old DBs benefit too.
@@ -647,6 +652,7 @@ func (s *Store) purgeBefore(cut int64) {
 	if _, err := s.db.Exec(`DELETE FROM alerts WHERE ts < ?`, cut); err != nil {
 		s.fail("prune expired alerts", err)
 	}
+	s.purgePushesBefore(cut)
 }
 
 // refreshLegacy re-reads the old-log range in the main DB; once emptied it leaves the shard list.
@@ -724,23 +730,28 @@ func (s *Store) flushQueue() {
 	}
 }
 
-// AddAlert saves an alert; on failure it records a write error and returns it.
-func (s *Store) AddAlert(a rules.Alert) {
+// AddAlert saves an alert and returns its number; on failure it records a write error and returns 0.
+func (s *Store) AddAlert(a rules.Alert) int64 {
 	s.mu.Lock()
 	s.alerts = append(s.alerts, a)
 	if len(s.alerts) > alertSize {
 		s.alerts = s.alerts[len(s.alerts)-alertSize:]
 	}
 	s.mu.Unlock()
+	var id int64
 	b, err := json.Marshal(a)
 	if err == nil {
-		_, err = s.db.Exec(`INSERT INTO alerts(ts,rule,key,host,addr,severity,text,merged,data) VALUES(?,?,?,?,?,?,?,?,?)`,
-			a.Time.UnixMilli(), a.Rule, a.Key, a.Host, a.Addr, a.Severity, firstNonEmpty(a.Text, a.Message), a.Merged, string(b))
+		var res sql.Result
+		if res, err = s.db.Exec(`INSERT INTO alerts(ts,rule,key,host,addr,severity,text,merged,data) VALUES(?,?,?,?,?,?,?,?,?)`,
+			a.Time.UnixMilli(), a.Rule, a.Key, a.Host, a.Addr, a.Severity, firstNonEmpty(a.Text, a.Message), a.Merged, string(b)); err == nil {
+			id, err = res.LastInsertId()
+		}
 	}
 	if err != nil {
 		s.fail("write alert", err)
 	}
 	s.recordAlertHealth(a)
+	return id
 }
 
 func (s *Store) loadAlerts() error {
@@ -1066,6 +1077,10 @@ type AlertQuery struct {
 	Host     string
 	BeforeID int64
 	Limit    int
+
+	// These look only at the alerts of a notification, and there Text is a list of words that may also be in the log lines.
+	Push int64   // the notification they went out with
+	IDs  []int64 // these alerts, when not nil
 }
 
 // AlertRow is one alert in a query result.
@@ -1087,7 +1102,21 @@ func (s *Store) QueryAlerts(ctx context.Context, q AlertQuery) ([]AlertRow, erro
 	if q.Host != "" {
 		add("(host = ? OR addr = ?)", q.Host, q.Host)
 	}
-	if t := strings.TrimSpace(q.Text); t != "" {
+	if q.Push > 0 {
+		add("push_id = ?", q.Push)
+	}
+	if q.IDs != nil {
+		ids, err := json.Marshal(q.IDs)
+		if err != nil {
+			return nil, err
+		}
+		add("id IN (SELECT value FROM json_each(?))", string(ids))
+	}
+	if q.Push > 0 || q.IDs != nil {
+		for _, w := range strings.Fields(q.Text) {
+			add(alertWords, repeat("%"+likeEscape(w)+"%", 6)...)
+		}
+	} else if t := strings.TrimSpace(q.Text); t != "" {
 		p := "%" + likeEscape(t) + "%"
 		add(`(rule LIKE ? ESCAPE '\' OR key LIKE ? ESCAPE '\' OR text LIKE ? ESCAPE '\')`, p, p, p)
 	}
@@ -1097,7 +1126,7 @@ func (s *Store) QueryAlerts(ctx context.Context, q AlertQuery) ([]AlertRow, erro
 	if q.Limit <= 0 || q.Limit > 5000 {
 		q.Limit = 200
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, data FROM alerts WHERE `+strings.Join(where, " AND ")+` ORDER BY id DESC LIMIT ?`, append(args, q.Limit)...)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, data FROM alerts a WHERE `+strings.Join(where, " AND ")+` ORDER BY id DESC LIMIT ?`, append(args, q.Limit)...)
 	if err != nil {
 		return nil, err
 	}

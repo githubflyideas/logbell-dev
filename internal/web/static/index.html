@@ -226,6 +226,16 @@
  </div>
  <div class="card span4"><div class="toolbar"><button class="btn-p" data-click="editTarget" data-arg="-1">Add channel</button></div>
   <table id="ntTbl"></table></div>
+ <div class="card span4" id="dlCard"><div class="toolbar"><h2 style="margin:0">Delivery log</h2><span class="hint">Every notification that went out, with all the alerts folded into it and the result for each channel. Click a line to open it.</span></div>
+  <div class="toolbar"><input id="dl_q" type="search" placeholder="Device, rule, port or log text" aria-label="Device, rule, port or log text" data-input="dlTyped">
+   <select id="dl_host" aria-label="Devices" data-change="dlFilter"><option value="">All devices</option></select>
+   <select id="dl_rule" aria-label="Rule" data-change="dlFilter"><option value="">All rules</option></select>
+   <select id="dl_ch" aria-label="Channel" data-change="dlFilter"><option value="">All channels</option></select>
+   <select id="dl_st" aria-label="Result" data-change="dlFilter"><option value="">Any result</option><option value="ok">Delivered</option><option value="failed">Not delivered</option><option value="sending">Waiting or being sent</option></select>
+   <button id="dlClear" data-click="dlClear" hidden>Clear filters</button></div>
+  <div class="dhead" aria-hidden="true"><span>Time</span><span>Devices</span><span>Rule</span><span class="n">Alerts</span><span>Content</span><span>Channels</span></div>
+  <div id="dlList"></div>
+  <div class="toolbar"><button id="dlMore" data-click="dlMore" hidden>Load more</button><span id="dlMsg" class="hint" role="status"></span></div></div>
 </main>
 
 <dialog id="dlgWiz"><form method="dialog" data-nosubmit>

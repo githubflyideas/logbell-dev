@@ -39,6 +39,9 @@ async function seed(tempPw) {
   await s.call('PUT', '/api/v1/rules', rules);
   await s.call('PUT', '/api/v1/notify', [{ enabled: false, name: 'On-call DingTalk', type: 'dingtalk', url: 'https://oapi.dingtalk.com/robot/send?access_token=UPGRADETEST', secret: 'SECupgrade' },
     { enabled: false, name: 'On-call Telegram', type: 'telegram', params: { bot_token: '123:UPGRADETEST', chat_id: '-1001' } }]);
+  // The delivery log (since v3.8.0) needs a channel that is switched on: Logbell's own address, which refuses the message for good.
+  await s.call('PUT', '/api/v1/notify', [...await s.call('GET', '/api/v1/notify').then((ts) => ts.map(({ status, ...t }) => t)),
+    { enabled: true, name: 'Upgrade test webhook', type: 'webhook', url: BASE + '/api/no-such-path' }]);
   await s.call('PUT', '/api/v1/sources', { source: '10.9.9.9', threshold_min: -1 });
   // Web HTTPS settings (since v2.2.2): store self-signed mode, which should survive the upgrade unchanged; skip if an old version lacks this API
   try { await s.call('PUT', '/api/v1/web-tls', { mode: 'self', redirect: false }); } catch (e) { console.log('web-tls skipped:', e.message); }
@@ -64,8 +67,9 @@ async function ack() {
   const a = await s.call('GET', '/api/v1/alerts');
   const list = Array.isArray(a) ? a : (a.alerts || []);
   if (!list.length) throw new Error('no alerts yet: run sendlogs.sh first and wait about 25 seconds');
-  await s.call('POST', '/api/v1/alerts/ack', { rule: list[0].rule, key: list[0].key });
-  console.log('acked', list[0].rule, list[0].key);
+  const one = list.find((a) => a.host) || list[0]; // not a notice of Logbell about its own channels
+  await s.call('POST', '/api/v1/alerts/ack', { rule: one.rule, key: one.key });
+  console.log('acked', one.rule, one.key);
   // Incidents (since v3.7.0): one closed by hand, one acknowledged with a comment; the others stay open.
   try {
     const open = (await s.call('GET', '/api/v1/incidents?state=firing')).incidents;
@@ -73,6 +77,9 @@ async function ack() {
     await s.call('POST', `/api/v1/incidents/${open[1].id}/ack`, { comment: 'Upgrade test: spare part ordered', permanent: true });
     console.log('incidents', open.length, 'open, 1 resolved, 1 acked');
   } catch (e) { console.log('incidents skipped:', e.message); }
+  // From here on nothing is sent, so that the version under test does not add to the delivery log by itself.
+  await s.call('PUT', '/api/v1/notify', (await s.call('GET', '/api/v1/notify')).map(({ status, ...t }) => ({ ...t, enabled: false })));
+  try { console.log('delivery log:', (await s.call('GET', '/api/v1/notify/log?limit=500')).items.length, 'notifications'); } catch (e) { console.log('delivery log skipped:', e.message); }
 }
 
 const GETS = ['/api/v1/logs?limit=500', '/api/v1/alerts/history?limit=500', '/api/v1/rules',
@@ -83,6 +90,7 @@ async function expect(version, out) {
   const s = await session('admin', ADMIN_PW);
   const api = {};
   for (const p of GETS) api[p] = await s.call('GET', p);
+  for (const t of api['/api/v1/notify']) delete t.status; // counted up from the delivery log, which is recorded below
   try { api['/api/v1/web-tls'] = await s.call('GET', '/api/v1/web-tls'); } catch (e) { console.log('web-tls expect skipped:', e.message); }
   try { api['/api/v1/portmon'] = await s.call('GET', '/api/v1/portmon'); } catch (e) { console.log('portmon expect skipped:', e.message); }
   // Only what is stored: the statistics next to it cover the last hours and move with the clock.
@@ -91,6 +99,7 @@ async function expect(version, out) {
     const { enabled, wait_sec, interval_sec } = await s.call('GET', '/api/v1/notify/digest');
     api['/api/v1/notify/digest'] = { enabled, wait_sec, interval_sec };
   } catch (e) { console.log('digest expect skipped:', e.message); }
+  try { api['/api/v1/notify/log?limit=500'] = { items: (await s.call('GET', '/api/v1/notify/log?limit=500')).items }; } catch (e) { console.log('delivery log expect skipped:', e.message); }
   const verify = await s.call('GET', '/api/v1/audit/verify');
   for (const [u, [, p]] of Object.entries(USERS)) await session(u, p);
   const e = {

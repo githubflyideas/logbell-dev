@@ -500,6 +500,8 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 	defer aud.Add("system", "", "service stopped", version, "ok", "")
 
 	notify.Default.Record = st.AddAlert
+	sent := &deliveries{st: st, out: notify.Default, targets: func() []notify.Target { return cfg.Get().Notify }}
+	notify.Default.Journal = sent
 	// correlate.Submit emits synchronously (every alert is emitted at once; there
 	// is no hold/merge queue), so the emit outcome recorded here is already final
 	// when Submit returns and the log handler can pop it into the rule match.
@@ -513,8 +515,8 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 	var emitMu sync.Mutex
 	lastEmit := map[string]emitResult{}
 	aggCfg := digestConfigFromSettings(cfg.Get().Digest)
-	agg, err := correlate.NewDurableAggregator(aggCfg, st.DB(), func(a rules.Alert) {
-		notify.Send(cfg.Get().Notify, a)
+	agg, err := correlate.NewDurableAggregator(aggCfg, st.DB(), func(d rules.Digest) {
+		notify.Default.Deliver(cfg.Get().Notify, d)
 	})
 	if err != nil {
 		closeSyslog()
@@ -522,6 +524,7 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 	}
 	agg.OnError = func(op string, err error) { log.Printf("Alert digest %s failed: %v", op, err) }
 	agg.Hold = func(a *rules.Alert) bool { return st.Held(a, time.Now()) }
+	sent.Resume(time.Now())
 	agg.RecoverPending()
 	smart := correlate.New(func(a rules.Alert) {
 		status, detail := emitAlert(st, cfg.Get().Notify, agg, a)
@@ -605,7 +608,7 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 	pm.Start(ctx)
 
 	ws := &web.Server{Store: st, Engine: eng, Settings: cfg, Ctx: ctx, PortMon: pm,
-		Auth: users, Audit: aud, AuditOK: auditOK, Version: version, DigestStats: func() any { return agg.Stats() }, DigestDefault: digestDefault(), OnDigestChange: func(d settings.DigestConfig) { agg.SetConfig(digestToAggregatorConfig(d)) }, TLS: webTLS.HTTPS(), WebTLS: webTLS, Pipeline: pipe, FileTailer: ft, Inputs: inputs, Archive: arch}
+		Auth: users, Audit: aud, AuditOK: auditOK, Version: version, DigestStats: func() any { return agg.Stats() }, Waiting: agg.Waiting, Resend: sent.Resend, DigestDefault: digestDefault(), OnDigestChange: func(d settings.DigestConfig) { agg.SetConfig(digestToAggregatorConfig(d)) }, TLS: webTLS.HTTPS(), WebTLS: webTLS, Pipeline: pipe, FileTailer: ft, Inputs: inputs, Archive: arch}
 	srv := &http.Server{Addr: o.httpAddr, ReadHeaderTimeout: 10 * time.Second, Handler: ws.Handler()}
 	go func() {
 		<-ctx.Done()
@@ -642,7 +645,7 @@ func run(ctx context.Context, args []string, out io.Writer, ready func(webAddr s
 func emitAlert(st *store.Store, targets []notify.Target, agg *correlate.Aggregator, a rules.Alert) (string, string) {
 	shouldNotify := st.PrepareAlert(&a)
 	alertLog.Printf("ALERT [%s] %s: %s", a.Rule, a.Key, firstNonEmpty(a.Text, a.Message))
-	st.AddAlert(a)
+	a.StoreID = st.AddAlert(a)
 	switch {
 	case a.Shadow:
 		return "shadow", "Shadow mode (recorded, not pushed)"

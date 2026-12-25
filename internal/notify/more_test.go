@@ -298,10 +298,11 @@ func TestRetryScheduleAndAttempts(t *testing.T) {
 func TestSuccessFirstTimeDoesNotSleep(t *testing.T) {
 	slept := 0
 	n := &Notifier{status: map[string]*Status{}, send: func(Target, string, rules.Alert) error { return nil }, sleep: func(time.Duration) { slept++ }}
-	n.Send([]Target{{Enabled: true, Name: "a", Type: "webhook", URL: "https://x"}}, rules.Alert{Rule: "r"})
+	ts := []Target{{Enabled: true, Name: "a", Type: "webhook", URL: "https://x"}}
+	n.Send(ts, rules.Alert{Rule: "r"})
 	n.Wait()
 	st := n.Statuses()
-	if slept != 0 || len(st) != 1 || st[0].Sent != 1 || st[0].Down || st[0].LastOK.IsZero() || n.Down() != 0 {
+	if slept != 0 || len(st) != 1 || st[0].Sent != 1 || st[0].Down || st[0].LastOK.IsZero() || n.Down(ts) != 0 {
 		t.Fatalf("slept=%d %+v", slept, st)
 	}
 }
@@ -316,13 +317,13 @@ func TestChannelAlertsAreRecordedAndNeverCascade(t *testing.T) {
 		sent[tg.Name]++
 		return fmt.Errorf("down") // every channel is down
 	})
-	n.Record = func(a rules.Alert) { mu.Lock(); recorded = append(recorded, a); mu.Unlock() }
+	n.Record = func(a rules.Alert) int64 { mu.Lock(); defer mu.Unlock(); recorded = append(recorded, a); return 0 }
 	ts := []Target{{Enabled: true, Name: "a", Type: "dingtalk", URL: "https://a"}, {Enabled: true, Name: "b", Type: "feishu", URL: "https://b"}}
 	n.Send(ts, rules.Alert{Rule: "Port down"})
 	n.Wait()
 	mu.Lock()
 	defer mu.Unlock()
-	if n.Down() != 2 {
+	if n.Down(ts) != 2 {
 		t.Fatalf("both channels are down: %+v", n.Statuses())
 	}
 	// each failing channel raises one alert about itself; those alerts are themselves undeliverable
@@ -358,7 +359,7 @@ func TestRecoveryAlertIsRecordedWithText(t *testing.T) {
 		}
 		return nil
 	})
-	n.Record = func(a rules.Alert) { mu.Lock(); recorded = append(recorded, a); mu.Unlock() }
+	n.Record = func(a rules.Alert) int64 { mu.Lock(); defer mu.Unlock(); recorded = append(recorded, a); return 0 }
 	ts := []Target{{Enabled: true, Name: "bad", Type: "wecom", URL: "https://a"}, {Enabled: true, Name: "ok", Type: "webhook", URL: "https://b"}}
 	n.Send(ts, rules.Alert{Rule: "r1"})
 	n.Wait()

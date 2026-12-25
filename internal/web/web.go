@@ -16,6 +16,7 @@ import (
 	"github.com/githubflyideas/logbell/internal/archive"
 	"github.com/githubflyideas/logbell/internal/audit"
 	"github.com/githubflyideas/logbell/internal/auth"
+	"github.com/githubflyideas/logbell/internal/correlate"
 	"github.com/githubflyideas/logbell/internal/health"
 	"github.com/githubflyideas/logbell/internal/kb"
 	"github.com/githubflyideas/logbell/internal/notify"
@@ -46,6 +47,8 @@ type Server struct {
 	Archive        *archive.Writer             // raw-text file archive; not shown when nil (tests)
 	Version        string                      // program version, returned by /api/v1/version
 	DigestStats    func() any                  // optional pre-notify aggregator telemetry
+	Waiting        func() []correlate.Waiting  // digests that are still being collected
+	Resend         func(id int64, n int) error // sends a notification again to its n-th channel
 	DigestDefault  settings.DigestConfig       // in force until one is saved: the built-in values, or those of the environment
 	OnDigestChange func(settings.DigestConfig) // hot-applies alert digest toggle/windows
 
@@ -65,13 +68,14 @@ func diskCheck(name string, a archive.Volume) health.Check {
 // Health summarises the health checks.
 func (s *Server) Health() health.Report {
 	q := syslog.Stats.Queue.Load()
+	down := notify.Default.Down(s.Settings.Get().Notify)
 	checks := []health.Check{
 		{Name: "syslog_listener", OK: syslog.Stats.Up.Load() || (s.FileTailer != nil && s.FileTailer.Status().Enabled), Fatal: true},
 		{Name: "processing_queue", OK: q < syslog.QueueCap*8/10, Detail: fmt.Sprintf("%d/%d", q, syslog.QueueCap)},
 		{Name: "audit_integrity", OK: s.AuditOK, Fatal: true},
 		storageCheck(s.Store),
 		auditWriteCheck(s.Audit),
-		{Name: "notify_channels", OK: notify.Default.Down() == 0, Detail: fmt.Sprintf("%d down", notify.Default.Down())},
+		{Name: "notify_channels", OK: down == 0, Detail: fmt.Sprintf("%d down", down)},
 	}
 	if s.Archive != nil {
 		a := s.Archive.Disk()
@@ -224,6 +228,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/notify/status", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, notify.Default.Statuses()) })
 	mux.HandleFunc("GET /api/v1/notify/digest", s.getDigest)
 	mux.HandleFunc("PUT /api/v1/notify/digest", s.putDigest)
+	mux.HandleFunc("GET /api/v1/notify/log", s.listPushes)
+	mux.HandleFunc("GET /api/v1/notify/log/alerts", s.pushAlerts)
+	mux.HandleFunc("GET /api/v1/notify/log/{id}", s.getPush)
+	mux.HandleFunc("POST /api/v1/notify/resend", s.resendPush)
 	mux.HandleFunc("POST /api/v1/login", s.login)
 	mux.HandleFunc("POST /api/v1/logout", s.logout)
 	mux.HandleFunc("GET /api/v1/me", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.me(sessionOf(r))) })

@@ -11,11 +11,11 @@ import (
 func TestAggregatorTimerFlushAndConfig(t *testing.T) {
 	var mu sync.Mutex
 	var got []rules.Alert
-	agg := NewAggregator(AggregatorConfig{GroupWait: 30 * time.Millisecond, GroupInterval: 40 * time.Millisecond, PageSize: 10, MaxSamples: 3}, func(al rules.Alert) {
+	agg := NewAggregator(AggregatorConfig{GroupWait: 30 * time.Millisecond, GroupInterval: 40 * time.Millisecond, PageSize: 10, MaxSamples: 3}, messages(func(al rules.Alert) {
 		mu.Lock()
 		got = append(got, al)
 		mu.Unlock()
-	})
+	}))
 	defer agg.Close()
 
 	cfg := agg.Config()

@@ -12,6 +12,15 @@ import (
 	"github.com/githubflyideas/logbell/internal/rules"
 )
 
+// messages hands every message of a notification to f.
+func messages(f func(rules.Alert)) func(rules.Digest) {
+	return func(d rules.Digest) {
+		for _, m := range d.Parts {
+			f(m)
+		}
+	}
+}
+
 // digestLab collects what an aggregator sends.
 type digestLab struct {
 	t   *testing.T
@@ -22,11 +31,11 @@ type digestLab struct {
 
 func newDigestLab(t *testing.T, wait, interval time.Duration) *digestLab {
 	l := &digestLab{t: t}
-	l.agg = NewAggregator(AggregatorConfig{GroupWait: wait, GroupInterval: interval}, func(a rules.Alert) {
+	l.agg = NewAggregator(AggregatorConfig{GroupWait: wait, GroupInterval: interval}, messages(func(a rules.Alert) {
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		l.out = append(l.out, a)
-	})
+	}))
 	t.Cleanup(l.agg.Close)
 	return l
 }
@@ -188,12 +197,12 @@ func TestDigestsLeaveInOrder(t *testing.T) {
 	block := make(chan struct{})
 	var mu sync.Mutex
 	var order []string
-	agg := NewAggregator(AggregatorConfig{GroupWait: 10 * time.Millisecond, GroupInterval: time.Hour}, func(a rules.Alert) {
+	agg := NewAggregator(AggregatorConfig{GroupWait: 10 * time.Millisecond, GroupInterval: time.Hour}, messages(func(a rules.Alert) {
 		<-block
 		mu.Lock()
 		order = append(order, a.Message)
 		mu.Unlock()
-	})
+	}))
 	agg.Submit(port(1, 0, false))
 	for deadline := time.Now().Add(5 * time.Second); agg.Stats().Emitted == 0; time.Sleep(time.Millisecond) { // the digest is on its way out
 		if time.Now().After(deadline) {
@@ -222,7 +231,7 @@ func TestUnreadablePendingRowsAreReported(t *testing.T) {
 	}
 	defer db.Close()
 	var got []rules.Alert
-	agg, err := NewDurableAggregator(AggregatorConfig{GroupWait: time.Hour}, db, func(a rules.Alert) { got = append(got, a) })
+	agg, err := NewDurableAggregator(AggregatorConfig{GroupWait: time.Hour}, db, messages(func(a rules.Alert) { got = append(got, a) }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +241,7 @@ func TestUnreadablePendingRowsAreReported(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO digest_pending(group_key, alert_json, created_ms) VALUES('x', '{', 0)`); err != nil {
 		t.Fatal(err)
 	}
-	again, err := NewDurableAggregator(AggregatorConfig{GroupWait: time.Hour}, db, func(a rules.Alert) { got = append(got, a) })
+	again, err := NewDurableAggregator(AggregatorConfig{GroupWait: time.Hour}, db, messages(func(a rules.Alert) { got = append(got, a) }))
 	if err != nil {
 		t.Fatal(err)
 	}

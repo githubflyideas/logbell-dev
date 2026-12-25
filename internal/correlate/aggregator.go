@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS digest_pending (
 	id         INTEGER PRIMARY KEY AUTOINCREMENT,
 	group_key  TEXT    NOT NULL,
 	alert_json TEXT    NOT NULL,
-	created_ms INTEGER NOT NULL
+	created_ms INTEGER NOT NULL,
+	alert_id   INTEGER NOT NULL DEFAULT 0 -- rules.Alert.StoreID; 0 in rows written before 3.8.0
 );
 CREATE INDEX IF NOT EXISTS idx_digest_pending_group
 	ON digest_pending(group_key, id);
@@ -79,8 +80,9 @@ type digestBucket struct {
 	index    map[string]*digestItem
 	maxRowID int64
 	timer    *time.Timer
-	ongoing  bool // something of this group was sent already
-	upSent   bool // a recovery was already sent on its own since the last digest
+	due      time.Time // when the timer fires
+	ongoing  bool      // something of this group was sent already
+	upSent   bool      // a recovery was already sent on its own since the last digest
 }
 
 // digestItem is one rule and key within a bucket.
@@ -90,16 +92,25 @@ type digestItem struct {
 	level   string // the most severe one
 	sev     string
 	n, hits int
-	ups     int  // recoveries
+	ups     int // recoveries
+	rows    []int64
 	back    bool // whether the last thing heard was a recovery
 	samples []string
 }
 
-// outgoing is a batch on its way out; its rows are deleted once it is sent.
+// outgoing is a digest on its way out; its pending rows, named by key, are deleted once it is sent.
 type outgoing struct {
 	key    string
 	upTo   int64
-	alerts []rules.Alert
+	digest rules.Digest
+}
+
+// Waiting is a digest that is still being collected.
+type Waiting struct {
+	rules.Digest
+	Since   time.Time // the first alert in it
+	SendAt  time.Time
+	Ongoing bool // it follows an earlier digest about the same thing
 }
 
 // Aggregator sits between alert evaluation and notification delivery, collapsing
@@ -115,7 +126,7 @@ type outgoing struct {
 type Aggregator struct {
 	cfg     AggregatorConfig
 	db      *sql.DB
-	emit    func(rules.Alert)
+	emit    func(rules.Digest)
 	OnError func(op string, err error) // optional error observer for SQLite persistence failures
 	Hold    func(al *rules.Alert) bool // optional: whether an alert was silenced while it waited; it is then not sent
 	mu      sync.Mutex
@@ -135,7 +146,7 @@ type Aggregator struct {
 }
 
 // NewAggregator creates an in-memory spatio-temporal alert digest valve.
-func NewAggregator(cfg AggregatorConfig, emit func(rules.Alert)) *Aggregator {
+func NewAggregator(cfg AggregatorConfig, emit func(rules.Digest)) *Aggregator {
 	a := &Aggregator{
 		cfg:     cfg.normalized(),
 		emit:    emit,
@@ -148,10 +159,13 @@ func NewAggregator(cfg AggregatorConfig, emit func(rules.Alert)) *Aggregator {
 // NewDurableAggregator creates a crash-safe digest valve backed by SQLite.
 // Call RecoverPending() after startup to flush any buffered alerts left behind
 // by an unclean crash.
-func NewDurableAggregator(cfg AggregatorConfig, db *sql.DB, emit func(rules.Alert)) (*Aggregator, error) {
+func NewDurableAggregator(cfg AggregatorConfig, db *sql.DB, emit func(rules.Digest)) (*Aggregator, error) {
 	if db != nil {
 		if _, err := db.Exec(digestPendingSchema); err != nil {
 			return nil, fmt.Errorf("init digest_pending schema: %w", err)
+		}
+		if _, err := db.Exec(`ALTER TABLE digest_pending ADD COLUMN alert_id INTEGER NOT NULL DEFAULT 0`); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+			return nil, fmt.Errorf("migrate digest_pending: %w", err)
 		}
 	}
 	a := NewAggregator(cfg, emit)
@@ -186,7 +200,7 @@ func (a *Aggregator) RecoverPending() int {
 	if a.db == nil || a.emit == nil {
 		return 0
 	}
-	rows, err := a.db.Query(`SELECT id, group_key, alert_json FROM digest_pending ORDER BY id ASC`)
+	rows, err := a.db.Query(`SELECT id, group_key, alert_json, alert_id FROM digest_pending ORDER BY id ASC`)
 	if err != nil {
 		a.noteError("recover pending digest query", err)
 		return 0
@@ -200,7 +214,7 @@ func (a *Aggregator) RecoverPending() int {
 		var id int64
 		var key, raw string
 		var al rules.Alert
-		if err := rows.Scan(&id, &key, &raw); err != nil {
+		if err := rows.Scan(&id, &key, &raw, &al.StoreID); err != nil {
 			a.noteError("read pending digest", err)
 			continue
 		}
@@ -222,7 +236,7 @@ func (a *Aggregator) RecoverPending() int {
 	a.recovered.Add(n)
 	before := a.emitted.Load()
 	for _, k := range order {
-		a.out = append(a.out, outgoing{alerts: a.parts(grouped[k])})
+		a.out = append(a.out, outgoing{digest: a.digest(k, grouped[k])})
 	}
 	a.drain()
 	if _, err := a.db.Exec(`DELETE FROM digest_pending WHERE id <= ?`, maxID); err != nil {
@@ -241,21 +255,23 @@ func (a *Aggregator) Submit(al rules.Alert) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	defer a.drain()
-	now := outgoing{alerts: []rules.Alert{al}}
+	alone := &digestBucket{}
+	alone.add(al, a.cfg.MaxSamples)
+	now := outgoing{digest: buildDigest(digestGroupKey(al), alone.items, false, a.cfg)}
 	if a.cfg.GroupWait <= 0 || a.closed {
 		a.out = append(a.out, now)
 		return false
 	}
 	key, b := a.bucketFor(&al)
 	if al.Recovered && (b == nil || len(b.items) == 0) {
-		alone := b == nil || !b.upSent
+		first := b == nil || !b.upSent
 		if b == nil {
 			b = a.open(key, &digestBucket{ongoing: true}, a.cfg.GroupWait)
 		} else {
-			b.timer.Reset(min(a.cfg.GroupWait, a.cfg.GroupInterval)) // the rest of the good news need not wait for the interval
+			b.fireIn(min(a.cfg.GroupWait, a.cfg.GroupInterval)) // the rest of the good news need not wait for the interval
 		}
 		b.upSent = true
-		if alone {
+		if first {
 			a.out = append(a.out, now)
 			return false
 		}
@@ -290,8 +306,13 @@ func (a *Aggregator) bucketFor(al *rules.Alert) (string, *digestBucket) {
 
 func (a *Aggregator) open(key string, b *digestBucket, wait time.Duration) *digestBucket {
 	a.buckets[key] = b
-	b.timer = time.AfterFunc(wait, func() { a.flushKey(key, b) })
+	b.timer, b.due = time.AfterFunc(wait, func() { a.flushKey(key, b) }), time.Now().Add(wait)
 	return b
+}
+
+func (b *digestBucket) fireIn(wait time.Duration) {
+	b.timer.Reset(wait)
+	b.due = time.Now().Add(wait)
 }
 
 // drain sends what is due, in order, without holding mu meanwhile. A call while another
@@ -306,9 +327,9 @@ func (a *Aggregator) drain() {
 		o := a.out[0]
 		a.out = a.out[1:]
 		a.mu.Unlock()
-		for _, al := range o.alerts {
-			a.emitted.Add(1)
-			a.emit(al)
+		if n := len(o.digest.Parts); n > 0 {
+			a.emitted.Add(int64(n))
+			a.emit(o.digest)
 		}
 		a.deletePendingUpTo(o.key, o.upTo)
 		a.mu.Lock()
@@ -324,7 +345,7 @@ func (a *Aggregator) release(key string, b *digestBucket) {
 	}
 	delete(a.buckets, key)
 	if len(b.items) > 0 {
-		a.out = append(a.out, outgoing{key, b.maxRowID, a.parts(b)})
+		a.out = append(a.out, outgoing{key, b.maxRowID, a.digest(key, b)})
 	}
 }
 
@@ -352,6 +373,21 @@ func (a *Aggregator) Close() {
 	defer a.mu.Unlock()
 	a.closed = true
 	a.flush()
+}
+
+// Waiting lists the digests being collected, the next one to be sent first.
+func (a *Aggregator) Waiting() []Waiting {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var out []Waiting
+	for k, b := range a.buckets {
+		if len(b.items) == 0 {
+			continue
+		}
+		out = append(out, Waiting{Digest: buildDigest(k, b.items, b.ongoing, a.cfg), Since: b.items[0].first.Time, SendAt: b.due, Ongoing: b.ongoing})
+	}
+	slices.SortFunc(out, func(x, y Waiting) int { return cmp.Or(x.SendAt.Compare(y.SendAt), cmp.Compare(x.Group, y.Group)) })
+	return out
 }
 
 // Stats returns current flood-reduction counters.
@@ -395,8 +431,8 @@ func (a *Aggregator) persistPending(gkey string, al rules.Alert) (int64, error) 
 		return 0, err
 	}
 	res, err := a.db.Exec(
-		`INSERT INTO digest_pending(group_key, alert_json, created_ms) VALUES(?, ?, ?)`,
-		gkey, string(b), time.Now().UTC().UnixMilli(),
+		`INSERT INTO digest_pending(group_key, alert_json, created_ms, alert_id) VALUES(?, ?, ?, ?)`,
+		gkey, string(b), time.Now().UTC().UnixMilli(), al.StoreID,
 	)
 	if err != nil {
 		a.noteError("persist pending digest", err)
@@ -450,6 +486,9 @@ func (b *digestBucket) add(al rules.Alert, maxSamples int) {
 	if al.Time.After(it.last) {
 		it.last = al.Time
 	}
+	if al.StoreID > 0 {
+		it.rows = append(it.rows, al.StoreID)
+	}
 	if it.back = al.Recovered; al.Recovered {
 		it.ups++
 		return
@@ -473,8 +512,8 @@ func (b *digestBucket) add(al rules.Alert, maxSamples int) {
 	}
 }
 
-// parts builds the notifications for what a bucket collected, leaving out what was silenced since.
-func (a *Aggregator) parts(b *digestBucket) []rules.Alert {
+// digest builds the notification for what a bucket collected, leaving out what was silenced since.
+func (a *Aggregator) digest(key string, b *digestBucket) rules.Digest {
 	live, n := b.items[:0:0], 0
 	for _, it := range b.items {
 		if a.Hold != nil && a.Hold(&it.first) {
@@ -485,11 +524,27 @@ func (a *Aggregator) parts(b *digestBucket) []rules.Alert {
 		n += it.n + it.ups
 	}
 	if len(live) == 0 {
-		return nil
+		return rules.Digest{}
 	}
-	out := buildDigestParts(live, b.ongoing, a.cfg)
-	a.collapsed.Add(int64(max(0, n-len(out))))
+	out := buildDigest(key, live, b.ongoing, a.cfg)
+	a.collapsed.Add(int64(max(0, n-len(out.Parts))))
 	return out
+}
+
+// buildDigest is the notification about these items: its messages and what they stand for.
+func buildDigest(key string, items []*digestItem, ongoing bool, cfg AggregatorConfig) rules.Digest {
+	d := rules.Digest{Group: key, Parts: buildDigestParts(items, ongoing, cfg)}
+	named := map[string]bool{}
+	for _, it := range items {
+		d.Alerts += it.n + it.ups
+		d.Hits += it.hits
+		d.Rows = append(d.Rows, it.rows...)
+		if t := shortTarget(it.first); !named[t] {
+			named[t] = true
+			d.Targets = append(d.Targets, t)
+		}
+	}
+	return d
 }
 
 // buildDigestParts constructs one or more paginated summary alerts so EVERY

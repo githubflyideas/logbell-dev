@@ -48,9 +48,28 @@ versioning.
   it instead of behind it.
 - Read-only accounts no longer see buttons for rules that would be
   refused.
+- A message that was waiting for its next attempt when Logbell stopped
+  is sent after the restart instead of being lost.
+- A channel that refuses messages for good is reported as such, and not
+  as having "failed 4 times in a row" after a single attempt.
+- History: the "No channel" mark is shown in the chosen language.
 
 ### Added
 
+- Delivery log on the notification channels page: every notification with
+  the time, the device, the rule, the number of alerts folded into it
+  and the result for each channel. A line opens to all of its alerts
+  with their logs and to the text that was sent. It can be searched by
+  any alert in it and filtered by device, rule, channel and result.
+  Notifications that are still being collected are listed with the
+  seconds left. It starts with this version and is kept as long as the
+  logs are.
+- Delivery log: a notification that did not reach a channel can be sent
+  again to that channel alone, or to all that lack it; a message in
+  several parts continues with the first missing one. Channels that have
+  it already do not get it twice.
+- `GET /api/v1/notify/log`, `/notify/log/{id}`, `/notify/log/alerts` and
+  `POST /api/v1/notify/resend`.
 - New rule: one window instead of a three-step wizard and a separate
   one for rules from a log. Click a fault, type words, paste a line or
   pick a recent log and click the words that matter; severity, count and

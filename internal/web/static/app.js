@@ -42,7 +42,7 @@ const PS={pushed:['Pushed','ps-push'],queued:['Queued for digest','ps-shd'],shad
 function pushBadge(x){if(!x)return '';
  const[lbl,cls]=PS[x.push_status]||['Matched','ps-shd'],idx=x.index?' #'+x.index:'';
  const tip=esc((x.index?LBF('Rule #{1}',x.index)+' ':'')+LB.tr(x.rule||'')+(x.push_detail?': '+x.push_detail:''));
- return `<span class="ps ${cls}" title="${tip}">${lbl}${esc(idx)}</span>`}
+ return `<span class="ps ${cls}" title="${tip}">${lbl}<span translate="no">${esc(idx)}</span></span>`}
 const rowBadges=m=>(m.matches&&m.matches.length)?m.matches.map(pushBadge).join(''):'';
 // Highlight matched keywords in the raw log text. Matches are found on the plain text
 // first and each piece is escaped separately, so log content can never inject markup.
@@ -685,18 +685,21 @@ async function tryLine(){await catalog();try{const d=await send('POST','/api/v1/
 
 // ---------- Notification channels ----------
 let TARGETS=[],EDIT_T=null,NTYPES=null,NTYPES_P=null;const TN={dingtalk:'DingTalk',feishu:'Feishu',wecom:'WeCom',webhook:'Webhook',mail:'Email (local)',smtp:'Email (SMTP)'};
-async function loadTargets(){loadNtypes();loadDigest();TARGETS=await get('/api/v1/notify');
+async function loadTargets(){loadNtypes();loadDigest();dlStart();TARGETS=await get('/api/v1/notify');
  $('ntTbl').innerHTML=TARGETS.length?'<tr><th style="width:50px">Enabled</th><th>Name</th><th>Type</th><th>Address</th><th>Delivery</th><th style="width:110px"></th></tr>'+
  TARGETS.map((x,i)=>`<tr class="${x.enabled?'':'row-off'}"><td><input type="checkbox" ${x.enabled?'checked':''} data-change="toggleT" data-arg="${i}" data-checked></td><td>${esc(x.name)}${x.mode==='shadow'?' <span class="tag">Shadow</span>':''}</td><td>${TN[x.type]||esc(x.type)}</td>
- <td class="raw">${esc(ntAddr(x))}</td><td>${ntState(x.status)}</td><td><button data-click="editTarget" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delT" data-arg="${i}">Delete</button></td></tr>`).join('')
+ <td class="raw">${esc(ntAddr(x))}</td><td><div id="nts${i}">${ntState(x.status,i)}</div></td><td><button data-click="editTarget" data-arg="${i}">Edit</button> <button class="btn-d" data-click="delT" data-arg="${i}">Delete</button></td></tr>`).join('')
  :'<tr><td class="mut">No notification channels yet. Alerts only show in the console; click “Add channel” to configure DingTalk / Feishu / WeCom / Telegram / Slack / email and more.</td></tr>'}
 function ntAddr(x){if(x.url)return x.url.replace(/(token|key)=([^&]{4})[^&]*/i,'$1=$2****');const p=x.params||{};return Object.keys(p).filter(k=>!/token|key|secret|url|spt/i.test(k)).map(k=>p[k]).join(' · ').slice(0,80)}
-// What became of the messages since Logbell started: whoever opens this page wants to know whether alerts arrive.
-function ntState(s){if(!s||!(s.sent||s.failed))return '<span class="hint">Nothing sent yet</span>';
- const n='<span class="hint">'+LBF('{1} delivered, {2} failed',s.sent,s.failed)+'</span>',err=s.last_error?'<br><span class="hint" translate="no">'+esc(s.last_error)+'</span>':'';
+// What became of the messages, as far as the delivery log goes back: whoever opens this page wants to know whether alerts arrive.
+function ntState(s,i){if(!s||!(s.sent||s.failed))return '<span class="hint">Nothing sent yet</span>';
+ const n='<span class="hint">'+LBF('{1} delivered, {2} failed',s.sent,s.failed)+'</span> <button class="lnk" data-click="dlOfChannel" data-arg="'+i+'">Show</button>',err=s.last_error?'<br><span class="hint" translate="no">'+esc(s.last_error)+'</span>':'';
  if(s.down)return '<span class="bad">Not delivering</span> '+n+err;
  const ok=new Date(s.last_ok||0),bad=new Date(s.last_fail||0);
  return bad>ok?'<span class="txt-warn">Last message failed</span> '+n+err:'<span class="ok">OK</span> '+n+'<br><span class="hint">'+LB.tr('Last delivered')+' '+ago(s.last_ok)+'</span>'}
+// The state of the channels moves on while the page is open. The list itself is drawn anew only when it was changed.
+async function ntLive(){const ts=await get('/api/v1/notify');if(!same(ts.map(bare),TARGETS.map(bare))){if(!$('dlgNt').open)loadTargets();return}
+ ts.forEach((x,i)=>{const c=$('nts'+i);if(!c||same(x.status,TARGETS[i].status))return;c.innerHTML=ntState(x.status,i)});TARGETS=ts}
 const bare=({status,...t})=>t; // a channel without its delivery status, as it is saved
 async function saveTargets(change){TARGETS=await editList('/api/v1/notify',ts=>change(ts.map(bare)));loadTargets()}
 // Channel names may repeat, so a channel is found again by its whole content.
@@ -763,6 +766,103 @@ async function testTarget(){const b=$('n_test');b.disabled=true;$('n_err').inner
  catch(e){$('n_err').innerHTML='<span class="bad">'+LB.tr('Test send failed:')+' '+esc(e.message)+'</span>'}finally{b.disabled=false}}
 async function saveTarget(){const x=formT(),old=EDIT_T;
  try{await saveTargets(ts=>{if(old)ts[targetAt(ts,old)]=x;else ts.push(x);return ts});dlgNt.close()}catch(e){$('n_err').innerHTML='<span class="bad">'+esc(e.message)+'</span>'}}
+
+// ---------- Delivery log: the notifications sent, the alerts folded into each, and how every channel took it ----------
+const DL={items:[],waiting:[],due:{},rows:[],open:'',al:[],alEnd:true,alQ:'',seen:0,texts:null,end:true,html:'',seq:0,busy:0,at:0,cost:0,names:0,timer:0},DLPAGE=50,DLAL=100;
+const DLS={ok:['Delivered','✓','ok'],failed:['Not delivered','✕','bad'],stopped:['Cut off','✕','bad'],retrying:['Trying again','↻','warn'],sending:['Being sent','…','busy'],waiting:['Waiting','…','busy']};
+const dlKey=p=>p.id?'#'+p.id:p.group,dlName=c=>c.name||TN[c.type]||c.type,dlOn=()=>location.hash==='#notify'&&!document.hidden;
+const dlWords=()=>$('dl_q').value.trim().split(/\s+/).filter(Boolean);
+function dlStart(){if(!DL.timer)DL.timer=setInterval(dlTick,1000);dlLoad()}
+// The countdown runs every second; the list follows quickly, unless the search is one that takes long.
+function dlTick(){if(!dlOn())return;dlCount();
+ if(!DL.busy&&Date.now()-DL.at>=Math.max(2000,DL.cost*10)){dlLoad();ntLive().catch(()=>{})}}
+function dlCount(){for(const e of $('dlList').querySelectorAll('[data-due]'))e.textContent=LBF('in {1} s',Math.max(0,Math.ceil((DL.due[DL.rows[+e.dataset.due].group]-Date.now())/1000)))}
+async function dlLoad(more){const seq=++DL.seq,p=new URLSearchParams({limit:DLPAGE});DL.busy++;DL.at=Date.now();$('dlClear').hidden=true;
+ for(const[k,id]of[['q','dl_q'],['host','dl_host'],['rule','dl_rule'],['channel','dl_ch'],['state','dl_st']]){const v=$(id).value.trim();if(v){p.set(k,v);$('dlClear').hidden=false}}
+ if(more)p.set('before',DL.items[DL.items.length-1].id);else if(Date.now()-DL.names>30000)p.set('names',1);
+ try{const t0=Date.now(),d=await get('/api/v1/notify/log?'+p);DL.cost=Date.now()-t0;if(seq!==DL.seq)return;
+  const last=d.items.length?d.items[d.items.length-1].id:0,full=d.items.length===DLPAGE;
+  if(more){DL.items.push(...d.items);DL.end=!full}
+  else{const old=full&&DL.items.length&&DL.items[0].id>=last?DL.items.filter(x=>x.id<last):[]; // pages loaded before stay, unless there is a gap by now
+   if(!old.length)DL.end=!full;DL.items=d.items.concat(old);DL.waiting=d.waiting;DL.due=Object.fromEntries(d.waiting.map(w=>[w.group,Date.now()+w.send_in_ms]));
+   if(d.names){DL.names=Date.now();dlNames('dl_host',d.names.hosts,1);dlNames('dl_rule',d.names.rules);dlNames('dl_ch',d.names.channels,1)}
+   $('dlMsg').textContent=d.waiting_count>d.waiting.length?LBF('{1} more are waiting to be sent',d.waiting_count-d.waiting.length):''}
+  dlRender()
+ }catch(e){if(seq===DL.seq&&!e.offline)$('dlMsg').textContent=e.message}finally{DL.busy--}}
+// dlNames fills a menu with what the log holds; what is chosen stays, even when the log has nothing of it.
+function dlNames(id,names,raw){const s=$(id),v=s.value,all=v&&!names.includes(v)?[v,...names]:names,h=all.map(n=>`<option value="${esc(n)}"${raw?' translate="no"':''}>${esc(n)}</option>`).join('');
+ if(s.dataset.h===h)return;s.dataset.h=h;while(s.options.length>1)s.remove(1);s.insertAdjacentHTML('beforeend',h);s.value=v}
+let dlTimer=0;
+function dlTyped(){clearTimeout(dlTimer);dlTimer=setTimeout(dlFilter,300)}
+function dlFilter(){DL.items=[];DL.end=true;dlLoad()}
+function dlClear(){for(const id of['dl_q','dl_host','dl_rule','dl_ch','dl_st'])$(id).value='';dlFilter()}
+function dlMore(){if(!DL.busy)dlLoad(true)}
+function dlOnly(id,v){const s=$(id);if(![...s.options].some(o=>o.value===v))s.add(new Option(v,v));s.value=v;dlFilter();$('dlCard').scrollIntoView({block:'start'})}
+function dlOfChannel(i){$('dl_st').value='';dlOnly('dl_ch',TARGETS[i].name)}
+const dlHost=p=>p.host||p.addr;
+// dlShort leaves out what the names have in common: "Gi1/0/8, 9, 10".
+function dlShort(ts){let n=0;while(n<ts[0].length&&ts.every(x=>x[n]===ts[0][n]))n++;while(n&&/[\w.]/.test(ts[0][n-1])&&/\d/.test(ts[0][n-1]))n--;
+ return ts.length>1&&n>3&&!/[a-z]/i.test(ts[0].slice(n))?[ts[0],...ts.slice(1).map(x=>x.slice(n))]:ts}
+// Channels in a line: whatever needs a look by name, and those that worked by name while there is room for them.
+function dlChips(p){if(!p.channels.length)return '<span class="dch bad">No channel</span>';
+ const chip=(c,n)=>{const[w,i,cls]=DLS[c.state]||DLS.sending;return `<span class="dch ${cls}" title="${esc(LB.tr(w)+(c.error?': '+c.error:''))}"><i aria-hidden="true">${i}</i><span translate="no">${esc(n||dlName(c))}</span><span class="vh">${w}</span></span>`};
+ const good=p.channels.filter(c=>c.state==='ok'||c.state==='waiting'),rest=p.channels.filter(c=>!good.includes(c)),many=p.channels.length>3&&good.length>1;
+ return rest.slice(0,3).map(c=>chip(c)).join('')+(rest.length>3?`<span class="dch bad" translate="no">+${rest.length-3}</span>`:'')+(many?`<span title="${esc(good.map(dlName).join(', '))}">${chip(good[0],String(good.length))}</span>`:good.map(c=>chip(c)).join(''))}
+function dlAbout(p,ws){const own=dlHost(p),ts=p.targets.filter(x=>x!==own); // a target that only repeats the device says less than the log line
+ return p.alerts>1&&ts.length?hlText((ws.length?ts:dlShort(ts)).join(', '),ws)+(p.target_count>p.targets.length?` <span class="hint">+${p.target_count-p.targets.length}</span>`:''):hlText(cleanLine(p.line),ws)}
+function dlRow(p,i,ws){const open=dlKey(p)===DL.open,sv=p.recovered?'ok':p.severity||'info';
+ return `<div class="drow${open?' open':''}${p.id?'':' wait'}" role="button" tabindex="0" aria-expanded="${open}" data-click="dlOpen" data-arg="${i}"><span class="t"${p.id?` title="${t(p.time)}">${tt(p.time)}`:` data-due="${i}">`}</span><span class="h" translate="no">${dlHost(p)?hlText(dlHost(p),ws):'Logbell'}</span><span class="r"><span class="dsv ${esc(sv)}"></span>${ws.length?hlText(LB.tr(p.rule),ws):esc(p.rule)}</span><span class="n">${p.alerts}</span><span class="x" translate="no">${dlAbout(p,ws)}</span><span class="c">${dlChips(p)}</span></div>`}
+function dlRender(){const rows=DL.rows=[...DL.waiting,...DL.items],ws=dlWords(),box=$('dlList');
+ let at=rows.findIndex(p=>dlKey(p)===DL.open),sent=false;
+ if(at<0&&DL.open&&DL.open[0]!=='#'&&(at=rows.findIndex(p=>p.id&&p.group===DL.open))>=0){DL.open=dlKey(rows[at]);sent=true} // it was open while it waited: stay with it
+ if(at<0)DL.open='';
+ const html=rows.length?rows.map((p,i)=>dlRow(p,i,ws)).join(''):`<div class="empty">${ICON.idle}${$('dlClear').hidden?'<b>No notification has been sent yet</b><span>From now on, every one is listed here with all its alerts.</span>':'<b>Nothing matches these filters</b>'}</div>`;
+ const pan=$('dlPan');
+ if(html!==DL.html){const f=document.activeElement&&box.contains(document.activeElement)&&document.activeElement.classList.contains('drow')?document.activeElement.dataset.key:'';
+  if(pan)pan.remove();box.innerHTML=DL.html=html;
+  box.querySelectorAll('.drow').forEach((e,i)=>{e.dataset.key=dlKey(rows[i])});
+  if(at>=0&&pan)box.children[at].after(pan);
+  if(f){const e=[...box.querySelectorAll('.drow')].find(e=>e.dataset.key===f);if(e)e.focus({preventScroll:true})}}
+ else if(at<0&&pan)pan.remove();
+ dlCount();$('dlMore').hidden=DL.end;
+ if(at>=0&&$('dlPan')){const p=rows[at];dlChans(p);if(sent)dlTexts(p);if(sent||p.alerts!==DL.seen)dlAlerts()}}
+function dlOpen(i){const p=DL.rows[i];if(!p)return;const was=dlKey(p)===DL.open;DL.open=was?'':dlKey(p);
+ const old=$('dlPan');if(old)old.remove();DL.al=[];DL.alQ='';DL.texts=null;DL.html='';
+ dlRender();if(was)return;
+ const h=dlHost(p),many=p.alerts>10;
+ $('dlList').children[i].insertAdjacentHTML('afterend',`<div class="ldet" id="dlPan">${p.merged?`<p>${LB.tr('Related incident:')} <span translate="no">${esc(p.merged)}</span></p>`:''}<section id="dlChans"></section>
+ <section><div class="toolbar"><h3>Alerts in this message</h3><span class="hint" id="dlAlN"></span>${many?'<input id="dl_aq" type="search" placeholder="Search in these alerts" aria-label="Search in these alerts" data-input="dlAlTyped">':''}</div><div id="dlAl"></div><button id="dlAlMore" data-click="dlAlMore" hidden>Load more</button></section>
+ <details id="dlTexts" hidden><summary>The message as it was sent</summary><div></div></details>
+ <div class="acts">${h?'<button data-click="dlSame" data-arg="dl_host">Only this device</button>':''}<button data-click="dlSame" data-arg="dl_rule">Only this rule</button></div></div>`);
+ dlChans(p);dlTexts(p);dlAlerts()}
+function dlSame(id){const p=DL.rows.find(p=>dlKey(p)===DL.open);if(p)dlOnly(id,id==='dl_host'?dlHost(p):p.rule)}
+// How each channel took the message. One that did not get it can be sent it again on its own.
+function dlChans(p){const lost=p.channels.filter(c=>c.state==='failed'||c.state==='stopped'),box=$('dlChans');
+ const res=c=>{const[w,i,cls]=DLS[c.state]||DLS.sending;return `<span class="dst ${cls}"><i aria-hidden="true">${i}</i>${w}</span>`+(p.messages>1&&c.state!=='waiting'&&c.state!=='ok'?' <span class="hint">'+LBF('{1} of {2} messages',c.parts,p.messages)+'</span>':'')};
+ const why=c=>c.state==='stopped'?'<span class="hint">Logbell stopped before this channel confirmed the message</span>':c.error?`<span class="hint" translate="no">${esc(c.error)}</span>`:'';
+ const h=!p.channels.length?'<p class="bad">No channel was switched on, so nobody received this.</p>':`<div class="toolbar"><h3>Channels</h3>${lost.length>1?'<button data-click="dlAgain" data-arg="-1">Send again to all that lack it</button>':''}</div>`+p.channels.map(c=>
+  `<div class="dcr"><b translate="no">${esc(dlName(c))}</b><span class="hint">${c.name?esc(TN[c.type]||c.type):''}</span><span>${res(c)}</span><span class="hint">${c.state==='waiting'?'':esc(tt(c.time))+(c.tries>Math.max(1,p.messages)?' · '+LBF('{1} attempts',c.tries):'')}</span><span class="w">${why(c)}</span>${lost.includes(c)?`<button data-click="dlAgain" data-arg="${c.n}">Send again</button>`:'<span></span>'}</div>`).join('');
+ if(box&&box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h}}
+async function dlAgain(n){const p=DL.rows.find(p=>dlKey(p)===DL.open);if(!p||!p.id)return;
+ for(const c of p.channels.filter(c=>n<0?c.state==='failed'||c.state==='stopped':c.n===n))
+  try{await send('POST','/api/v1/notify/resend',{id:p.id,channel:c.n})}catch(e){toast(dlName(c)+': '+LB.tr(e.message),'bad')}
+ dlLoad()}
+async function dlTexts(p){if(!p.id)return;const k=dlKey(p);
+ try{const d=await get('/api/v1/notify/log/'+p.id),box=$('dlTexts');if(DL.open!==k||!box)return;
+  box.hidden=false;box.lastElementChild.innerHTML=d.texts.map(x=>'<pre>'+esc(x)+'</pre>').join('')}catch(e){}}
+let dlAlTimer=0,dlAlSeq=0;
+function dlAlTyped(){clearTimeout(dlAlTimer);dlAlTimer=setTimeout(()=>{DL.alQ=$('dl_aq').value.trim();dlAlerts()},300)}
+function dlAlMore(){dlAlerts(true)}
+async function dlAlerts(more){const p=DL.rows.find(p=>dlKey(p)===DL.open);if(!p)return;const k=DL.open,seq=++dlAlSeq,u=new URLSearchParams({limit:DLAL,q:DL.alQ});DL.seen=p.alerts;
+ if(p.id)u.set('push',p.id);else u.set('waiting',p.group);
+ if(more)u.set('before',DL.al[DL.al.length-1].id);
+ try{const rows=await get('/api/v1/notify/log/alerts?'+u),box=$('dlAl');if(DL.open!==k||seq!==dlAlSeq||!box)return;
+  DL.al=more?DL.al.concat(rows):rows;$('dlAlMore').hidden=rows.length<DLAL;$('dlAlN').textContent=String(p.alerts);
+  const ws=[...dlWords(),...DL.alQ.split(/\s+/)].filter(Boolean);
+  box.innerHTML=DL.al.length?DL.al.map(a=>{const ls=(a.samples||[]).length>1?a.samples:[a.message||a.text,...(a.details||[])];
+   return `<div class="dar"><span class="t" title="${t(a.time)}">${tt(a.time)}</span><span>${a.recovered?'<span class="lv lv-ok">Recovered</span>':lv(a.level)}</span><span class="h" translate="no">${hlText(a.key,ws)}</span><span class="x" translate="no">${ls.map(l=>'<span>'+hlText(cleanLine(l),ws)+'</span>').join('')}</span></div>`}).join(''):'<p class="hint">No matching records</p>'
+ }catch(e){const box=$('dlAl');if(box&&DL.open===k&&!e.offline)box.innerHTML='<p class="bad">'+esc(e.message)+'</p>'}}
+$('dlList').addEventListener('keydown',e=>{const r=e.target.closest('.drow');if(r&&e.target===r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();dlOpen(+r.dataset.arg)}});
 
 // ---------- System ----------
 const HN={storage:'Storage',audit_write:'Audit log writes',syslog_listener:'Syslog listener',processing_queue:'Processing backlog',audit_integrity:'Audit log integrity',notify_channels:'Notifications',inputs:'Inputs',syslog_tls:'Syslog TLS listener',disk:'Executable directory',archive_disk:'Archive disk space',archive:'Log archive writes'};

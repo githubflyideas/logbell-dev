@@ -51,7 +51,11 @@ async function main() {
   const hook = http.createServer((req, res) => {
     let body = '';
     req.on('data', (d) => { body += d; });
-    req.on('end', () => { received.push(body); res.end('{"errcode":0}'); });
+    req.on('end', () => {
+      if (req.url === '/refuse') res.statusCode = 403;
+      else received.push(body);
+      res.end('{"errcode":0}');
+    });
   });
   await new Promise((r) => hook.listen(0, '127.0.0.1', r));
 
@@ -416,6 +420,59 @@ async function main() {
       await sees('#ntTbl', /\d+ delivered, 0 failed/);
       await $('#ntTbl').getByRole('button', { name: 'Edit' }).first().click();
       await click('Cancel', '#dlgNt');
+    });
+
+    await step('the delivery log shows the alerts in each message and what every channel did with it', async () => {
+      await $('[data-click=editTarget][data-arg="-1"]').click();
+      await page.fill('#n_name', 'e2e night shift');
+      await page.selectOption('#n_type', 'webhook');
+      await page.fill('#dlgNt [data-np=url]', `http://127.0.0.1:${hook.address().port}/refuse`);
+      await click('Save', '#dlgNt');
+      await sees('#ntTbl', 'e2e night shift');
+      await page.fill('#dg_wait', '4');
+      await click('Save', '#p-notify');
+      await sees('#toasts', 'Digest settings saved');
+      for (let i = 1; i <= 3; i++) await portDown('edge-sw10', `GigabitEthernet10/0/${i}`);
+      // While it is being collected it is listed with a countdown; once sent, the line stays open.
+      const line = $('.drow').filter({ hasText: 'edge-sw10' }).first();
+      await line.filter({ hasText: /in \d s/ }).click();
+      await sees('#dlAl', 'GigabitEthernet10/0/3');
+      await sees('#dlChans', 'Waiting');
+      const night = $('.dcr').filter({ hasText: 'e2e night shift' });
+      await night.filter({ hasText: 'Not delivered' }).filter({ hasText: 'HTTP 403' }).waitFor();
+      await $('.dcr').filter({ hasText: 'e2e hook' }).filter({ hasText: 'Delivered' }).waitFor();
+      assert.equal(await $('.dar').count(), 3, 'every alert in the message is listed');
+      await $('#dlTexts summary').click();
+      await sees('#dlTexts pre', 'Aggregated 3 alerts');
+
+      // The channel is corrected under the same name, and gets what it missed.
+      const before = received.length;
+      await $('#ntTbl tr').filter({ hasText: 'e2e night shift' }).getByRole('button', { name: 'Edit' }).click();
+      await page.fill('#dlgNt [data-np=url]', `http://127.0.0.1:${hook.address().port}/night`);
+      await click('Save', '#dlgNt');
+      await night.getByRole('button', { name: 'Send again', exact: true }).click();
+      await night.filter({ hasText: 'Delivered' }).waitFor();
+      assert.ok(received.slice(before).filter((b) => b.includes('GigabitEthernet10/0/2')).length === 1, 'the message goes to the one channel that lacked it');
+
+      // Searching finds the message by an alert folded into it; the menus narrow it down further.
+      await page.fill('#dl_q', 'edge-sw10 10/0/3');
+      await sees('.drow mark', '10/0/3');
+      assert.equal(await $('.drow').count(), 1);
+      await page.selectOption('#dl_st', 'failed');
+      await sees('#dlList', 'Nothing matches these filters');
+      await $('#dlClear').click();
+      await sees('.drow', 'edge-sw9');
+      await $('#ntTbl tr').filter({ hasText: 'e2e night shift' }).getByRole('button', { name: 'Show' }).click();
+      await gone('.drow', 'edge-sw9');
+      await $('.drow').filter({ hasText: 'edge-sw10' }).first().press('Enter');
+      await click('Only this device', '#dlPan');
+      assert.equal(await $('#dl_host').inputValue(), 'edge-sw10');
+      await $('#dlClear').click();
+      await sees('.drow', 'Notification channel failure');
+
+      await $('#ntTbl tr').filter({ hasText: 'e2e night shift' }).getByRole('button', { name: 'Delete' }).click();
+      await confirm();
+      await gone('#ntTbl td', 'e2e night shift');
       await $('#ntTbl').getByRole('button', { name: 'Delete' }).first().click();
       await confirm();
       await gone('#ntTbl td', 'e2e hook');
