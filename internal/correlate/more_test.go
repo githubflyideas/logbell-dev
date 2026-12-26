@@ -78,8 +78,8 @@ func TestOpenExtendsOnlyForward(t *testing.T) {
 		t.Fatal("an open-ended incident must stay open-ended")
 	}
 	d2 := c.dev("k2|", "")
-	if d2.name != "k2|" {
-		t.Errorf("a device without a name is shown by its key: %q", d2.name)
+	if d2.name != "k2" {
+		t.Errorf("a device without a name is shown by its address, not by the key: %q", d2.name)
 	}
 	if c.dev("k2|", "named"); d2.name != "named" {
 		t.Error("a later name replaces the placeholder")

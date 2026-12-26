@@ -1503,7 +1503,6 @@ LB_PACK("fr",{
 "Add a device":"Ajouter un équipement",
 "Add a device…":"Ajouter un équipement…",
 "All faults":"Toutes les pannes",
-"Pick a recent log":"Choisir un journal récent",
 "Which devices?":"Quels équipements ?",
 "Only these devices":"Seulement ces équipements",
 "How should it notify?":"Comment prévenir ?",
@@ -1629,5 +1628,7 @@ LB_PACK("fr",{
 "Logbell itself has a fault":"Logbell est lui-même en panne",
 "{1} received since start":"{1} reçus depuis le démarrage",
 "{1} logs could not be saved; alerts were not affected":"{1} journaux n'ont pas pu être enregistrés ; les alertes ne sont pas affectées",
-"Program disk space":"Espace disque du programme"
+"Program disk space":"Espace disque du programme",
+"More settings: devices, level, how often, name":"Plus de réglages : appareils, niveau, fréquence, nom",
+"Or pick a common fault":"Ou choisir une panne courante"
 });

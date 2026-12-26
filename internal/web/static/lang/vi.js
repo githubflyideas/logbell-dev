@@ -1503,7 +1503,6 @@ LB_PACK("vi",{
 "Add a device":"Thêm thiết bị",
 "Add a device…":"Thêm thiết bị…",
 "All faults":"Tất cả lỗi",
-"Pick a recent log":"Chọn từ nhật ký gần đây",
 "Which devices?":"Thiết bị nào?",
 "Only these devices":"Chỉ các thiết bị này",
 "How should it notify?":"Thông báo thế nào?",
@@ -1629,5 +1628,7 @@ LB_PACK("vi",{
 "Logbell itself has a fault":"Chính Logbell đang gặp sự cố",
 "{1} received since start":"đã nhận {1} từ khi khởi động",
 "{1} logs could not be saved; alerts were not affected":"{1} nhật ký không lưu được; cảnh báo không bị ảnh hưởng",
-"Program disk space":"Dung lượng đĩa của chương trình"
+"Program disk space":"Dung lượng đĩa của chương trình",
+"More settings: devices, level, how often, name":"Cài đặt khác: thiết bị, mức độ, tần suất, tên",
+"Or pick a common fault":"Hoặc chọn một lỗi thường gặp"
 });

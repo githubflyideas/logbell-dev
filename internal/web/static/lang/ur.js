@@ -1503,7 +1503,6 @@ LB_PACK("ur",{
 "Add a device":"آلہ شامل کریں",
 "Add a device…":"آلہ شامل کریں…",
 "All faults":"تمام خرابیاں",
-"Pick a recent log":"حالیہ لاگ منتخب کریں",
 "Which devices?":"کون سے آلات؟",
 "Only these devices":"صرف یہ آلات",
 "How should it notify?":"اطلاع کیسے دی جائے؟",
@@ -1629,5 +1628,7 @@ LB_PACK("ur",{
 "Logbell itself has a fault":"خود Logbell میں خرابی ہے",
 "{1} received since start":"آغاز سے اب تک {1} موصول",
 "{1} logs could not be saved; alerts were not affected":"{1} لاگ محفوظ نہ ہو سکے؛ انتباہات متاثر نہیں ہوئے",
-"Program disk space":"پروگرام کی ڈسک کی گنجائش"
+"Program disk space":"پروگرام کی ڈسک کی گنجائش",
+"More settings: devices, level, how often, name":"مزید ترتیبات: آلات، درجہ، کتنی بار، نام",
+"Or pick a common fault":"یا کوئی عام خرابی چنیں"
 });

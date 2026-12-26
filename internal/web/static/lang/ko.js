@@ -1503,7 +1503,6 @@ LB_PACK("ko",{
 "Add a device":"장치 추가",
 "Add a device…":"장치 추가…",
 "All faults":"모든 장애",
-"Pick a recent log":"최근 로그에서 선택",
 "Which devices?":"어떤 장치인가요?",
 "Only these devices":"지정한 장치만",
 "How should it notify?":"어떻게 알릴까요?",
@@ -1629,5 +1628,7 @@ LB_PACK("ko",{
 "Logbell itself has a fault":"Logbell 자체에 장애가 있습니다",
 "{1} received since start":"시작 이후 {1}건 수신",
 "{1} logs could not be saved; alerts were not affected":"로그 {1}건을 저장하지 못했습니다. 경보에는 영향이 없습니다",
-"Program disk space":"프로그램 디스크 공간"
+"Program disk space":"프로그램 디스크 공간",
+"More settings: devices, level, how often, name":"추가 설정: 장비, 등급, 빈도, 이름",
+"Or pick a common fault":"또는 자주 있는 장애 선택"
 });

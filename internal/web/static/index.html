@@ -246,10 +246,11 @@
    <div id="wz_find">
     <input id="wz_q" type="search" autocomplete="off" aria-label="What should it look for?" placeholder="Search a fault, or type words from a log: port, power, login failed…" data-input="wizFind">
     <div id="wz_res"></div>
-    <div class="wz-tabs"><button type="button" id="wz_all" data-click="wizPanel" data-arg="all" aria-expanded="false" aria-controls="wz_res">All faults</button><button type="button" id="wz_recent" data-click="wizPanel" data-arg="recent" aria-expanded="false" aria-controls="wz_res">Pick a recent log</button></div>
+    <div class="wz-tabs"><button type="button" id="wz_all" data-click="wizPanel" data-arg="all" aria-expanded="false" aria-controls="wz_res">All faults</button></div>
    </div>
    <div id="wz_log" hidden></div>
   </section>
+  <details id="wz_more"><summary>More settings: devices, level, how often, name</summary>
   <section><h3>Which devices?</h3>
    <div class="wz-row"><label class="chk"><input type="radio" name="wz_dev" value="all" data-change="wizDev"> All devices</label>
     <label class="chk"><input type="radio" name="wz_dev" value="some" data-change="wizDev"> Only these devices</label></div>
@@ -266,6 +267,7 @@
    <label class="chk" id="wz_upl"><input type="checkbox" id="wz_up" data-change="wizSet" data-arg="up"> Also notify when it is over</label>
   </section>
   <section><h3><label for="wz_name">Name</label></h3><input id="wz_name" maxlength="80" autocomplete="off" data-input="wizNamed"></section>
+  </details>
  </div>
  <div class="wz-foot">
   <div id="wz_see" aria-live="polite"></div>

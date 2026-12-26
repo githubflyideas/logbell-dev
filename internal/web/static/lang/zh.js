@@ -1503,7 +1503,6 @@ LB_PACK("zh",{
 "Add a device":"添加设备",
 "Add a device…":"添加设备…",
 "All faults":"全部故障",
-"Pick a recent log":"从最近的日志里选",
 "Which devices?":"监控哪些设备？",
 "Only these devices":"只监控指定设备",
 "How should it notify?":"怎么通知？",
@@ -1629,5 +1628,7 @@ LB_PACK("zh",{
 "Logbell itself has a fault":"Logbell 自身出现故障",
 "{1} received since start":"启动以来接收 {1} 条",
 "{1} logs could not be saved; alerts were not affected":"{1} 条日志未能保存，告警不受影响",
-"Program disk space":"程序所在磁盘空间"
+"Program disk space":"程序所在磁盘空间",
+"More settings: devices, level, how often, name":"更多设置：设备、级别、次数、名称",
+"Or pick a common fault":"或者直接选常见故障"
 });

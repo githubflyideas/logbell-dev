@@ -1503,7 +1503,6 @@ LB_PACK("ar",{
 "Add a device":"إضافة جهاز",
 "Add a device…":"إضافة جهاز…",
 "All faults":"جميع الأعطال",
-"Pick a recent log":"اختيار سجل حديث",
 "Which devices?":"أي أجهزة؟",
 "Only these devices":"هذه الأجهزة فقط",
 "How should it notify?":"كيف يُرسل الإشعار؟",
@@ -1629,5 +1628,7 @@ LB_PACK("ar",{
 "Logbell itself has a fault":"يوجد عطل في Logbell نفسه",
 "{1} received since start":"استُلم {1} منذ البدء",
 "{1} logs could not be saved; alerts were not affected":"تعذّر حفظ {1} من السجلات، ولم تتأثر التنبيهات",
-"Program disk space":"مساحة قرص البرنامج"
+"Program disk space":"مساحة قرص البرنامج",
+"More settings: devices, level, how often, name":"إعدادات أخرى: الأجهزة والمستوى والتكرار والاسم",
+"Or pick a common fault":"أو اختر عطلًا شائعًا"
 });

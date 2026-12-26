@@ -1503,7 +1503,6 @@ LB_PACK("bn",{
 "Add a device":"ডিভাইস যোগ করুন",
 "Add a device…":"ডিভাইস যোগ করুন…",
 "All faults":"সব ত্রুটি",
-"Pick a recent log":"সাম্প্রতিক লগ বেছে নিন",
 "Which devices?":"কোন ডিভাইস?",
 "Only these devices":"শুধু এই ডিভাইসগুলো",
 "How should it notify?":"কীভাবে জানাতে হবে?",
@@ -1629,5 +1628,7 @@ LB_PACK("bn",{
 "Logbell itself has a fault":"Logbell-এই ত্রুটি আছে",
 "{1} received since start":"চালুর পর থেকে {1}টি পাওয়া গেছে",
 "{1} logs could not be saved; alerts were not affected":"{1}টি লগ সংরক্ষণ করা যায়নি; সতর্কতায় প্রভাব পড়েনি",
-"Program disk space":"প্রোগ্রামের ডিস্কের জায়গা"
+"Program disk space":"প্রোগ্রামের ডিস্কের জায়গা",
+"More settings: devices, level, how often, name":"আরও সেটিং: ডিভাইস, স্তর, কত ঘন ঘন, নাম",
+"Or pick a common fault":"অথবা একটি সাধারণ ত্রুটি বেছে নিন"
 });

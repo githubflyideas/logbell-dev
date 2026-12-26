@@ -1503,7 +1503,6 @@ LB_PACK("tr",{
 "Add a device":"Cihaz ekle",
 "Add a device…":"Cihaz ekle…",
 "All faults":"Tüm arızalar",
-"Pick a recent log":"Son günlüklerden seç",
 "Which devices?":"Hangi cihazlar?",
 "Only these devices":"Yalnızca bu cihazlar",
 "How should it notify?":"Nasıl bildirilsin?",
@@ -1629,5 +1628,7 @@ LB_PACK("tr",{
 "Logbell itself has a fault":"Logbell'in kendisinde arıza var",
 "{1} received since start":"başlangıçtan beri {1} alındı",
 "{1} logs could not be saved; alerts were not affected":"{1} günlük kaydedilemedi; uyarılar etkilenmedi",
-"Program disk space":"Programın disk alanı"
+"Program disk space":"Programın disk alanı",
+"More settings: devices, level, how often, name":"Diğer ayarlar: cihazlar, düzey, sıklık, ad",
+"Or pick a common fault":"Veya sık görülen bir arıza seçin"
 });

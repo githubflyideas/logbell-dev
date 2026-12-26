@@ -4,6 +4,27 @@ All notable changes to Logbell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [Unreleased]
+
+### Changed
+
+- Live page: what one rule says about one device is one row, so that 20
+  ports of one switch no longer push the other devices out of sight. The
+  row says how often, opens to every time with its port and log line, and
+  one "Ack" answers all of it.
+- New rule: the window opens with the latest logs, one of each kind.
+  Click one, then the words that matter; each becomes a condition that
+  can be taken out again. Devices, level, how often and the name are
+  folded under "More settings", filled in as before, and the line above
+  "Save" says what the rule will do.
+
+### Fixed
+
+- A device whose logs name no host was called by its address with a "|"
+  after it, in board faults, restarts and their notifications.
+- Release binaries no longer report themselves as "modified": the release
+  workflow wrote files into the source tree before it built them.
+
 ## [3.8.1] - 2026-12-26
 
 ### Fixed

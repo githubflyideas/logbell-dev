@@ -1503,7 +1503,6 @@ LB_PACK("id",{
 "Add a device":"Tambah perangkat",
 "Add a device…":"Tambah perangkat…",
 "All faults":"Semua gangguan",
-"Pick a recent log":"Pilih log terbaru",
 "Which devices?":"Perangkat mana?",
 "Only these devices":"Hanya perangkat ini",
 "How should it notify?":"Bagaimana memberi tahu?",
@@ -1629,5 +1628,7 @@ LB_PACK("id",{
 "Logbell itself has a fault":"Logbell sendiri mengalami gangguan",
 "{1} received since start":"{1} diterima sejak dimulai",
 "{1} logs could not be saved; alerts were not affected":"{1} log tidak dapat disimpan; peringatan tidak terpengaruh",
-"Program disk space":"Ruang disk program"
+"Program disk space":"Ruang disk program",
+"More settings: devices, level, how often, name":"Pengaturan lain: perangkat, tingkat, frekuensi, nama",
+"Or pick a common fault":"Atau pilih gangguan yang umum"
 });

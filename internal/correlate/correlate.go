@@ -79,7 +79,7 @@ func (c *Correlator) dev(addr, name string) *device {
 		d.name = name
 	}
 	if d.name == "" {
-		d.name = addr
+		d.name, _, _ = strings.Cut(addr, "|") // the log names no device: its address, without the separator of the key
 	}
 	return d
 }

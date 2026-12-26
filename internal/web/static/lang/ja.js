@@ -1503,7 +1503,6 @@ LB_PACK("ja",{
 "Add a device":"デバイスを追加",
 "Add a device…":"デバイスを追加…",
 "All faults":"すべての障害",
-"Pick a recent log":"最近のログから選ぶ",
 "Which devices?":"どのデバイスですか？",
 "Only these devices":"指定したデバイスのみ",
 "How should it notify?":"どのように通知しますか？",
@@ -1629,5 +1628,7 @@ LB_PACK("ja",{
 "Logbell itself has a fault":"Logbell 自体に障害があります",
 "{1} received since start":"起動後の受信 {1} 件",
 "{1} logs could not be saved; alerts were not affected":"{1} 件のログを保存できませんでした(アラートには影響なし)",
-"Program disk space":"プログラムのディスク空き容量"
+"Program disk space":"プログラムのディスク空き容量",
+"More settings: devices, level, how often, name":"詳細設定：機器、レベル、頻度、名前",
+"Or pick a common fault":"またはよくある障害を選ぶ"
 });

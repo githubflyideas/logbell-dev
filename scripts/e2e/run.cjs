@@ -176,6 +176,13 @@ async function main() {
       await page.waitForTimeout(500);
       await go('mon');
       await sees('#alerts .acard', 'Port down');
+      // Three ports of one device are one row, with each of them behind the count.
+      assert.equal(await $('#alerts .acard').filter({ hasText: 'core-sw1' }).filter({ hasText: 'Port down' }).count(), 1);
+      await $('#alerts .agrp').first().click();
+      assert.equal(await $('#alerts .alist > div').count(), 3);
+      await sees('#alerts .alist', 'GigabitEthernet1/0/2');
+      await $('#alerts .agrp').first().click();
+      assert.equal(await $('#alerts .alist').count(), 0);
       await $('.lrow').first().click();
       await sees('.ldet', 'Source address');
     });
@@ -313,6 +320,8 @@ async function main() {
       await sees('#wz_sel .chip', 'Peer Reset');
       await sees('#wz_see', /Watches all devices: BGP neighbor down, and “Peer Reset”/);
       await sees('#wz_see', 'It did not happen');
+      assert.equal(await $('#wz_cnt').isVisible(), false, 'nothing to set up before a rule can be saved');
+      await $('#wz_more > summary').click();
       await $('#dlgWiz [name=wz_lv][value=critical]').check();
       await page.selectOption('#wz_cnt', '3/5m');
       await page.selectOption('#wz_cool', '30m');
@@ -327,7 +336,8 @@ async function main() {
 
     await step('a rule for named devices needs a device, and closing asks first', async () => {
       await $('#newRule').click();
-      await $('#wz_res .pick').filter({ hasText: 'Power' }).first().click();
+      await $('#wz_res .wz-faults .pick').filter({ hasText: 'Power' }).first().click();
+      await $('#wz_more > summary').click();
       await $('#dlgWiz [name=wz_dev][value=some]').check();
       await $('#wz_save').click();
       await sees('#wz_err', 'Choose at least one device');
@@ -343,7 +353,7 @@ async function main() {
 
     await step('a rule that exists already is pointed out', async () => {
       await $('#newRule').click();
-      await $('#wz_res .pick').filter({ hasText: 'Port down' }).first().click();
+      await $('#wz_res .wz-faults .pick').filter({ hasText: 'Port down' }).first().click();
       await sees('#wz_see .wz-warn', 'already reports this');
       await click('Open that rule', '#wz_see');
       await page.waitForFunction(() => document.querySelector('#wz_title').textContent === 'Edit rule');
@@ -361,6 +371,7 @@ async function main() {
       await page.press('#wz_q', 'Enter');
       await page.fill('#wz_q', 'peer reset now');
       await page.press('#wz_q', 'Enter');
+      await $('#wz_more > summary').click();
       await page.selectOption('#wz_cnt', '3/5m');
       // The default rule for the fault is on and reports first; the one that is off is offered once that is gone.
       await sees('#wz_see .wz-warn', 'Rule “BGP neighbor down” already reports this');
@@ -375,6 +386,7 @@ async function main() {
       await page.press('#wz_q', 'Enter');
       await page.fill('#wz_q', 'peer reset now');
       await page.press('#wz_q', 'Enter');
+      await $('#wz_more > summary').click();
       await page.selectOption('#wz_cnt', '3/5m');
       await click('Switch it on', '#wz_see');
       await $('#dlgWiz[open]').waitFor({ state: 'detached' });
@@ -713,6 +725,8 @@ async function main() {
       await $('#dlgWiz[open]').waitFor();
       await $('#wz_log .kwc').first().click();
       await sees('#wz_see', 'Watches');
+      await $('#wz_sel .chip').filter({ hasText: '“' }).first().waitFor(); // the word that was clicked, to be taken out again
+      await $('#wz_more > summary').click();
       await page.fill('#wz_name', 'E2E rule from a log');
       await $('#wz_save').click();
       await $('#dlgWiz[open]').waitFor({ state: 'detached' });

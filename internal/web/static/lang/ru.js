@@ -1503,7 +1503,6 @@ LB_PACK("ru",{
 "Add a device":"Добавить устройство",
 "Add a device…":"Добавить устройство…",
 "All faults":"Все неисправности",
-"Pick a recent log":"Выбрать недавнюю запись",
 "Which devices?":"Какие устройства?",
 "Only these devices":"Только эти устройства",
 "How should it notify?":"Как уведомлять?",
@@ -1629,5 +1628,7 @@ LB_PACK("ru",{
 "Logbell itself has a fault":"Сбой в самом Logbell",
 "{1} received since start":"с запуска принято: {1}",
 "{1} logs could not be saved; alerts were not affected":"не удалось сохранить записей: {1}; на оповещения это не повлияло",
-"Program disk space":"Место на диске программы"
+"Program disk space":"Место на диске программы",
+"More settings: devices, level, how often, name":"Другие настройки: устройства, уровень, частота, название",
+"Or pick a common fault":"Или выберите частую неисправность"
 });

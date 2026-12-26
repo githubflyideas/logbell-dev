@@ -1503,7 +1503,6 @@ LB_PACK("th",{
 "Add a device":"เพิ่มอุปกรณ์",
 "Add a device…":"เพิ่มอุปกรณ์…",
 "All faults":"เหตุขัดข้องทั้งหมด",
-"Pick a recent log":"เลือกจากบันทึกล่าสุด",
 "Which devices?":"อุปกรณ์ใดบ้าง",
 "Only these devices":"เฉพาะอุปกรณ์เหล่านี้",
 "How should it notify?":"ต้องการให้แจ้งเตือนอย่างไร",
@@ -1629,5 +1628,7 @@ LB_PACK("th",{
 "Logbell itself has a fault":"Logbell เองขัดข้อง",
 "{1} received since start":"รับแล้ว {1} รายการตั้งแต่เริ่มทำงาน",
 "{1} logs could not be saved; alerts were not affected":"ไม่สามารถจัดเก็บบันทึก {1} รายการ การแจ้งเตือนไม่ได้รับผลกระทบ",
-"Program disk space":"พื้นที่ดิสก์ของโปรแกรม"
+"Program disk space":"พื้นที่ดิสก์ของโปรแกรม",
+"More settings: devices, level, how often, name":"การตั้งค่าเพิ่มเติม: อุปกรณ์ ระดับ ความถี่ ชื่อ",
+"Or pick a common fault":"หรือเลือกปัญหาที่พบบ่อย"
 });
