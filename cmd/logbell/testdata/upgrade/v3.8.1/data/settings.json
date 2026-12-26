@@ -1,0 +1,614 @@
+{
+  "rules": [
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Device restart",
+      "events": [
+        "reboot"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "warning",
+      "name": "Port down",
+      "events": [
+        "port_down"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "group_fields": [
+        "interface"
+      ],
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Port flapping (4 or more up/down in 10 minutes)",
+      "events": [
+        "port_down",
+        "port_up"
+      ],
+      "logic": "all",
+      "count": 4,
+      "window": "10m",
+      "group_by": "host",
+      "group_fields": [
+        "interface"
+      ],
+      "cooldown": "30m"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Port error-disabled (err-disable)",
+      "events": [
+        "port_errdisable"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "group_fields": [
+        "interface"
+      ],
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Optical module fault",
+      "events": [
+        "optic_alarm"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "30m"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "BGP neighbor down",
+      "events": [
+        "bgp_down"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s",
+      "notify_recovery": true
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "OSPF / IS-IS neighbor down",
+      "events": [
+        "ospf_down",
+        "isis_down"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s",
+      "notify_recovery": true
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "BFD / LDP / VPN tunnel down",
+      "events": [
+        "bfd_down",
+        "ldp_down",
+        "vpn_down"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Loop / MAC flapping / broadcast storm",
+      "events": [
+        "loop"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Active/standby switchover",
+      "events": [
+        "ha_switch"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Frequent spanning tree changes (5 or more in 10 minutes)",
+      "events": [
+        "stp_change"
+      ],
+      "logic": "all",
+      "count": 5,
+      "window": "10m",
+      "group_by": "host",
+      "cooldown": "30m"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "IP address conflict",
+      "events": [
+        "arp_conflict"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "30m"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Forwarding table full (ARP / MAC / route / TCAM)",
+      "events": [
+        "table_full"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "30m"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Power / fan / temperature / UPS fault",
+      "events": [
+        "power_fail",
+        "fan_fail",
+        "temp_high",
+        "ups_battery"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "High CPU or memory usage",
+      "events": [
+        "cpu_high",
+        "mem_high"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "30m"
+    },
+    {
+      "enabled": false,
+      "severity": "info",
+      "name": "Configuration changed",
+      "events": [
+        "config_change"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "1m"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Emergency or alert severity log",
+      "events": [
+        "emergency"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Error log flood (100 or more in 5 minutes)",
+      "events": [
+        "error_or_above"
+      ],
+      "logic": "all",
+      "count": 100,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "info",
+      "name": "Successful device login",
+      "events": [
+        "login_ok"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "group_fields": [
+        "user"
+      ],
+      "cooldown": "0s"
+    },
+    {
+      "enabled": false,
+      "severity": "warning",
+      "name": "Login brute force (5 or more failures from one source in 5 minutes)",
+      "events": [
+        "login_fail"
+      ],
+      "logic": "all",
+      "count": 5,
+      "window": "5m",
+      "group_by": "host",
+      "group_fields": [
+        "src_ip"
+      ],
+      "cooldown": "30m"
+    },
+    {
+      "enabled": false,
+      "severity": "critical",
+      "name": "Login failure flood (20 or more failures from one source in 5 minutes)",
+      "events": [
+        "login_fail"
+      ],
+      "logic": "all",
+      "count": 20,
+      "window": "5m",
+      "group_by": "host",
+      "group_fields": [
+        "src_ip"
+      ],
+      "cooldown": "30m"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Cisco NX-OS: vPC peer-link down (all vPCs suspended)",
+      "match": "(?i)%vpc-\\d-vpc_susp_all_vpc|suspending all vpcs",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Cisco: UDLD port disabled (unidirectional link)",
+      "match": "(?i)%udld-\\d-udld_port_disabled|udld disabled interface",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "group_fields": [
+        "interface"
+      ],
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Cisco: Storm Control threshold exceeded",
+      "match": "(?i)%storm_control-\\d-(shutdown|filtered)",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "group_fields": [
+        "interface"
+      ],
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Cisco: BGP maximum-prefix limit reached or exceeded",
+      "match": "(?i)%bgp-\\d-maxpfx(exceed)?",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Cisco: StackWise member removed or stack link down",
+      "match": "(?i)%stackmgr-\\d-switch_removed|%stackmgr-\\d-stack_link_change.*\\bdown\\b",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Huawei: BGP received routes exceeded limit",
+      "match": "(?i)%%01bgp/\\d/routethresholdexceed",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Huawei USG: HRP failover switchover or heartbeat down",
+      "match": "(?i)%%01hrp/\\d/core_state.*new_state=active|hrp link changes to down",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Arista: MLAG dual-primary split detected",
+      "match": "(?i)%mlag-\\d-dual_primary\\b",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Juniper: BGP prefix-limit warning or teardown",
+      "match": "(?i)bgp_prefix_thresh_exceeded|bgp_cease_prefix_limit_exceeded",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Juniper: Virtual Chassis or MC-LAG peer down",
+      "match": "(?i)vccpd_protocol_(adjdown|member_disconnected|lp_hb_peer_inactive)",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Juniper SRX: HA redundancy group state change",
+      "match": "(?i)jsrpd_rg_state_change",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "HPE Aruba: VSX ISL or keepalive peer down",
+      "match": "(?i)vsx isl port .* is down|vsx keepalive failed",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "F5 BIG-IP: pool member down",
+      "match": "(?i)01070638:\\d+:.*monitor status down",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "FortiGate: memory conserve mode",
+      "match": "(?i)logid=\"0100022011\"|memory conserve mode entered",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "FortiGate: HA heartbeat down or member dead",
+      "match": "(?i)logid=\"0108037(893|898|899|901)\"",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "FortiGate: IPsec VPN tunnel down or phase-1 failed",
+      "match": "(?i)action=\"tunnel-down\"",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Palo Alto: HA failover or HA link down",
+      "match": "(?i)SYSTEM,ha,.*,(state-change|ha2-link-change),.*(down|passive|non-functional)",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Server BMC: uncorrectable memory ECC / MCE / CPU IERR",
+      "match": "(?i)MEM0001|CPU0000|multi-bit memory error|uncorrectable (memory|ecc|machine check|upi)",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Server BMC: physical drive fault or RAID degraded",
+      "match": "(?i)PDR1001|PDR16|physical drive (failed|predictive failure)|raid.*degraded",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "F5 BIG-IP: virtual server unavailable or no pool members",
+      "match": "(?i)01071682:|01010028:|no members available for pool",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "F5 BIG-IP: HA failover or peer communication lost",
+      "match": "(?i)010c0053:|010c0018:|010c0083:",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Cisco ASA: HA failover switchover or mate link lost (104001/104002/105005)",
+      "match": "(?i)%asa-1-(104001|104002|105005)",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "0s"
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Upgrade test rule: core switch",
+      "hosts": [
+        "SW-Core-01"
+      ],
+      "events": [
+        "port_down"
+      ],
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "5m",
+      "notify_recovery": true
+    },
+    {
+      "enabled": true,
+      "severity": "critical",
+      "name": "Upgrade test rule: backup missing",
+      "match": "backup completed",
+      "logic": "all",
+      "count": 1,
+      "window": "5m",
+      "group_by": "host",
+      "cooldown": "5m",
+      "absent": "26h"
+    }
+  ],
+  "notify": [
+    {
+      "enabled": false,
+      "name": "On-call DingTalk",
+      "type": "dingtalk",
+      "url": "enc:v1:Act9nmVCJTJmkcxNnudozlWPDwtG/P1raON6zFG5dw7hV6ajB0FOXrm2JiXKmKQMnSVc8Jn/SRjuuSJ0+VfC15mwuDrtlRd1UVy3ElP9pb1S6aAuBkzJy14",
+      "secret": "enc:v1:nWAcdJlRSunRs96Q1OHEsHVkgAOvJGfQ8AB28ZKNxjazhxReWxM"
+    },
+    {
+      "enabled": false,
+      "name": "On-call Telegram",
+      "type": "telegram",
+      "url": "",
+      "secret": "",
+      "params": {
+        "bot_token": "enc:v1:kqEsz3yc+OWRI3QeZqCxSiO4j39y8fRGnQsSceOOi6T6yc4XuVTWNcQ46A",
+        "chat_id": "-1001"
+      }
+    },
+    {
+      "enabled": false,
+      "name": "Upgrade test webhook",
+      "type": "webhook",
+      "url": "enc:v1:Kr4Sq6U2fohBDygcPzz7oj3X1eRxIQ6nBvF3rw/hMllpdZ4GDVXpKZRYxE+pRoxLiUFArWYD/Y/cYYYxJILhvaRZ",
+      "secret": ""
+    }
+  ],
+  "digest": {
+    "enabled": true,
+    "wait_sec": 5,
+    "interval_sec": 90
+  }
+}
