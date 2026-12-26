@@ -16,11 +16,14 @@ func TestWhatTheReleaseWorkflowWritesIsIgnored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Windows checkouts turn line endings into CRLF; compare the lines the same way on every system.
+	text := func(b []byte) string { return strings.ReplaceAll(string(b), "\r\n", "\n") }
+	ignoredText := "\n" + text(ignored)
 	for _, dir := range []string{"out", "notes"} {
-		if !strings.Contains(string(workflow), "mkdir -p "+dir) {
+		if !strings.Contains(text(workflow), "mkdir -p "+dir) {
 			t.Errorf("the release workflow no longer creates %s/; update this test", dir)
 		}
-		if !strings.Contains("\n"+string(ignored), "\n/"+dir+"/\n") {
+		if !strings.Contains(ignoredText, "\n/"+dir+"/\n") {
 			t.Errorf(".gitignore does not list /%s/: release binaries would report themselves as modified", dir)
 		}
 	}
