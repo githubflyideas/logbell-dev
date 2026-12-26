@@ -1520,7 +1520,6 @@ LB_PACK("id",{
 "Words in the log":"Kata dalam log",
 "Ready-made rules":"Aturan siap pakai",
 "Click a log like the one you want to hear about":"Klik log yang mirip dengan yang ingin Anda ketahui",
-"Click the words that matter. Grey ones contain digits and usually differ each time.":"Klik kata yang penting. Yang abu-abu berisi angka dan biasanya selalu berbeda.",
 "Choose something else":"Pilih cara lain",
 "log type {1}":"jenis log {1}",
 "Remove {1}":"Hapus {1}",
@@ -1629,6 +1628,13 @@ LB_PACK("id",{
 "{1} received since start":"{1} diterima sejak dimulai",
 "{1} logs could not be saved; alerts were not affected":"{1} log tidak dapat disimpan; peringatan tidak terpengaruh",
 "Program disk space":"Ruang disk program",
-"More settings: devices, level, how often, name":"Pengaturan lain: perangkat, tingkat, frekuensi, nama",
-"Or pick a common fault":"Atau pilih gangguan yang umum"
+"Or pick a common fault":"Atau pilih gangguan yang umum",
+"Fold repeats":"Gabungkan yang berulang",
+"Enable":"Aktifkan",
+"Disable":"Nonaktifkan",
+"Set level":"Atur tingkat",
+"{1} rules changed":"{1} aturan diubah",
+"How serious is it?":"Seberapa serius?",
+"More settings: devices, how often, name":"Pengaturan lain: perangkat, frekuensi, nama",
+"Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.":"Semua bagian baris bisa diklik: kata penting, perangkat, jenis log. Kata abu-abu berisi angka dan biasanya berbeda setiap kali."
 });

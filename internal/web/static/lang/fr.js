@@ -1520,7 +1520,6 @@ LB_PACK("fr",{
 "Words in the log":"Mots du journal",
 "Ready-made rules":"Règles prêtes à l’emploi",
 "Click a log like the one you want to hear about":"Cliquez sur un journal semblable à celui qui vous intéresse",
-"Click the words that matter. Grey ones contain digits and usually differ each time.":"Cliquez sur les mots importants. Les mots gris contiennent des chiffres et changent en général à chaque fois.",
 "Choose something else":"Choisir autre chose",
 "log type {1}":"type de journal {1}",
 "Remove {1}":"Retirer {1}",
@@ -1629,6 +1628,13 @@ LB_PACK("fr",{
 "{1} received since start":"{1} reçus depuis le démarrage",
 "{1} logs could not be saved; alerts were not affected":"{1} journaux n'ont pas pu être enregistrés ; les alertes ne sont pas affectées",
 "Program disk space":"Espace disque du programme",
-"More settings: devices, level, how often, name":"Plus de réglages : appareils, niveau, fréquence, nom",
-"Or pick a common fault":"Ou choisir une panne courante"
+"Or pick a common fault":"Ou choisir une panne courante",
+"Fold repeats":"Regrouper les répétitions",
+"Enable":"Activer",
+"Disable":"Désactiver",
+"Set level":"Définir le niveau",
+"{1} rules changed":"{1} règles modifiées",
+"How serious is it?":"Quelle gravité ?",
+"More settings: devices, how often, name":"Autres réglages : appareils, fréquence, nom",
+"Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.":"Tout est cliquable dans la ligne : les mots importants, l’appareil, le type de log. Les mots gris contiennent des chiffres et changent le plus souvent."
 });

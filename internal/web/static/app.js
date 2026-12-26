@@ -104,8 +104,26 @@ const ICON={
 const tt=s=>{const d=new Date(s);if(isNaN(d))return '-';const n=new Date();return d.toDateString()===n.toDateString()?`${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`:ltr(`${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`)};
 // Alert raw text often carries a <189>Dec 10 15:10:16-style header, which is noise on the card, so strip it; opening the alert still shows the full raw text.
 const cleanLine=s=>String(s||'').replace(/(^|: )<\d+>\s*(?:[A-Z][a-z]{2}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+)?/gm,'$1').replace(/^[A-Z][a-z]{2}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+/gm,'');
-function lrow(m,fresh){LOGS.set(m.id,m);
- return `<div class="lrow${fresh?' new':''}${m.light?' light':''}" tabindex="0" id="lr${m.id}" data-click="logRow" data-arg="${m.id}"><span class="t" title="${t(m.received)}">${tt(m.received)}</span><span class="h" translate="no">${logHost(m)}</span><span class="l">${lvm(m)}</span><span class="m" title="${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}">${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}</span><span class="x">${rowBadges(m)}<span translate="no">${esc(m.message)}</span></span></div>`}
+// Lines that say the same differ in numbers, addresses and port names only.
+const logKind=m=>(m.module||'')+'/'+(m.mnemonic||'')+'/'+String(m.message).replace(/\S*\d\S*/g,'#');
+// In the log stream, what one device keeps saying is one row, so that the other devices stay in sight: the newest line and how often.
+// ROWS holds what each row stands for, the oldest row first; of the earlier lines the newest are kept.
+const ROWS=new Map(),KEPT=50;
+function foldIn(m){const k=$('fold').checked?(m.host||m.source)+'\x00'+m.level+'\x00'+logKind(m):m.id,g=ROWS.get(k)||{older:[],n:0},was=g.m;
+ ROWS.delete(k);ROWS.set(k,g); // to the end: it is the newest now
+ if(was){g.older.unshift(was);g.older.length=Math.min(g.older.length,KEPT);LOGS.delete(was.id)}
+ g.m=m;g.n++;return{g,was}}
+function trimRows(){for(const[k,g]of ROWS){if(ROWS.size<=MAXROWS)break;ROWS.delete(k);LOGS.delete(g.m.id);g.gone=true;const r=$('lr'+g.m.id);if(r)r.remove()}}
+function lrow(m,fresh,g){LOGS.set(m.id,m);
+ const often=g&&g.n>1?`<button type="button" class="agrp" data-click="logRepeats" data-arg="${m.id}" aria-expanded="false" aria-label="${esc(LBF('Details {1}',g.n))}" translate="no">×${g.n} ▾</button>`:'';
+ return `<div class="lrow${fresh?' new':''}${m.light?' light':''}" tabindex="0" id="lr${m.id}" data-click="logRow" data-arg="${m.id}"><span class="t" title="${t(m.received)}">${tt(m.received)}</span><span class="h" translate="no">${logHost(m)}</span><span class="l">${lvm(m)}</span><span class="m" title="${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}">${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}</span><span class="x">${often}${rowBadges(m)}<span translate="no">${esc(m.message)}</span></span></div>`}
+// The earlier lines of a row, opened below it.
+const markRepeats=(b,open)=>{b.setAttribute('aria-expanded',open);b.textContent=b.textContent.slice(0,-1)+(open?'▴':'▾')};
+function closeRepeats(){for(const e of $('logs').querySelectorAll('.lrep'))e.remove();for(const b of $('logs').querySelectorAll('.agrp[aria-expanded=true]'))markRepeats(b,false)}
+function logRepeats(id){const was=!!$('logs').querySelector('.lrep[data-of="'+id+'"]'),g=[...ROWS.values()].find(g=>g.m.id===id);closeRepeats();
+ const r=$('lr'+id);if(!was&&r&&g){const at=r.classList.contains('open')?r.nextElementSibling:r;
+  at.insertAdjacentHTML('afterend',`<div class="lrep" data-of="${id}">${g.older.map(m=>lrow(m)).join('')}</div>`);markRepeats(r.querySelector('.agrp'),true)}
+ updateHold()}
 function logDetail(m,prefix='ld'){const mod=[m.module,m.mnemonic].filter(Boolean).join(' / ')||'-';
  const f=(k,v)=>`<div><dt>${k}</dt><dd>${v}</dd></div>`;
  const kws=(m.matches||[]).flatMap(x=>x.keywords||[]);
@@ -146,8 +164,8 @@ function copyRaw(id){const m=LOGS.get(id);if(m&&navigator.clipboard)navigator.cl
 function tryRaw(id){const m=LOGS.get(id);if(!m)return;location.hash='#mon';$('tline').value=m.raw;tryLine();$('tline').scrollIntoView({block:'center'})}
 function clearLogFilter(){$('q').value='';$('host').value='';$('sev').value='7';$('log_rule').value='';loadLogs()}
 // When the reader has scrolled down, expanded an entry, or paused, new logs no longer insert at the top and push content away; they only count up, and are filled in on returning to the top or clicking "back to latest".
-const held=()=>{const s=$('logs');return !$('follow').checked||s.scrollTop>6||!!s.querySelector('.lrow.open')};
-function updateHold(){const b=$('pausebar'),paused=!$('follow').checked,open=!!$('logs').querySelector('.lrow.open'),scrolled=$('logs').scrollTop>6;
+const held=()=>{const s=$('logs');return !$('follow').checked||s.scrollTop>6||!!s.querySelector('.lrow.open,.lrep')};
+function updateHold(){const b=$('pausebar'),paused=!$('follow').checked,open=!!$('logs').querySelector('.lrow.open,.lrep'),scrolled=$('logs').scrollTop>6;
  if(!(paused||open||scrolled)){b.classList.remove('on');if(BUF||GAP)loadLogs();return}
  b.classList.add('on');
  $('pauseTxt').innerHTML='<span>'+(paused?'Paused':open?'A log is expanded':'Browsing older logs')+'</span> · '+(BUF?'<b>'+BUF+'</b> <span>new logs</span>':'<span>new logs are held back</span>')}
@@ -156,14 +174,20 @@ function logTop(){const s=$('logs');s.querySelectorAll('.lrow.open').forEach(e=>
 let LOGS_SEQ=0,LOGS_TIMER=0;
 function searchLogs(){clearTimeout(LOGS_TIMER);LOGS_TIMER=setTimeout(loadLogs,250)}
 async function loadLogs(){clearTimeout(LOGS_TIMER);const seq=++LOGS_SEQ,p=new URLSearchParams({q:$('q').value,host:$('host').value,max_severity:$('sev').value,rule:$('log_rule').value});BUF=0;GAP=false;
+ if($('fold').checked)p.set('limit','1000'); // enough lines that a device repeating itself does not use up the list
  const got=await get('/api/v1/logs?'+p);if(seq!==LOGS_SEQ)return;
- const rows=got.slice(0,MAXROWS);LOGS=new Map();BUF=0;
- $('logs').innerHTML=rows.map(m=>lrow(m)).join('')||`<div class="lempty">${$('q').value||$('host').value||$('sev').value!=='7'||$('log_rule').value?'No logs match':'No logs yet'}</div>`;
+ LOGS=new Map();ROWS.clear();BUF=0;
+ for(let i=got.length-1;i>=0;i--)foldIn(got[i]);
+ trimRows();
+ $('logs').innerHTML=[...ROWS.values()].reverse().map(g=>lrow(g.m,false,g)).join('')||`<div class="lempty">${$('q').value||$('host').value||$('sev').value!=='7'||$('log_rule').value?'No logs match':'No logs yet'}</div>`;
  $('logs').scrollTop=0;updateHold()}
-function flushLogs(){RAF=0;const batch=INQ.splice(0).slice(-MAXROWS),box=$('logs');if(!batch.length)return;
+function flushLogs(){RAF=0;const batch=INQ.splice(0),box=$('logs');if(!batch.length)return;
  const e=box.querySelector('.lempty');if(e)e.remove();
- box.insertAdjacentHTML('afterbegin',batch.reverse().map(m=>lrow(m,batch.length<10)).join(''));
- while(box.children.length>MAXROWS){const r=box.lastElementChild;if(r.id&&r.id.startsWith('lr'))LOGS.delete(+r.id.slice(2));r.remove()}}
+ if(box.querySelector('.lrep'))closeRepeats();
+ const touched=new Set();
+ for(const m of batch){const{g,was}=foldIn(m),r=was&&$('lr'+was.id);if(r)r.remove();touched.delete(g);touched.add(g)}
+ trimRows();
+ box.insertAdjacentHTML('afterbegin',[...touched].reverse().filter(g=>!g.gone).map(g=>lrow(g.m,batch.length<10,g)).join(''))}
 const alertSelKey=x=>x.rule+'\x00'+x.key+'\x00'+x.time;
 const canAckAlert=x=>ME.role!=='viewer'&&isLive(x)&&!x.acked_by;
 // Permanent ack ("never send this kind again") gets its own wording wherever the ack tag shows.
@@ -367,7 +391,9 @@ function stream(){
 $('follow').addEventListener('change',()=>{if($('follow').checked){BUF=0;loadLogs()}else updateHold()});
 document.addEventListener('visibilitychange',stream);
 $('logs').addEventListener('scroll',()=>{if(!held()&&(BUF||GAP))loadLogs();else if(BUF)updateHold()},{passive:true});
-$('logs').addEventListener('keydown',e=>{const r=e.target.closest&&e.target.closest('.lrow');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggleLog(+r.id.slice(2))}});
+$('fold').checked=localStorage.getItem('logbell.fold')!=='0';
+$('fold').addEventListener('change',()=>{localStorage.setItem('logbell.fold',$('fold').checked?'1':'0');loadLogs()});
+$('logs').addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('button'))return;const r=e.target.closest&&e.target.closest('.lrow');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggleLog(+r.id.slice(2))}});
 
 // ---------- Page switching ----------
 // System sub-pages (overview, receive, ...) share one page element: route() shows
@@ -430,15 +456,33 @@ function ruleSortVal(x,idx,k){switch(k){
  case 'health':return (RULE_HEALTH[x.name]&&RULE_HEALTH[x.name].matches_7d)||0;
  default:return idx}}
 function sortRules(k){if(RULE_SORT.key===k)RULE_SORT.dir=-RULE_SORT.dir;else{RULE_SORT.key=k;RULE_SORT.dir=1}renderRules()}
+// The list can be narrowed to one level, and the rules ticked in it switched on or off or given another level together.
+let RLV='';const RSEL=new Set(),LEVELS=['critical','warning','info'],ruleLevel=x=>x.mode==='drop'?'':x.severity||'warning';
+const shownRules=()=>RULES.filter(x=>!RLV||ruleLevel(x)===RLV);
+function ruleBar(ro){const tab=(l,name,n)=>`<button type="button" class="${RLV===l?'on':''}" aria-pressed="${RLV===l}" data-click="showLevel" data-arg="${l}"><span>${name}</span> <b>${n}</b></button>`;
+ const set=(what,label)=>`<button type="button" data-click="bulkRules" data-arg="${what}">${label}</button>`;
+ $('ruleBar').innerHTML='<div class="seg" role="group" aria-label="Level">'+tab('','All rules',RULES.length)+LEVELS.map(l=>tab(l,SVN[l],RULES.filter(x=>ruleLevel(x)===l).length)).join('')+'</div>'+
+  (ro||!RSEL.size?'':'<span class="rule-bulk"><b>'+LBF('{1} selected',RSEL.size)+'</b>'+set('on','Enable')+set('off','Disable')+'<span class="hint">Set level</span>'+LEVELS.map(l=>set(l,`<span class="lv sv-${l}">${SVN[l]}</span>`)).join('')+'</span>')}
+function showLevel(l){RLV=l;RSEL.clear();renderRules()}
+function selRule(i,on){on?RSEL.add(RULES[i].name):RSEL.delete(RULES[i].name);renderRules()}
+function selAllRules(on){for(const x of shownRules())on?RSEL.add(x.name):RSEL.delete(x.name);renderRules()}
+async function bulkRules(what){const sel=new Set(RSEL);let n=0;
+ const change=what==='on'?r=>!r.enabled&&{...r,enabled:true}:what==='off'?r=>r.enabled&&{...r,enabled:false}:r=>r.mode!=='drop'&&ruleLevel(r)!==what&&{...r,severity:what};
+ try{await saveRules(rs=>{n=0;return rs.map(r=>{const next=sel.has(r.name)&&change(r);if(!next)return r;n++;return next})});toast(LBF('{1} rules changed',n))}catch(e){toast(e.message,'bad')}}
 function renderRules(){const ro=ME.role==='viewer';$('tplBtn').hidden=$('newRule').hidden=ro; // a viewer can look, and gets no buttons that would be refused
+ const names=new Set(RULES.map(r=>r.name));for(const n of RSEL)if(!names.has(n))RSEL.delete(n);
+ if(RULE_NEW)RLV=''; // the rule just saved has to be there to be shown
+ ruleBar(ro);
+ const shown=shownRules(),pick=x=>ro?'':`<td class="mg pick-rule"><input type="checkbox" aria-label="${esc(LB.tr(x.name))}" ${RSEL.has(x.name)?'checked':''} data-change="selRule" data-arg="${RULES.indexOf(x)}" data-checked></td>`;
  const th=(k,lbl,st='')=>{const on=RULE_SORT.key===k;return `<th class="sortable${on?' on':''}"${st?' style="'+st+'"':''} data-click="sortRules" data-arg="${k}" title="Click to sort">${LB.tr(lbl)}${on?(RULE_SORT.dir>0?' ▲':' ▼'):''}</th>`};
- const rows=RULES.map((x,i)=>({x,i})).sort((a,b)=>{
+ const rows=RULES.map((x,i)=>({x,i})).filter(({x})=>!RLV||ruleLevel(x)===RLV).sort((a,b)=>{
   const va=ruleSortVal(a.x,a.i,RULE_SORT.key),vb=ruleSortVal(b.x,b.i,RULE_SORT.key);
   let c=(typeof va==='number'&&typeof vb==='number')?va-vb:String(va).localeCompare(String(vb),'zh-CN');
   if(c===0)c=a.i-b.i;
   return c*RULE_SORT.dir});
- $('ruleTbl').innerHTML='<tr>'+th('seq','No.','width:52px')+th('enabled','Enabled','width:50px')+th('name','Name')+th('mode','Mode')+th('severity','Level')+th('cond','Conditions')+th('trig','Trigger')+th('cooldown','Cooldown')+th('health','Health (7d)')+'<th style="width:110px"></th></tr>'+
- rows.map(({x,i})=>`<tr class="${x.enabled?'':'row-off'}"><td><span class="rule-idx">#${i+1}</span></td><td><input type="checkbox" ${x.enabled?'checked':''} ${ro?'disabled':''} data-change="toggleRule" data-arg="${i}" data-checked></td>
+ const all=shown.length>0&&shown.every(x=>RSEL.has(x.name));
+ $('ruleTbl').innerHTML='<tr>'+(ro?'':`<th style="width:34px"><input type="checkbox" aria-label="Select all" ${all?'checked':''} data-change="selAllRules" data-checked></th>`)+th('seq','No.','width:52px')+th('enabled','Enabled','width:50px')+th('name','Name')+th('mode','Mode')+th('severity','Level')+th('cond','Conditions')+th('trig','Trigger')+th('cooldown','Cooldown')+th('health','Health (7d)')+'<th style="width:110px"></th></tr>'+
+ rows.map(({x,i})=>`<tr class="${x.enabled?'':'row-off'}">${pick(x)}<td class="mg"><span class="rule-idx">#${i+1}</span></td><td><input type="checkbox" class="switch" aria-label="Enabled" ${x.enabled?'checked':''} ${ro?'disabled':''} data-change="toggleRule" data-arg="${i}" data-checked></td>
  <td class="main">${esc(LB.tr(x.name))}</td><td class="mg"><span class="tag mode-${ruleModeOf(x)}">${MODE_SHORT[ruleModeOf(x)]}</span></td><td>${x.mode==='drop'?'-':`<span class="lv sv-${esc(x.severity||'warning')}">${SVN[x.severity||'warning']}</span>`}</td><td class="wide">${condHtml(x)}</td><td class="mg">${x.mode==='drop'?'Drop on match':trig(x)}</td><td class="mg">${x.mode==='drop'?'-':(!x.cooldown||x.cooldown==='0s'?'<span class="hint">No silence</span>':esc(durText(x.cooldown)))}</td><td>${healthCell(RULE_HEALTH[x.name])}</td>
  <td>${ro?'':`<button data-click="openRule" data-arg="${i}">Edit</button> <button class="btn-d mg" data-click="delRule" data-arg="${i}">Delete</button>`}</td></tr>`).join('');
  if(TPL&&!$('tplBox').hidden)renderTpl();
@@ -567,7 +611,9 @@ function wizFind(){const q=$('wz_q').value.trim(),ql=q.toLowerCase(),pick=(a,tex
    (ready.length?'<h4>Ready-made rules</h4><div class="picks">'+ready.map(([x,i])=>pick('tpl:'+i,LB.tr(x.rule.name))).join('')+'</div>':'');
   h=h.replace('class="pick ','class="pick first ')} // what Enter takes
  else if(W.panel==='all')h='<div class="evp">'+evBoxes('',W.ev,'wizTog')+'</div>';
- else if(!W.chosen)h=(!W.recent?'<p class="hint">Loading…</p>':logs(W.recent.map((m,i)=>[m,i])))+'<h4>Or pick a common fault</h4><div class="picks wz-faults">'+events(COMMON)+'</div>';
+ // What arrived comes first; the common faults are folded away as long as there is a log to click.
+ else if(!W.chosen){const common='<div class="picks wz-faults">'+events(COMMON)+'</div>';
+  h=!W.recent?'<p class="hint">Loading…</p>':W.recent.length?logs(W.recent.map((m,i)=>[m,i]))+'<details class="wz-common"><summary>Or pick a common fault</summary>'+common+'</details>':'<h4>Or pick a common fault</h4>'+common}
  if(q){const hit=(W.recent||[]).map((m,i)=>[m,i]).filter(([m])=>((m.host||m.source)+' '+m.message).toLowerCase().includes(ql));h+=logs(hit)}
  $('wz_q').placeholder=LB.tr(W.chosen?'Add another fault, or words the log must also contain (optional)':'Search a fault, or type words from a log: port, power, login failed…');
  $('wz_res').innerHTML=h;$('wz_all').setAttribute('aria-expanded',!q&&W.panel==='all');$('wz_all').classList.toggle('on',!q&&W.panel==='all')}
@@ -575,7 +621,7 @@ function wizPanel(k){W.panel=W.panel===k&&!$('wz_q').value?'':k;$('wz_q').value=
 // The logs to start from, fetched once per window: one of each kind, because numbers, addresses and names of ports differ in logs that say the same.
 async function wizRecent(){const w=W;if(w.recent||w.loading)return;w.loading=true;const seen=new Set();
  const rows=await get('/api/v1/logs?limit=500').catch(()=>[]);
- w.recent=(rows||[]).filter(m=>{const k=m.module+'/'+m.mnemonic+'/'+m.message.replace(/\S*\d\S*/g,'#');return m.message&&!seen.has(k)&&seen.add(k)}).slice(0,12);
+ w.recent=(rows||[]).filter(m=>{const k=logKind(m);return m.message&&!seen.has(k)&&seen.add(k)}).slice(0,12);
  if(w===W&&!w.log)wizFind()}
 const isLog=q=>/^<\d{1,3}>|%[\w-]+-\d-\w+/.test(q)||q.length>60&&q.split(/\s+/).length>6;
 async function wizAdd(a){const i=a.indexOf(':'),kind=a.slice(0,i),v=a.slice(i+1),q=$('wz_q').value.trim();
@@ -648,7 +694,8 @@ function wizDraw(){const some=wizSome();
  $('wz_sel').innerHTML=what.filter(([a])=>a).map(wizChip).join('');
  W.chosen=what.length>0;$('wz_find').hidden=!!W.log;$('wz_log').hidden=!W.log;
  if(W.log){const{m,words,on}=W.log;
-  $('wz_log').innerHTML='<p class="hint">Click the words that matter. Grey ones contain digits and usually differ each time.</p><div class="wz-line" translate="no">'+(m.host||m.source?'<span class="mut">'+esc(m.host||m.source)+'</span> ':'')+
+  const dev=m.host||m.source,type=[m.module,m.mnemonic].filter(Boolean).join(' / '),tok=(change,checked,text)=>`<label class="kwc tok"><input type="checkbox" ${checked?'checked':''} data-change="${change}">${esc(text)}</label> `;
+  $('wz_log').innerHTML='<p class="hint">Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.</p><div class="wz-line" translate="no">'+(dev?tok('wizDevTok',wizSome()&&W.hosts.includes(dev),dev):'')+(type?tok('wizTypeTok',!!(W.base.module||W.base.mnemonic),type):'')+
    words.map((w,i)=>w.core?`<label class="kwc${w.varies?' var':''}"><input type="checkbox" ${on.has(i)?'checked':''} data-change="wizWord" data-arg="${i}">${esc(w.text)}</label>`:esc(w.text)).join(' ')+'</div>'+
    (W.old?'':'<div class="wz-tabs"><button type="button" data-click="wizUnlog">Choose something else</button></div>')}
  else{wizRecent();wizFind()}
@@ -1078,6 +1125,8 @@ const ACT={
  closeDlg:a=>$(a).close(),
  wizTog:(a,el)=>wizEvent(a,el.checked),
  wizWord:(i,el)=>{el.checked?W.log.on.add(i):W.log.on.delete(i);wizDraw()},
+ wizDevTok:(a,el)=>{const h=W.log.m.host||W.log.m.source;W.hosts=el.checked?[h]:W.hosts.filter(x=>x!==h);$('dlgWiz').querySelector(`[name=wz_dev][value=${W.hosts.length?'some':'all'}]`).checked=true;wizDraw()},
+ wizTypeTok:(a,el)=>{const{module,mnemonic}=W.log.m;if(el.checked)Object.assign(W.base,{module,mnemonic});else{delete W.base.module;delete W.base.mnemonic}wizDraw()},
 };
 function dispatch(type,ev){
  const el=ev.target.closest&&ev.target.closest('[data-'+type+']');if(!el)return;
@@ -1883,7 +1932,7 @@ document.addEventListener('keydown',e=>{
   const rows=[...$('logs').querySelectorAll('.lrow')];
   if(e.key==='j'||e.key==='k'){const i=rows.indexOf(document.activeElement.closest&&document.activeElement.closest('.lrow')),n=e.key==='j'?i+1:(i<0?0:i-1);if(rows[n]){e.preventDefault();rows[n].setAttribute('tabindex','0');rows[n].focus();rows[n].scrollIntoView({block:'nearest'})}return}
   if(e.key==='p'){$('follow').checked=!$('follow').checked;$('follow').dispatchEvent(new Event('change',{bubbles:true}));toast($('follow').checked?'Live scrolling resumed':'Paused','ok');return}
-  if(e.key==='Escape'){const o=$('logs').querySelector('.lrow.open');if(o)toggleLog(+o.id.slice(2));return}
+  if(e.key==='Escape'){const o=$('logs').querySelector('.lrow.open');if(o)toggleLog(+o.id.slice(2));else{closeRepeats();updateHold()}return}
  }
  if(e.key==='/'){e.preventDefault();const h=(location.hash||'#mon').slice(1);if(h==='history')$('hQ').focus();else{if(h!=='mon')location.hash='#mon';$('q').focus()}}
 });

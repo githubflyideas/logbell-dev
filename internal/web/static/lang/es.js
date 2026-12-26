@@ -1520,7 +1520,6 @@ LB_PACK("es",{
 "Words in the log":"Palabras del registro",
 "Ready-made rules":"Reglas ya preparadas",
 "Click a log like the one you want to hear about":"Haga clic en un registro como el que quiere recibir",
-"Click the words that matter. Grey ones contain digits and usually differ each time.":"Haga clic en las palabras importantes. Las grises contienen cifras y suelen cambiar cada vez.",
 "Choose something else":"Elegir otra cosa",
 "log type {1}":"tipo de registro {1}",
 "Remove {1}":"Quitar {1}",
@@ -1629,6 +1628,13 @@ LB_PACK("es",{
 "{1} received since start":"{1} recibidos desde el inicio",
 "{1} logs could not be saved; alerts were not affected":"No se pudieron guardar {1} registros; las alertas no se vieron afectadas",
 "Program disk space":"Espacio en el disco del programa",
-"More settings: devices, level, how often, name":"Más ajustes: dispositivos, nivel, frecuencia, nombre",
-"Or pick a common fault":"O elegir un fallo habitual"
+"Or pick a common fault":"O elegir un fallo habitual",
+"Fold repeats":"Agrupar repetidos",
+"Enable":"Activar",
+"Disable":"Desactivar",
+"Set level":"Fijar nivel",
+"{1} rules changed":"{1} reglas modificadas",
+"How serious is it?":"¿Qué gravedad tiene?",
+"More settings: devices, how often, name":"Más ajustes: dispositivos, frecuencia, nombre",
+"Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.":"Puede pulsar cualquier elemento de la línea: las palabras importantes, el dispositivo, el tipo de log. Las grises contienen cifras y suelen cambiar cada vez."
 });

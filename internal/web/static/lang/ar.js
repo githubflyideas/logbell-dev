@@ -1520,7 +1520,6 @@ LB_PACK("ar",{
 "Words in the log":"كلمات في السجل",
 "Ready-made rules":"قواعد جاهزة",
 "Click a log like the one you want to hear about":"انقر سجلًا يشبه ما تريد أن تُشعَر به",
-"Click the words that matter. Grey ones contain digits and usually differ each time.":"انقر الكلمات المهمة. الكلمات الرمادية تحتوي على أرقام وتختلف عادةً في كل مرة.",
 "Choose something else":"اختيار شيء آخر",
 "log type {1}":"نوع السجل {1}",
 "Remove {1}":"إزالة {1}",
@@ -1629,6 +1628,13 @@ LB_PACK("ar",{
 "{1} received since start":"استُلم {1} منذ البدء",
 "{1} logs could not be saved; alerts were not affected":"تعذّر حفظ {1} من السجلات، ولم تتأثر التنبيهات",
 "Program disk space":"مساحة قرص البرنامج",
-"More settings: devices, level, how often, name":"إعدادات أخرى: الأجهزة والمستوى والتكرار والاسم",
-"Or pick a common fault":"أو اختر عطلًا شائعًا"
+"Or pick a common fault":"أو اختر عطلًا شائعًا",
+"Fold repeats":"طيّ التكرارات",
+"Enable":"تفعيل",
+"Disable":"تعطيل",
+"Set level":"تعيين المستوى",
+"{1} rules changed":"تم تغيير {1} قاعدة",
+"How serious is it?":"ما مدى خطورتها؟",
+"More settings: devices, how often, name":"إعدادات أخرى: الأجهزة، التكرار، الاسم",
+"Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.":"يمكن النقر على أي عنصر في السطر: الكلمات المهمة والجهاز ونوع السجل. الكلمات الرمادية تحتوي أرقامًا وتختلف عادة في كل مرة."
 });

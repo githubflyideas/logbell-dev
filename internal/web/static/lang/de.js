@@ -1520,7 +1520,6 @@ LB_PACK("de",{
 "Words in the log":"Wörter im Log",
 "Ready-made rules":"Fertige Regeln",
 "Click a log like the one you want to hear about":"Klicken Sie auf ein Log wie das, über das Sie informiert werden möchten",
-"Click the words that matter. Grey ones contain digits and usually differ each time.":"Klicken Sie auf die wichtigen Wörter. Graue enthalten Ziffern und sind meist jedes Mal anders.",
 "Choose something else":"Etwas anderes wählen",
 "log type {1}":"Logtyp {1}",
 "Remove {1}":"{1} entfernen",
@@ -1629,6 +1628,13 @@ LB_PACK("de",{
 "{1} received since start":"{1} seit dem Start empfangen",
 "{1} logs could not be saved; alerts were not affected":"{1} Logs konnten nicht gespeichert werden; Alarme waren nicht betroffen",
 "Program disk space":"Speicherplatz des Programms",
-"More settings: devices, level, how often, name":"Weitere Einstellungen: Geräte, Stufe, Häufigkeit, Name",
-"Or pick a common fault":"Oder einen häufigen Fehler wählen"
+"Or pick a common fault":"Oder einen häufigen Fehler wählen",
+"Fold repeats":"Wiederholungen zusammenfassen",
+"Enable":"Aktivieren",
+"Disable":"Deaktivieren",
+"Set level":"Stufe setzen",
+"{1} rules changed":"{1} Regeln geändert",
+"How serious is it?":"Wie ernst ist es?",
+"More settings: devices, how often, name":"Weitere Einstellungen: Geräte, Häufigkeit, Name",
+"Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.":"Alles in der Zeile ist anklickbar: die wichtigen Wörter, das Gerät, die Art des Logs. Graue Wörter enthalten Ziffern und sind meist jedes Mal anders."
 });

@@ -201,6 +201,31 @@ async function main() {
       await sees('#alerts', 'No unacknowledged alerts');
     });
 
+    await step('what a device keeps saying is one row of the log stream', async () => {
+      const line = (host, n) => send(`<134>Dec 23 10:00:00 ${host} cron: job sync-${n} done`);
+      await go('mon'); // no log is left open, which would hold new ones back
+      await $('#logs .lrow').first().waitFor();
+      for (let i = 1; i <= 5; i++) await line('busy-sw', i);
+      await line('quiet-sw', 1);
+      const rows = (host) => $('#logs > .lrow').filter({ hasText: host });
+      await rows('busy-sw').filter({ hasText: '×5' }).waitFor();
+      assert.equal(await rows('busy-sw').count(), 1);
+      assert.equal(await rows('quiet-sw').count(), 1); // another device keeps its own row
+      await line('busy-sw', 6); // a line that arrives later joins the row, which moves to the top
+      await $('#logs > .lrow').first().filter({ hasText: '×6' }).waitFor();
+      await rows('busy-sw').locator('.agrp').click();
+      assert.equal(await $('#logs .lrep .lrow').count(), 5);
+      assert.equal(await $('#logs .ldet').count(), 0, 'the count opens the earlier lines, not the details');
+      await $('#logs .lrep .lrow').first().click();
+      await sees('#logs .lrep .ldet', 'Source address');
+      await rows('busy-sw').locator('.agrp').press('Enter');
+      assert.equal(await $('#logs .lrep').count(), 0);
+      await $('#fold').uncheck();
+      await page.waitForFunction(() => [...document.querySelectorAll('#logs > .lrow')].filter((r) => r.textContent.includes('busy-sw')).length === 6);
+      await $('#fold').check();
+      await rows('busy-sw').filter({ hasText: '×6' }).waitFor();
+    });
+
     await step('an incident is followed until the port is back', async () => {
       const row = (port) => $('#incList .inc').filter({ hasText: port });
       await portDown('core-sw1', 'GigabitEthernet1/0/20');
@@ -336,6 +361,7 @@ async function main() {
 
     await step('a rule for named devices needs a device, and closing asks first', async () => {
       await $('#newRule').click();
+      await $('#wz_res .wz-common > summary').click(); // folded away while there are logs to start from
       await $('#wz_res .wz-faults .pick').filter({ hasText: 'Power' }).first().click();
       await $('#wz_more > summary').click();
       await $('#dlgWiz [name=wz_dev][value=some]').check();
@@ -353,6 +379,7 @@ async function main() {
 
     await step('a rule that exists already is pointed out', async () => {
       await $('#newRule').click();
+      await $('#wz_res .wz-common > summary').click(); // folded away while there are logs to start from
       await $('#wz_res .wz-faults .pick').filter({ hasText: 'Port down' }).first().click();
       await sees('#wz_see .wz-warn', 'already reports this');
       await click('Open that rule', '#wz_see');
@@ -364,7 +391,7 @@ async function main() {
 
     await step('the window offers to switch on a rule that is off, and to limit one that is too loud', async () => {
       const saved = (name) => page.evaluate(async (n) => (await (await fetch('/api/v1/rules')).json()).find((r) => r.name === n), name);
-      await $('#ruleTbl tr').filter({ hasText: 'E2E new rule' }).locator('input[type=checkbox]').click();
+      await $('#ruleTbl tr').filter({ hasText: 'E2E new rule' }).locator('input.switch').click();
       await sees('#ruleTbl .row-off', 'E2E new rule');
       await $('#newRule').click();
       await page.fill('#wz_q', 'bgp nei');
@@ -442,7 +469,7 @@ async function main() {
       await page.waitForFunction((n) => document.querySelectorAll('#ruleTbl tr').length > n, before);
       await $('#ruleTbl th').filter({ hasText: 'Name' }).click();
       await $('#ruleTbl th').filter({ hasText: 'Name' }).click();
-      await $('#ruleTbl input[type=checkbox]').first().click();
+      await $('#ruleTbl input.switch').first().click();
       await page.waitForTimeout(400);
       // A default rule that is gone can be put back.
       const row = $('#ruleTbl tr').filter({ hasText: 'BGP neighbor down' }).first();
@@ -455,6 +482,40 @@ async function main() {
       if (!await $('#tplBox').isVisible()) await $('[data-click=toggleTpl]').click();
       await $('[data-click=addDefaults]').click();
       await sees('#ruleTbl', 'BGP neighbor down');
+    });
+
+    await step('rules are narrowed to a level, ticked and changed together', async () => {
+      await go('rules');
+      const saved = (name) => page.evaluate(async (n) => (await (await fetch('/api/v1/rules')).json()).find((r) => r.name === n), name);
+      const rows = () => $('#ruleTbl [data-change=selRule]').count();
+      await $('#ruleTbl [data-change=selRule]').first().waitFor();
+      const all = await rows();
+      await $('#ruleBar [data-arg=warning]').click();
+      const warnings = await rows();
+      assert.ok(warnings > 0 && warnings < all, `${warnings} of ${all} rules are warnings`);
+      assert.equal(await $('#ruleTbl td .lv:not(.sv-warning)').count(), 0);
+      await $('#ruleTbl [data-change=selAllRules]').check();
+      await sees('#ruleBar .rule-bulk', `${warnings} selected`);
+      await $('#ruleBar [data-arg=critical]').first().click(); // another level: nothing stays ticked unseen
+      assert.equal(await $('#ruleBar .rule-bulk').count(), 0);
+      await $('#ruleBar [data-arg=warning]').first().click();
+      const name = await $('#ruleTbl [data-change=selRule]').first().getAttribute('aria-label');
+      const before = await saved(name);
+      const tick = () => $(`#ruleTbl [data-change=selRule][aria-label="${name}"]`).check();
+      const bulk = async (what, done) => {
+        await $(`#ruleBar [data-click=bulkRules][data-arg=${what}]`).click();
+        await page.waitForFunction(async ([n, key, value]) => (await (await fetch('/api/v1/rules')).json()).find((r) => r.name === n)[key] === value, [name, ...done]);
+      };
+      await tick();
+      await bulk('info', ['severity', 'info']);
+      await $('#ruleBar .seg [data-arg=info]').click();
+      await tick();
+      await bulk('on', ['enabled', true]);
+      await bulk('off', ['enabled', false]);
+      if (before.enabled) await bulk('on', ['enabled', true]);
+      await bulk('warning', ['severity', 'warning']);
+      await $('#ruleBar .seg [data-arg=""]').click();
+      await page.waitForFunction((n) => document.querySelectorAll('#ruleTbl [data-change=selRule]').length === n, all);
     });
 
     await step('markup typed as a rule or group name stays text', async () => {
@@ -723,7 +784,13 @@ async function main() {
       await $('.lrow').first().click();
       await $('.ldet [data-click=ruleFromLog]').first().click();
       await $('#dlgWiz[open]').waitFor();
-      await $('#wz_log .kwc').first().click();
+      const device = $('#wz_log .tok').first();
+      await device.click(); // the device is in the line to be clicked, like the words
+      await sees('#wz_see', (await device.textContent()).trim());
+      assert.equal(await $('#dlgWiz [name=wz_dev][value=some]').isChecked(), true);
+      await device.click();
+      assert.equal(await $('#dlgWiz [name=wz_dev][value=all]').isChecked(), true);
+      await $('#wz_log .kwc:not(.tok)').first().click();
       await sees('#wz_see', 'Watches');
       await $('#wz_sel .chip').filter({ hasText: '“' }).first().waitFor(); // the word that was clicked, to be taken out again
       await $('#wz_more > summary').click();
