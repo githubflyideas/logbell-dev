@@ -85,6 +85,15 @@ func (s *Server) stillSignedIn(r *http.Request) bool {
 	return err == nil && s.Auth.Valid(c.Value)
 }
 
+// sessionDone returns a channel that closes immediately when the request's session ends.
+func (s *Server) sessionDone(r *http.Request) <-chan struct{} {
+	c, err := r.Cookie(cookieName)
+	if err != nil {
+		return s.Auth.SessionDone("")
+	}
+	return s.Auth.SessionDone(c.Value)
+}
+
 type statusWriter struct {
 	http.ResponseWriter
 	code int

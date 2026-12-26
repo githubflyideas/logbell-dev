@@ -1,0 +1,34 @@
+[
+  {
+    "name": "admin",
+    "role": "admin",
+    "created": "2026-12-26T00:45:41.445228687Z",
+    "pass_changed": "2026-12-26T00:45:50.538357874Z",
+    "last_login": "2026-12-26T00:46:24.431811241Z",
+    "salt": "uP+jj4wbyaeMtCmrO/CrXw==",
+    "hash": "79xcZRXQvAdfsaoImRhe9eBN3dSneOmG6mRGkqb2Amk=",
+    "iter": 600000
+  },
+  {
+    "name": "op1",
+    "role": "operator",
+    "must_change": true,
+    "created": "2026-12-26T00:45:52.941814618Z",
+    "pass_changed": "2026-12-26T00:45:52.941814618Z",
+    "last_login": "2026-12-26T00:46:26.246462184Z",
+    "salt": "584Aa9bk0wa4uqtP4OWKUg==",
+    "hash": "cDtMAlfkPY4dc1EePs2gEiTjliBcmEC0dmBmCnX+HBs=",
+    "iter": 600000
+  },
+  {
+    "name": "vic",
+    "role": "viewer",
+    "must_change": true,
+    "created": "2026-12-26T00:45:54.367686758Z",
+    "pass_changed": "2026-12-26T00:45:54.367686758Z",
+    "last_login": "2026-12-26T00:46:27.245179079Z",
+    "salt": "yrb4JMp1X+SwE6PyT/gAzg==",
+    "hash": "LDJwMMInI5zji50FQFx2rk/OnqE22pTf6iIrnkPgnIc=",
+    "iter": 600000
+  }
+]

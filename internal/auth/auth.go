@@ -81,7 +81,14 @@ type Session struct {
 	Created  time.Time
 	Last     time.Time
 	CSRF     string
+	done     chan struct{} // closed when the session is ended or pruned
 }
+
+var closedSessionCh = func() <-chan struct{} {
+	ch := make(chan struct{})
+	close(ch)
+	return ch
+}()
 
 type fail struct {
 	n     int
@@ -340,7 +347,7 @@ func (s *Store) ChangePassword(name, old, new string) error {
 	// Keep the ordinary first-login session, but revoke every trusted device.
 	for k, session := range s.sessions {
 		if session.User == name && session.Remember {
-			delete(s.sessions, k)
+			s.endSessionLocked(k)
 		}
 	}
 	return s.save()
@@ -441,7 +448,7 @@ func (s *Store) LoginWithRemember(name, password, ip string, remember bool) (str
 		log.Printf("cannot save the last sign-in time: %v", err)
 	}
 	tok := token()
-	sess := &Session{Remember: remember && !u.MustChange, User: name, Role: u.Role, IP: ip, Created: now, Last: now, CSRF: token()}
+	sess := &Session{Remember: remember && !u.MustChange, User: name, Role: u.Role, IP: ip, Created: now, Last: now, CSRF: token(), done: make(chan struct{})}
 	s.sessions[digest(tok)] = sess
 	return tok, sess, nil
 }
@@ -493,7 +500,7 @@ func (s *Store) Session(tok string) (*Session, bool) {
 	}
 	now := s.now()
 	if sess.expired(now) {
-		delete(s.sessions, k)
+		s.endSessionLocked(k)
 		return nil, false
 	}
 	sess.Last = now
@@ -505,8 +512,46 @@ func (s *Store) Session(tok string) (*Session, bool) {
 func (s *Store) Valid(tok string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	sess := s.sessions[digest(tok)]
-	return sess != nil && !sess.expired(s.now())
+	k := digest(tok)
+	sess := s.sessions[k]
+	if sess == nil {
+		return false
+	}
+	if sess.expired(s.now()) {
+		s.endSessionLocked(k)
+		return false
+	}
+	return true
+}
+
+// SessionDone returns a channel that is closed as soon as the session ends
+// (logout, password change, account disable/delete, backup restore, or expiry).
+// If the session is already gone or expired, an already-closed channel is returned.
+func (s *Store) SessionDone(tok string) <-chan struct{} {
+	if tok == "" {
+		return closedSessionCh
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := digest(tok)
+	sess := s.sessions[k]
+	if sess == nil {
+		return closedSessionCh
+	}
+	if sess.expired(s.now()) {
+		s.endSessionLocked(k)
+		return closedSessionCh
+	}
+	return sess.done
+}
+
+func (s *Store) endSessionLocked(k string) {
+	if sess, ok := s.sessions[k]; ok {
+		delete(s.sessions, k)
+		if sess.done != nil {
+			close(sess.done)
+		}
+	}
 }
 
 // MustChange reports whether the user must change their password before using other features.
@@ -520,14 +565,14 @@ func (s *Store) MustChange(name string) bool {
 // Logout ends a session.
 func (s *Store) Logout(tok string) {
 	s.mu.Lock()
-	delete(s.sessions, digest(tok))
+	s.endSessionLocked(digest(tok))
 	s.mu.Unlock()
 }
 
 func (s *Store) dropSessions(name string) {
 	for k, v := range s.sessions {
 		if v.User == name {
-			delete(s.sessions, k)
+			s.endSessionLocked(k)
 		}
 	}
 }
@@ -539,7 +584,7 @@ func (s *Store) GC() {
 	now := s.now()
 	for k, v := range s.sessions {
 		if v.expired(now) {
-			delete(s.sessions, k)
+			s.endSessionLocked(k)
 		}
 	}
 	for k, f := range s.fails {
@@ -615,7 +660,9 @@ func (s *Store) Import(list []User) error {
 		s.users = old
 		return err
 	}
-	s.sessions = map[string]*Session{}
+	for k := range s.sessions {
+		s.endSessionLocked(k)
+	}
 	return nil
 }
 

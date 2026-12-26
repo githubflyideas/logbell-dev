@@ -4,6 +4,13 @@ All notable changes to Logbell are recorded here, in English only.
 The format follows Keep a Changelog; versions follow semantic
 versioning.
 
+## [3.8.1] - 2026-12-26
+
+### Fixed
+
+- Live log streaming now stops promptly when a session ends, and
+  signing out closes the stream in the browser first.
+
 ## [3.8.0] - 2026-12-26
 
 ### Fixed

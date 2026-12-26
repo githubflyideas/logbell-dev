@@ -988,9 +988,10 @@ async function restore(){const f=$('rsFile').files[0];if(!f){$('rsMsg').textCont
  }}
 
 // ---------- Accounts and audit ----------
-async function logout(){await api('POST','/api/v1/logout',{}).catch(()=>{});location.href='/login.html'}
+function closeStream(){if(ES){ES.close();ES=null}}
+async function logout(){closeStream();await api('POST','/api/v1/logout',{}).catch(()=>{});location.href='/login.html'}
 async function changePwInline(){if($('pw2_new').value!==$('pw2_new2').value){$('pw2_err').textContent='The new passwords do not match';return}
- try{await api('POST','/api/v1/password',{old_password:$('pw2_old').value,new_password:$('pw2_new').value});toast('Password changed. Please sign in again');setTimeout(()=>location.href='/login.html',800)}catch(e){$('pw2_err').textContent=e.message}}
+ try{await api('POST','/api/v1/password',{old_password:$('pw2_old').value,new_password:$('pw2_new').value});closeStream();toast('Password changed. Please sign in again');setTimeout(()=>location.href='/login.html',800)}catch(e){$('pw2_err').textContent=e.message}}
 async function changePw(){if($('pw_new').value!==$('pw_new2').value){$('pw_err').textContent='The new passwords do not match';return}
  try{await api('POST','/api/v1/password',{old_password:$('pw_old').value,new_password:$('pw_new').value});toast('Password changed. Please sign in again.');setTimeout(logout,900)}catch(e){$('pw_err').textContent=e.message}}
 function genPw(){const cs='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789-_!@#%',a=crypto.getRandomValues(new Uint8Array(16));return [...a].map(x=>cs[x%cs.length]).join('')+'a1A-'}

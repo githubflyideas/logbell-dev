@@ -649,13 +649,19 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	fl.Flush()
 	c, cancel := s.Store.Subscribe()
 	defer cancel()
+	done := s.sessionDone(r)
 	tick := time.NewTicker(streamTick)
 	defer tick.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
 			return
+		case <-done:
+			return
 		case m := <-c:
+			if !s.stillSignedIn(r) {
+				return
+			}
 			b, _ := json.Marshal(m) // live log messages are plain structs that always marshal
 			fmt.Fprintf(w, "data: %s\n\n", b)
 			fl.Flush()
