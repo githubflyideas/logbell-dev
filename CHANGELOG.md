@@ -6,6 +6,8 @@ versioning.
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-26
+
 ### Changed
 
 - Live page: what one rule says about one device is one row, so that 20
