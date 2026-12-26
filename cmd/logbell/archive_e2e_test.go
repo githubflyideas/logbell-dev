@@ -1,27 +1,31 @@
 package main
 
 import (
+	"math/rand"
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
 
-// freeSyslogAddr finds a local port free for both UDP and TCP. The UDP
-// port is taken first: Windows hosts can reserve large UDP ranges (Hyper-V
-// and WSL excluded port ranges), so a TCP ephemeral port is often refused
-// for UDP, while the port the OS hands out for UDP is one it allows.
+// freeSyslogAddr finds a local address whose port is free for both UDP and
+// TCP. Windows reserves port ranges per protocol (Hyper-V and WSL), so a port
+// the OS hands out for UDP can be refused for TCP, and retrying the OS's own
+// choice may keep hitting a reserved run. Each try therefore draws a fresh
+// port from the unprivileged range and checks both protocols on it.
 func freeSyslogAddr(t *testing.T) string {
 	t.Helper()
 	var last error
-	for i := 0; i < 20; i++ {
-		p, err := net.ListenPacket("udp", "127.0.0.1:0")
+	for i := 0; i < 200; i++ {
+		addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(10000+rand.Intn(50000)))
+		p, err := net.ListenPacket("udp", addr)
 		if err != nil {
-			t.Fatal(err)
+			last = err
+			continue
 		}
-		addr := p.LocalAddr().String()
 		l, err := net.Listen("tcp", addr)
 		p.Close()
 		if err == nil {
@@ -30,7 +34,7 @@ func freeSyslogAddr(t *testing.T) string {
 		}
 		last = err
 	}
-	t.Fatalf("no port free for both UDP and TCP after 20 tries: %v", last)
+	t.Fatalf("no port free for both UDP and TCP after 200 tries: %v", last)
 	return ""
 }
 

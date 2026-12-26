@@ -160,3 +160,21 @@ func TestRelayHostsSeparated(t *testing.T) {
 		t.Fatalf("a different host behind one source IP must not be marked with sw1's incident: %+v", last)
 	}
 }
+
+// A line may name no device. Its address stands for it then, without the separator the key is built with.
+func TestADeviceWithoutANameIsCalledByItsAddress(t *testing.T) {
+	r := newRig()
+	for i := 1; i <= boardMin; i++ {
+		r.log(fmt.Sprintf("<187>%d: %%LINK-3-UPDOWN: Interface GigabitEthernet2/0/%d, changed state to down", i, i))
+	}
+	for _, a := range r.sent {
+		if a.Rule != "board fault" {
+			continue
+		}
+		if a.Addr == "" || a.Key != a.Addr || a.Host != a.Addr || strings.Contains(a.Text, "|") {
+			t.Fatalf("the device is called %q, key %q, text %q; want its address %q", a.Host, a.Key, a.Text, a.Addr)
+		}
+		return
+	}
+	t.Fatalf("no board alert: %v", r.rules())
+}

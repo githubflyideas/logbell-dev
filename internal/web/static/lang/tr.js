@@ -1503,7 +1503,6 @@ LB_PACK("tr",{
 "Add a device":"Cihaz ekle",
 "Add a device…":"Cihaz ekle…",
 "All faults":"Tüm arızalar",
-"Pick a recent log":"Son günlüklerden seç",
 "Which devices?":"Hangi cihazlar?",
 "Only these devices":"Yalnızca bu cihazlar",
 "How should it notify?":"Nasıl bildirilsin?",
@@ -1521,7 +1520,6 @@ LB_PACK("tr",{
 "Words in the log":"Günlükteki kelimeler",
 "Ready-made rules":"Hazır kurallar",
 "Click a log like the one you want to hear about":"Haber almak istediğinize benzeyen bir günlüğe tıklayın",
-"Click the words that matter. Grey ones contain digits and usually differ each time.":"Önemli kelimelere tıklayın. Gri olanlar rakam içerir ve genellikle her seferinde farklıdır.",
 "Choose something else":"Başka bir şey seç",
 "log type {1}":"günlük türü {1}",
 "Remove {1}":"{1} öğesini kaldır",
@@ -1629,5 +1627,14 @@ LB_PACK("tr",{
 "Logbell itself has a fault":"Logbell'in kendisinde arıza var",
 "{1} received since start":"başlangıçtan beri {1} alındı",
 "{1} logs could not be saved; alerts were not affected":"{1} günlük kaydedilemedi; uyarılar etkilenmedi",
-"Program disk space":"Programın disk alanı"
+"Program disk space":"Programın disk alanı",
+"Or pick a common fault":"Veya sık görülen bir arıza seçin",
+"Fold repeats":"Tekrarları birleştir",
+"Enable":"Etkinleştir",
+"Disable":"Devre dışı bırak",
+"Set level":"Düzey ata",
+"{1} rules changed":"{1} kural değiştirildi",
+"How serious is it?":"Ne kadar ciddi?",
+"More settings: devices, how often, name":"Diğer ayarlar: cihazlar, sıklık, ad",
+"Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.":"Satırdaki her öğe tıklanabilir: önemli sözcükler, cihaz, log türü. Gri sözcükler rakam içerir ve genellikle her seferinde değişir."
 });

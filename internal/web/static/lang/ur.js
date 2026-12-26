@@ -1503,7 +1503,6 @@ LB_PACK("ur",{
 "Add a device":"آلہ شامل کریں",
 "Add a device…":"آلہ شامل کریں…",
 "All faults":"تمام خرابیاں",
-"Pick a recent log":"حالیہ لاگ منتخب کریں",
 "Which devices?":"کون سے آلات؟",
 "Only these devices":"صرف یہ آلات",
 "How should it notify?":"اطلاع کیسے دی جائے؟",
@@ -1521,7 +1520,6 @@ LB_PACK("ur",{
 "Words in the log":"لاگ کے الفاظ",
 "Ready-made rules":"تیار قواعد",
 "Click a log like the one you want to hear about":"جس طرح کے لاگ کی اطلاع چاہیے، ویسے لاگ پر کلک کریں",
-"Click the words that matter. Grey ones contain digits and usually differ each time.":"اہم الفاظ پر کلک کریں۔ سرمئی الفاظ میں ہندسے ہوتے ہیں اور وہ عموماً ہر بار مختلف ہوتے ہیں۔",
 "Choose something else":"کچھ اور منتخب کریں",
 "log type {1}":"لاگ کی قسم {1}",
 "Remove {1}":"{1} ہٹائیں",
@@ -1629,5 +1627,14 @@ LB_PACK("ur",{
 "Logbell itself has a fault":"خود Logbell میں خرابی ہے",
 "{1} received since start":"آغاز سے اب تک {1} موصول",
 "{1} logs could not be saved; alerts were not affected":"{1} لاگ محفوظ نہ ہو سکے؛ انتباہات متاثر نہیں ہوئے",
-"Program disk space":"پروگرام کی ڈسک کی گنجائش"
+"Program disk space":"پروگرام کی ڈسک کی گنجائش",
+"Or pick a common fault":"یا کوئی عام خرابی چنیں",
+"Fold repeats":"تکرار کو سمیٹیں",
+"Enable":"فعال کریں",
+"Disable":"غیر فعال کریں",
+"Set level":"سطح مقرر کریں",
+"{1} rules changed":"{1} قواعد تبدیل ہوئے",
+"How serious is it?":"یہ کتنا سنگین ہے؟",
+"More settings: devices, how often, name":"مزید ترتیبات: آلات، کتنی بار، نام",
+"Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.":"سطر کی ہر چیز پر کلک کیا جا سکتا ہے: اہم الفاظ، آلہ، لاگ کی قسم۔ سرمئی الفاظ میں ہندسے ہیں اور وہ عموماً ہر بار بدلتے ہیں۔"
 });

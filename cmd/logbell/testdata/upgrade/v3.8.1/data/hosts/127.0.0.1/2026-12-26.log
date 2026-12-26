@@ -1,0 +1,83 @@
+2026-12-26T04:06:56.325Z 127.0.0.1 <187>Dec  9 23:21:01 SW-Core-01 %%01IFNET/4/IF_STATE(l)[1]:Interface GigabitEthernet0/0/1 has turned into DOWN state.
+2026-12-26T04:06:56.325Z 127.0.0.1 <189>Dec  9 23:21:11 SW-Acc-01 %%01SHELL/5/CMDRECORD(s)[1]:Recorded command information. (Task=VT0, Ip=10.0.0.1, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.325Z 127.0.0.1 <185>1: *Dec  9 23:21:21: %BGP-5-ADJCHANGE: neighbor 10.1.1.1 Down BGP Notification sent
+2026-12-26T04:06:56.325Z 127.0.0.1 <188>Dec  9 23:21:31 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.1.
+2026-12-26T04:06:56.325Z 127.0.0.1 <187>Dec  9 23:22:02 SW-Core-01 %%01IFNET/4/IF_STATE(l)[2]:Interface GigabitEthernet0/0/2 has turned into DOWN state.
+2026-12-26T04:06:56.325Z 127.0.0.1 <189>Dec  9 23:22:12 SW-Acc-02 %%01SHELL/5/CMDRECORD(s)[2]:Recorded command information. (Task=VT0, Ip=10.0.0.2, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.325Z 127.0.0.1 <185>2: *Dec  9 23:22:22: %BGP-5-ADJCHANGE: neighbor 10.1.1.2 Down BGP Notification sent
+2026-12-26T04:06:56.325Z 127.0.0.1 <188>Dec  9 23:22:32 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.2.
+2026-12-26T04:06:56.325Z 127.0.0.1 <187>Dec  9 23:23:03 SW-Core-01 %%01IFNET/4/IF_STATE(l)[3]:Interface GigabitEthernet0/0/3 has turned into DOWN state.
+2026-12-26T04:06:56.325Z 127.0.0.1 <189>Dec  9 23:23:13 SW-Acc-03 %%01SHELL/5/CMDRECORD(s)[3]:Recorded command information. (Task=VT0, Ip=10.0.0.3, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.325Z 127.0.0.1 <185>3: *Dec  9 23:23:23: %BGP-5-ADJCHANGE: neighbor 10.1.1.3 Down BGP Notification sent
+2026-12-26T04:06:56.325Z 127.0.0.1 <188>Dec  9 23:23:33 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.3.
+2026-12-26T04:06:56.325Z 127.0.0.1 <187>Dec  9 23:24:04 SW-Core-01 %%01IFNET/4/IF_STATE(l)[4]:Interface GigabitEthernet0/0/4 has turned into DOWN state.
+2026-12-26T04:06:56.325Z 127.0.0.1 <189>Dec  9 23:24:14 SW-Acc-04 %%01SHELL/5/CMDRECORD(s)[4]:Recorded command information. (Task=VT0, Ip=10.0.0.4, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.325Z 127.0.0.1 <185>4: *Dec  9 23:24:24: %BGP-5-ADJCHANGE: neighbor 10.1.1.4 Down BGP Notification sent
+2026-12-26T04:06:56.325Z 127.0.0.1 <188>Dec  9 23:24:34 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.4.
+2026-12-26T04:06:56.325Z 127.0.0.1 <187>Dec  9 23:25:05 SW-Core-01 %%01IFNET/4/IF_STATE(l)[5]:Interface GigabitEthernet0/0/5 has turned into DOWN state.
+2026-12-26T04:06:56.325Z 127.0.0.1 <189>Dec  9 23:25:15 SW-Acc-00 %%01SHELL/5/CMDRECORD(s)[5]:Recorded command information. (Task=VT0, Ip=10.0.0.5, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.325Z 127.0.0.1 <185>5: *Dec  9 23:25:25: %BGP-5-ADJCHANGE: neighbor 10.1.1.5 Down BGP Notification sent
+2026-12-26T04:06:56.325Z 127.0.0.1 <188>Dec  9 23:25:35 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.5.
+2026-12-26T04:06:56.325Z 127.0.0.1 <187>Dec  9 23:26:06 SW-Core-01 %%01IFNET/4/IF_STATE(l)[6]:Interface GigabitEthernet0/0/6 has turned into DOWN state.
+2026-12-26T04:06:56.325Z 127.0.0.1 <189>Dec  9 23:26:16 SW-Acc-01 %%01SHELL/5/CMDRECORD(s)[6]:Recorded command information. (Task=VT0, Ip=10.0.0.6, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.326Z 127.0.0.1 <185>6: *Dec  9 23:26:26: %BGP-5-ADJCHANGE: neighbor 10.1.1.6 Down BGP Notification sent
+2026-12-26T04:06:56.326Z 127.0.0.1 <188>Dec  9 23:26:36 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.6.
+2026-12-26T04:06:56.326Z 127.0.0.1 <187>Dec  9 23:27:07 SW-Core-01 %%01IFNET/4/IF_STATE(l)[7]:Interface GigabitEthernet0/0/7 has turned into DOWN state.
+2026-12-26T04:06:56.326Z 127.0.0.1 <189>Dec  9 23:27:17 SW-Acc-02 %%01SHELL/5/CMDRECORD(s)[7]:Recorded command information. (Task=VT0, Ip=10.0.0.7, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.326Z 127.0.0.1 <185>7: *Dec  9 23:27:27: %BGP-5-ADJCHANGE: neighbor 10.1.1.7 Down BGP Notification sent
+2026-12-26T04:06:56.326Z 127.0.0.1 <188>Dec  9 23:27:37 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.7.
+2026-12-26T04:06:56.326Z 127.0.0.1 <187>Dec  9 23:28:08 SW-Core-01 %%01IFNET/4/IF_STATE(l)[8]:Interface GigabitEthernet0/0/8 has turned into DOWN state.
+2026-12-26T04:06:56.326Z 127.0.0.1 <189>Dec  9 23:28:18 SW-Acc-03 %%01SHELL/5/CMDRECORD(s)[8]:Recorded command information. (Task=VT0, Ip=10.0.0.8, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.326Z 127.0.0.1 <185>8: *Dec  9 23:28:28: %BGP-5-ADJCHANGE: neighbor 10.1.1.8 Down BGP Notification sent
+2026-12-26T04:06:56.326Z 127.0.0.1 <188>Dec  9 23:28:38 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.8.
+2026-12-26T04:06:56.326Z 127.0.0.1 <187>Dec  9 23:29:09 SW-Core-01 %%01IFNET/4/IF_STATE(l)[9]:Interface GigabitEthernet0/0/9 has turned into DOWN state.
+2026-12-26T04:06:56.326Z 127.0.0.1 <189>Dec  9 23:29:19 SW-Acc-04 %%01SHELL/5/CMDRECORD(s)[9]:Recorded command information. (Task=VT0, Ip=10.0.0.9, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.326Z 127.0.0.1 <185>9: *Dec  9 23:29:29: %BGP-5-ADJCHANGE: neighbor 10.1.1.9 Down BGP Notification sent
+2026-12-26T04:06:56.326Z 127.0.0.1 <188>Dec  9 23:29:39 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.9.
+2026-12-26T04:06:56.326Z 127.0.0.1 <187>Dec  9 23:20:00 SW-Core-01 %%01IFNET/4/IF_STATE(l)[10]:Interface GigabitEthernet0/0/10 has turned into DOWN state.
+2026-12-26T04:06:56.326Z 127.0.0.1 <189>Dec  9 23:20:10 SW-Acc-00 %%01SHELL/5/CMDRECORD(s)[10]:Recorded command information. (Task=VT0, Ip=10.0.0.10, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.326Z 127.0.0.1 <185>10: *Dec  9 23:20:20: %BGP-5-ADJCHANGE: neighbor 10.1.1.10 Down BGP Notification sent
+2026-12-26T04:06:56.326Z 127.0.0.1 <188>Dec  9 23:20:30 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.10.
+2026-12-26T04:06:56.326Z 127.0.0.1 <187>Dec  9 23:21:01 SW-Core-01 %%01IFNET/4/IF_STATE(l)[11]:Interface GigabitEthernet0/0/11 has turned into DOWN state.
+2026-12-26T04:06:56.326Z 127.0.0.1 <189>Dec  9 23:21:11 SW-Acc-01 %%01SHELL/5/CMDRECORD(s)[11]:Recorded command information. (Task=VT0, Ip=10.0.0.11, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.326Z 127.0.0.1 <185>11: *Dec  9 23:21:21: %BGP-5-ADJCHANGE: neighbor 10.1.1.11 Down BGP Notification sent
+2026-12-26T04:06:56.326Z 127.0.0.1 <188>Dec  9 23:21:31 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.11.
+2026-12-26T04:06:56.326Z 127.0.0.1 <187>Dec  9 23:22:02 SW-Core-01 %%01IFNET/4/IF_STATE(l)[12]:Interface GigabitEthernet0/0/12 has turned into DOWN state.
+2026-12-26T04:06:56.326Z 127.0.0.1 <189>Dec  9 23:22:12 SW-Acc-02 %%01SHELL/5/CMDRECORD(s)[12]:Recorded command information. (Task=VT0, Ip=10.0.0.12, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.326Z 127.0.0.1 <185>12: *Dec  9 23:22:22: %BGP-5-ADJCHANGE: neighbor 10.1.1.12 Down BGP Notification sent
+2026-12-26T04:06:56.326Z 127.0.0.1 <188>Dec  9 23:22:32 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.12.
+2026-12-26T04:06:56.326Z 127.0.0.1 <187>Dec  9 23:23:03 SW-Core-01 %%01IFNET/4/IF_STATE(l)[13]:Interface GigabitEthernet0/0/13 has turned into DOWN state.
+2026-12-26T04:06:56.326Z 127.0.0.1 <189>Dec  9 23:23:13 SW-Acc-03 %%01SHELL/5/CMDRECORD(s)[13]:Recorded command information. (Task=VT0, Ip=10.0.0.13, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.326Z 127.0.0.1 <185>13: *Dec  9 23:23:23: %BGP-5-ADJCHANGE: neighbor 10.1.1.13 Down BGP Notification sent
+2026-12-26T04:06:56.326Z 127.0.0.1 <188>Dec  9 23:23:33 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.13.
+2026-12-26T04:06:56.326Z 127.0.0.1 <187>Dec  9 23:24:04 SW-Core-01 %%01IFNET/4/IF_STATE(l)[14]:Interface GigabitEthernet0/0/14 has turned into DOWN state.
+2026-12-26T04:06:56.326Z 127.0.0.1 <189>Dec  9 23:24:14 SW-Acc-04 %%01SHELL/5/CMDRECORD(s)[14]:Recorded command information. (Task=VT0, Ip=10.0.0.14, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.326Z 127.0.0.1 <185>14: *Dec  9 23:24:24: %BGP-5-ADJCHANGE: neighbor 10.1.1.14 Down BGP Notification sent
+2026-12-26T04:06:56.326Z 127.0.0.1 <188>Dec  9 23:24:34 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.14.
+2026-12-26T04:06:56.326Z 127.0.0.1 <187>Dec  9 23:25:05 SW-Core-01 %%01IFNET/4/IF_STATE(l)[15]:Interface GigabitEthernet0/0/15 has turned into DOWN state.
+2026-12-26T04:06:56.326Z 127.0.0.1 <189>Dec  9 23:25:15 SW-Acc-00 %%01SHELL/5/CMDRECORD(s)[15]:Recorded command information. (Task=VT0, Ip=10.0.0.15, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.326Z 127.0.0.1 <185>15: *Dec  9 23:25:25: %BGP-5-ADJCHANGE: neighbor 10.1.1.15 Down BGP Notification sent
+2026-12-26T04:06:56.326Z 127.0.0.1 <188>Dec  9 23:25:35 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.15.
+2026-12-26T04:06:56.326Z 127.0.0.1 <187>Dec  9 23:26:06 SW-Core-01 %%01IFNET/4/IF_STATE(l)[16]:Interface GigabitEthernet0/0/16 has turned into DOWN state.
+2026-12-26T04:06:56.326Z 127.0.0.1 <189>Dec  9 23:26:16 SW-Acc-01 %%01SHELL/5/CMDRECORD(s)[16]:Recorded command information. (Task=VT0, Ip=10.0.0.16, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.326Z 127.0.0.1 <185>16: *Dec  9 23:26:26: %BGP-5-ADJCHANGE: neighbor 10.1.1.16 Down BGP Notification sent
+2026-12-26T04:06:56.326Z 127.0.0.1 <188>Dec  9 23:26:36 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.16.
+2026-12-26T04:06:56.327Z 127.0.0.1 <187>Dec  9 23:27:07 SW-Core-01 %%01IFNET/4/IF_STATE(l)[17]:Interface GigabitEthernet0/0/17 has turned into DOWN state.
+2026-12-26T04:06:56.327Z 127.0.0.1 <189>Dec  9 23:27:17 SW-Acc-02 %%01SHELL/5/CMDRECORD(s)[17]:Recorded command information. (Task=VT0, Ip=10.0.0.17, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.327Z 127.0.0.1 <185>17: *Dec  9 23:27:27: %BGP-5-ADJCHANGE: neighbor 10.1.1.17 Down BGP Notification sent
+2026-12-26T04:06:56.327Z 127.0.0.1 <188>Dec  9 23:27:37 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.17.
+2026-12-26T04:06:56.327Z 127.0.0.1 <187>Dec  9 23:28:08 SW-Core-01 %%01IFNET/4/IF_STATE(l)[18]:Interface GigabitEthernet0/0/18 has turned into DOWN state.
+2026-12-26T04:06:56.327Z 127.0.0.1 <189>Dec  9 23:28:18 SW-Acc-03 %%01SHELL/5/CMDRECORD(s)[18]:Recorded command information. (Task=VT0, Ip=10.0.0.18, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.327Z 127.0.0.1 <185>18: *Dec  9 23:28:28: %BGP-5-ADJCHANGE: neighbor 10.1.1.18 Down BGP Notification sent
+2026-12-26T04:06:56.327Z 127.0.0.1 <188>Dec  9 23:28:38 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.18.
+2026-12-26T04:06:56.327Z 127.0.0.1 <187>Dec  9 23:29:09 SW-Core-01 %%01IFNET/4/IF_STATE(l)[19]:Interface GigabitEthernet0/0/19 has turned into DOWN state.
+2026-12-26T04:06:56.327Z 127.0.0.1 <189>Dec  9 23:29:19 SW-Acc-04 %%01SHELL/5/CMDRECORD(s)[19]:Recorded command information. (Task=VT0, Ip=10.0.0.19, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.327Z 127.0.0.1 <185>19: *Dec  9 23:29:29: %BGP-5-ADJCHANGE: neighbor 10.1.1.19 Down BGP Notification sent
+2026-12-26T04:06:56.327Z 127.0.0.1 <188>Dec  9 23:29:39 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.19.
+2026-12-26T04:06:56.327Z 127.0.0.1 <187>Dec  9 23:20:00 SW-Core-01 %%01IFNET/4/IF_STATE(l)[20]:Interface GigabitEthernet0/0/20 has turned into DOWN state.
+2026-12-26T04:06:56.327Z 127.0.0.1 <189>Dec  9 23:20:10 SW-Acc-00 %%01SHELL/5/CMDRECORD(s)[20]:Recorded command information. (Task=VT0, Ip=10.0.0.20, User=admin, Command="display interface brief")
+2026-12-26T04:06:56.327Z 127.0.0.1 <185>20: *Dec  9 23:20:20: %BGP-5-ADJCHANGE: neighbor 10.1.1.20 Down BGP Notification sent
+2026-12-26T04:06:56.327Z 127.0.0.1 <188>Dec  9 23:20:30 H3C-Agg-01 %%10SSHS/6/SSHS_LOG(l): User admin login failed from 10.2.2.20.
+2026-12-26T04:06:56.327Z 127.0.0.1 <187>Dec  9 23:30:01 SW-TCP-01 %01IFNET/4/IF_STATE(l)[1]:Interface GigabitEthernet0/0/1 has turned into DOWN state.
+2026-12-26T04:06:56.327Z 127.0.0.1 <187>Dec  9 23:30:02 SW-TCP-02 %01IFNET/4/IF_STATE(l)[1]:Interface GigabitEthernet0/0/2 has turned into DOWN state.
+2026-12-26T04:06:56.327Z 127.0.0.1 <187>Dec  9 23:30:03 SW-TCP-03 %01IFNET/4/IF_STATE(l)[1]:Interface GigabitEthernet0/0/3 has turned into DOWN state.

@@ -1503,7 +1503,6 @@ LB_PACK("pt",{
 "Add a device":"Adicionar um dispositivo",
 "Add a device…":"Adicionar um dispositivo…",
 "All faults":"Todas as falhas",
-"Pick a recent log":"Escolher um log recente",
 "Which devices?":"Quais dispositivos?",
 "Only these devices":"Somente estes dispositivos",
 "How should it notify?":"Como deve avisar?",
@@ -1521,7 +1520,6 @@ LB_PACK("pt",{
 "Words in the log":"Palavras do log",
 "Ready-made rules":"Regras prontas",
 "Click a log like the one you want to hear about":"Clique em um log parecido com o que você quer receber",
-"Click the words that matter. Grey ones contain digits and usually differ each time.":"Clique nas palavras importantes. As cinzas contêm números e costumam mudar a cada vez.",
 "Choose something else":"Escolher outra coisa",
 "log type {1}":"tipo de log {1}",
 "Remove {1}":"Remover {1}",
@@ -1629,5 +1627,14 @@ LB_PACK("pt",{
 "Logbell itself has a fault":"O próprio Logbell está com falha",
 "{1} received since start":"{1} recebidos desde o início",
 "{1} logs could not be saved; alerts were not affected":"{1} logs não puderam ser salvos; os alertas não foram afetados",
-"Program disk space":"Espaço em disco do programa"
+"Program disk space":"Espaço em disco do programa",
+"Or pick a common fault":"Ou escolha uma falha comum",
+"Fold repeats":"Agrupar repetidos",
+"Enable":"Ativar",
+"Disable":"Desativar",
+"Set level":"Definir nível",
+"{1} rules changed":"{1} regras alteradas",
+"How serious is it?":"Qual é a gravidade?",
+"More settings: devices, how often, name":"Mais ajustes: dispositivos, frequência, nome",
+"Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.":"Tudo na linha pode ser clicado: as palavras que importam, o dispositivo, o tipo de log. As cinzentas têm dígitos e costumam mudar a cada vez."
 });

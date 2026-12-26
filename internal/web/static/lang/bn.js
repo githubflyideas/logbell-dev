@@ -1503,7 +1503,6 @@ LB_PACK("bn",{
 "Add a device":"ডিভাইস যোগ করুন",
 "Add a device…":"ডিভাইস যোগ করুন…",
 "All faults":"সব ত্রুটি",
-"Pick a recent log":"সাম্প্রতিক লগ বেছে নিন",
 "Which devices?":"কোন ডিভাইস?",
 "Only these devices":"শুধু এই ডিভাইসগুলো",
 "How should it notify?":"কীভাবে জানাতে হবে?",
@@ -1521,7 +1520,6 @@ LB_PACK("bn",{
 "Words in the log":"লগের শব্দ",
 "Ready-made rules":"তৈরি নিয়ম",
 "Click a log like the one you want to hear about":"যে ধরনের লগের খবর চান, তেমন একটি লগে ক্লিক করুন",
-"Click the words that matter. Grey ones contain digits and usually differ each time.":"গুরুত্বপূর্ণ শব্দে ক্লিক করুন। ধূসর শব্দে সংখ্যা থাকে এবং সাধারণত প্রতিবার আলাদা হয়।",
 "Choose something else":"অন্য কিছু বেছে নিন",
 "log type {1}":"লগের ধরন {1}",
 "Remove {1}":"{1} সরান",
@@ -1629,5 +1627,14 @@ LB_PACK("bn",{
 "Logbell itself has a fault":"Logbell-এই ত্রুটি আছে",
 "{1} received since start":"চালুর পর থেকে {1}টি পাওয়া গেছে",
 "{1} logs could not be saved; alerts were not affected":"{1}টি লগ সংরক্ষণ করা যায়নি; সতর্কতায় প্রভাব পড়েনি",
-"Program disk space":"প্রোগ্রামের ডিস্কের জায়গা"
+"Program disk space":"প্রোগ্রামের ডিস্কের জায়গা",
+"Or pick a common fault":"অথবা একটি সাধারণ ত্রুটি বেছে নিন",
+"Fold repeats":"পুনরাবৃত্তি একত্র করুন",
+"Enable":"চালু করুন",
+"Disable":"বন্ধ করুন",
+"Set level":"স্তর ঠিক করুন",
+"{1} rules changed":"{1}টি নিয়ম বদলানো হয়েছে",
+"How serious is it?":"এটি কতটা গুরুতর?",
+"More settings: devices, how often, name":"আরও সেটিং: ডিভাইস, কতবার, নাম",
+"Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.":"লাইনের যেকোনো অংশে ক্লিক করা যায়: দরকারি শব্দ, ডিভাইস, লগের ধরন। ধূসর শব্দে সংখ্যা আছে এবং সাধারণত প্রতিবার বদলায়।"
 });

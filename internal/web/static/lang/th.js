@@ -1503,7 +1503,6 @@ LB_PACK("th",{
 "Add a device":"เพิ่มอุปกรณ์",
 "Add a device…":"เพิ่มอุปกรณ์…",
 "All faults":"เหตุขัดข้องทั้งหมด",
-"Pick a recent log":"เลือกจากบันทึกล่าสุด",
 "Which devices?":"อุปกรณ์ใดบ้าง",
 "Only these devices":"เฉพาะอุปกรณ์เหล่านี้",
 "How should it notify?":"ต้องการให้แจ้งเตือนอย่างไร",
@@ -1521,7 +1520,6 @@ LB_PACK("th",{
 "Words in the log":"คำในบันทึก",
 "Ready-made rules":"กฎสำเร็จรูป",
 "Click a log like the one you want to hear about":"คลิกบันทึกที่คล้ายกับที่ต้องการให้แจ้ง",
-"Click the words that matter. Grey ones contain digits and usually differ each time.":"คลิกคำที่สำคัญ คำสีเทามีตัวเลขและมักต่างกันทุกครั้ง",
 "Choose something else":"เลือกอย่างอื่น",
 "log type {1}":"ชนิดบันทึก {1}",
 "Remove {1}":"นำ {1} ออก",
@@ -1629,5 +1627,14 @@ LB_PACK("th",{
 "Logbell itself has a fault":"Logbell เองขัดข้อง",
 "{1} received since start":"รับแล้ว {1} รายการตั้งแต่เริ่มทำงาน",
 "{1} logs could not be saved; alerts were not affected":"ไม่สามารถจัดเก็บบันทึก {1} รายการ การแจ้งเตือนไม่ได้รับผลกระทบ",
-"Program disk space":"พื้นที่ดิสก์ของโปรแกรม"
+"Program disk space":"พื้นที่ดิสก์ของโปรแกรม",
+"Or pick a common fault":"หรือเลือกปัญหาที่พบบ่อย",
+"Fold repeats":"รวมรายการซ้ำ",
+"Enable":"เปิดใช้",
+"Disable":"ปิดใช้",
+"Set level":"กำหนดระดับ",
+"{1} rules changed":"เปลี่ยนกฎแล้ว {1} รายการ",
+"How serious is it?":"ร้ายแรงแค่ไหน",
+"More settings: devices, how often, name":"ตั้งค่าเพิ่มเติม: อุปกรณ์ ความถี่ ชื่อ",
+"Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.":"คลิกได้ทุกส่วนของบรรทัด: คำสำคัญ อุปกรณ์ และชนิดของล็อก คำสีเทามีตัวเลขและมักต่างกันทุกครั้ง"
 });

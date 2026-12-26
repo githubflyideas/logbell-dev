@@ -1503,7 +1503,6 @@ LB_PACK("ru",{
 "Add a device":"Добавить устройство",
 "Add a device…":"Добавить устройство…",
 "All faults":"Все неисправности",
-"Pick a recent log":"Выбрать недавнюю запись",
 "Which devices?":"Какие устройства?",
 "Only these devices":"Только эти устройства",
 "How should it notify?":"Как уведомлять?",
@@ -1521,7 +1520,6 @@ LB_PACK("ru",{
 "Words in the log":"Слова в записи",
 "Ready-made rules":"Готовые правила",
 "Click a log like the one you want to hear about":"Нажмите запись, похожую на ту, о которой нужно сообщать",
-"Click the words that matter. Grey ones contain digits and usually differ each time.":"Нажмите важные слова. Серые содержат цифры и обычно каждый раз разные.",
 "Choose something else":"Выбрать другое",
 "log type {1}":"тип записи {1}",
 "Remove {1}":"Убрать {1}",
@@ -1629,5 +1627,14 @@ LB_PACK("ru",{
 "Logbell itself has a fault":"Сбой в самом Logbell",
 "{1} received since start":"с запуска принято: {1}",
 "{1} logs could not be saved; alerts were not affected":"не удалось сохранить записей: {1}; на оповещения это не повлияло",
-"Program disk space":"Место на диске программы"
+"Program disk space":"Место на диске программы",
+"Or pick a common fault":"Или выберите частую неисправность",
+"Fold repeats":"Сворачивать повторы",
+"Enable":"Включить",
+"Disable":"Отключить",
+"Set level":"Задать уровень",
+"{1} rules changed":"Изменено правил: {1}",
+"How serious is it?":"Насколько это серьёзно?",
+"More settings: devices, how often, name":"Ещё настройки: устройства, частота, имя",
+"Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.":"Нажимать можно на всё в строке: важные слова, устройство, тип записи. Серые слова содержат цифры и обычно каждый раз разные."
 });

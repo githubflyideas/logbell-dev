@@ -1503,7 +1503,6 @@ LB_PACK("ko",{
 "Add a device":"장치 추가",
 "Add a device…":"장치 추가…",
 "All faults":"모든 장애",
-"Pick a recent log":"최근 로그에서 선택",
 "Which devices?":"어떤 장치인가요?",
 "Only these devices":"지정한 장치만",
 "How should it notify?":"어떻게 알릴까요?",
@@ -1521,7 +1520,6 @@ LB_PACK("ko",{
 "Words in the log":"로그에 있는 단어",
 "Ready-made rules":"준비된 규칙",
 "Click a log like the one you want to hear about":"알림을 받고 싶은 것과 비슷한 로그를 클릭하세요",
-"Click the words that matter. Grey ones contain digits and usually differ each time.":"중요한 단어를 클릭하세요. 회색 단어는 숫자가 있어 보통 매번 다릅니다.",
 "Choose something else":"다른 방법으로 선택",
 "log type {1}":"로그 유형 {1}",
 "Remove {1}":"{1} 제거",
@@ -1629,5 +1627,14 @@ LB_PACK("ko",{
 "Logbell itself has a fault":"Logbell 자체에 장애가 있습니다",
 "{1} received since start":"시작 이후 {1}건 수신",
 "{1} logs could not be saved; alerts were not affected":"로그 {1}건을 저장하지 못했습니다. 경보에는 영향이 없습니다",
-"Program disk space":"프로그램 디스크 공간"
+"Program disk space":"프로그램 디스크 공간",
+"Or pick a common fault":"또는 자주 있는 장애 선택",
+"Fold repeats":"반복 묶기",
+"Enable":"사용",
+"Disable":"사용 안 함",
+"Set level":"레벨 지정",
+"{1} rules changed":"규칙 {1}개를 변경했습니다",
+"How serious is it?":"얼마나 심각합니까?",
+"More settings: devices, how often, name":"추가 설정: 장치, 횟수, 이름",
+"Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.":"줄의 어느 항목이든 누를 수 있습니다: 중요한 단어, 장치, 로그 종류. 회색 단어는 숫자가 있어 보통 매번 다릅니다."
 });

@@ -1503,7 +1503,6 @@ LB_PACK("vi",{
 "Add a device":"Thêm thiết bị",
 "Add a device…":"Thêm thiết bị…",
 "All faults":"Tất cả lỗi",
-"Pick a recent log":"Chọn từ nhật ký gần đây",
 "Which devices?":"Thiết bị nào?",
 "Only these devices":"Chỉ các thiết bị này",
 "How should it notify?":"Thông báo thế nào?",
@@ -1521,7 +1520,6 @@ LB_PACK("vi",{
 "Words in the log":"Từ trong nhật ký",
 "Ready-made rules":"Quy tắc có sẵn",
 "Click a log like the one you want to hear about":"Nhấp vào nhật ký giống với loại bạn muốn được báo",
-"Click the words that matter. Grey ones contain digits and usually differ each time.":"Nhấp vào các từ quan trọng. Từ màu xám có chữ số và thường khác nhau mỗi lần.",
 "Choose something else":"Chọn cách khác",
 "log type {1}":"loại nhật ký {1}",
 "Remove {1}":"Bỏ {1}",
@@ -1629,5 +1627,14 @@ LB_PACK("vi",{
 "Logbell itself has a fault":"Chính Logbell đang gặp sự cố",
 "{1} received since start":"đã nhận {1} từ khi khởi động",
 "{1} logs could not be saved; alerts were not affected":"{1} nhật ký không lưu được; cảnh báo không bị ảnh hưởng",
-"Program disk space":"Dung lượng đĩa của chương trình"
+"Program disk space":"Dung lượng đĩa của chương trình",
+"Or pick a common fault":"Hoặc chọn một lỗi thường gặp",
+"Fold repeats":"Gộp dòng lặp",
+"Enable":"Bật",
+"Disable":"Tắt",
+"Set level":"Đặt mức",
+"{1} rules changed":"Đã đổi {1} quy tắc",
+"How serious is it?":"Mức độ nghiêm trọng?",
+"More settings: devices, how often, name":"Cài đặt thêm: thiết bị, số lần, tên",
+"Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.":"Bấm được mọi mục trong dòng: từ quan trọng, thiết bị, loại log. Từ màu xám có chữ số và thường mỗi lần một khác."
 });

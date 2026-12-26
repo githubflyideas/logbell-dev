@@ -44,7 +44,7 @@
    <input id="q" type="search" placeholder="Keyword (press / to search)" aria-label="Keyword" size="22"><input id="host" placeholder="Device / IP" aria-label="Device / IP" size="14">
    <select id="sev" aria-label="Level"><option value="7">All levels</option><option value="3">Error and above</option><option value="4">Warning and above</option><option value="5">Notice and above</option></select>
    <select id="log_rule" aria-label="Rule"><option value="">All rules</option></select>
-   <button data-click="clearLogFilter">Clear filters</button><span class="grow"></span><label><input type="checkbox" id="follow" checked> Auto-scroll</label></div>
+   <button data-click="clearLogFilter">Clear filters</button><span class="grow"></span><label><input type="checkbox" id="fold" checked> Fold repeats</label><label><input type="checkbox" id="follow" checked> Auto-scroll</label></div>
   <div class="pausebar" id="pausebar"><span id="pauseTxt"></span><span class="grow"></span><button data-click="logTop">Jump to latest</button></div>
   <div class="lhead" aria-hidden="true"><span>Received</span><span>Devices</span><span>Level</span><span>Module</span><span>Content</span></div>
   <div class="lstream" id="logs" role="log" aria-label="Log stream" aria-live="off"></div></div>
@@ -69,6 +69,7 @@
 <main class="page" id="p-rules">
  <div class="card span4"><div class="toolbar"><h2 style="margin:0">Alert rules</h2><span class="grow"></span><button data-click="toggleTpl" id="tplBtn" aria-expanded="false" aria-controls="tplBox">Common rules</button><button class="btn-p" id="newRule" data-click="openWiz">+ New rule</button></div>
   <div id="tplBox" hidden></div>
+  <div class="toolbar" id="ruleBar"></div>
   <table id="ruleTbl"></table></div>
 </main>
 <main class="page" id="p-ports">
@@ -246,26 +247,30 @@
    <div id="wz_find">
     <input id="wz_q" type="search" autocomplete="off" aria-label="What should it look for?" placeholder="Search a fault, or type words from a log: port, power, login failed…" data-input="wizFind">
     <div id="wz_res"></div>
-    <div class="wz-tabs"><button type="button" id="wz_all" data-click="wizPanel" data-arg="all" aria-expanded="false" aria-controls="wz_res">All faults</button><button type="button" id="wz_recent" data-click="wizPanel" data-arg="recent" aria-expanded="false" aria-controls="wz_res">Pick a recent log</button></div>
+    <div class="wz-tabs"><button type="button" id="wz_all" data-click="wizPanel" data-arg="all" aria-expanded="false" aria-controls="wz_res">All faults</button></div>
    </div>
    <div id="wz_log" hidden></div>
   </section>
+  <section><h3>How serious is it?</h3>
+   <div class="wz-lv" role="radiogroup" aria-label="Alert severity">
+    <label class="chk"><input type="radio" name="wz_lv" value="critical" data-change="wizSet" data-arg="severity"><span class="lv sv-critical">Critical</span> <span class="hint">Needs immediate action, such as a device restart or a core link outage</span></label>
+    <label class="chk"><input type="radio" name="wz_lv" value="warning" data-change="wizSet" data-arg="severity"><span class="lv sv-warning">Warning</span> <span class="hint">Needs attention, such as an abnormal port state</span></label>
+    <label class="chk"><input type="radio" name="wz_lv" value="info" data-change="wizSet" data-arg="severity"><span class="lv sv-info">Info</span> <span class="hint">Good to know, such as a configuration change</span></label>
+   </div>
+  </section>
+  <details id="wz_more"><summary>More settings: devices, how often, name</summary>
   <section><h3>Which devices?</h3>
    <div class="wz-row"><label class="chk"><input type="radio" name="wz_dev" value="all" data-change="wizDev"> All devices</label>
     <label class="chk"><input type="radio" name="wz_dev" value="some" data-change="wizDev"> Only these devices</label></div>
    <div id="wz_devs" class="wz-row" hidden><span class="chips" id="wz_hosts"></span><select id="wz_host" aria-label="Add a device" data-change="wizHost"></select></div>
   </section>
   <section><h3>How should it notify?</h3>
-   <div class="wz-lv" role="radiogroup" aria-label="Alert severity">
-    <label class="chk"><input type="radio" name="wz_lv" value="critical" data-change="wizSet" data-arg="severity"><span class="lv sv-critical">Critical</span> <span class="hint">Needs immediate action, such as a device restart or a core link outage</span></label>
-    <label class="chk"><input type="radio" name="wz_lv" value="warning" data-change="wizSet" data-arg="severity"><span class="lv sv-warning">Warning</span> <span class="hint">Needs attention, such as an abnormal port state</span></label>
-    <label class="chk"><input type="radio" name="wz_lv" value="info" data-change="wizSet" data-arg="severity"><span class="lv sv-info">Info</span> <span class="hint">Good to know, such as a configuration change</span></label>
-   </div>
    <div class="wz-ask"><label for="wz_cnt">Notify me when it happens</label><select id="wz_cnt" data-change="wizSet" data-arg="count"></select>
     <label for="wz_cool">If the same problem keeps coming back</label><select id="wz_cool" data-change="wizSet" data-arg="cooldown"></select></div>
    <label class="chk" id="wz_upl"><input type="checkbox" id="wz_up" data-change="wizSet" data-arg="up"> Also notify when it is over</label>
   </section>
   <section><h3><label for="wz_name">Name</label></h3><input id="wz_name" maxlength="80" autocomplete="off" data-input="wizNamed"></section>
+  </details>
  </div>
  <div class="wz-foot">
   <div id="wz_see" aria-live="polite"></div>

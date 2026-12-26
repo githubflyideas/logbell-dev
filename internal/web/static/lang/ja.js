@@ -1503,7 +1503,6 @@ LB_PACK("ja",{
 "Add a device":"デバイスを追加",
 "Add a device…":"デバイスを追加…",
 "All faults":"すべての障害",
-"Pick a recent log":"最近のログから選ぶ",
 "Which devices?":"どのデバイスですか？",
 "Only these devices":"指定したデバイスのみ",
 "How should it notify?":"どのように通知しますか？",
@@ -1521,7 +1520,6 @@ LB_PACK("ja",{
 "Words in the log":"ログ中の語",
 "Ready-made rules":"用意済みのルール",
 "Click a log like the one you want to hear about":"通知してほしいログと似たものをクリックしてください",
-"Click the words that matter. Grey ones contain digits and usually differ each time.":"重要な語をクリックしてください。灰色の語は数字を含み、通常は毎回異なります。",
 "Choose something else":"別の方法で選ぶ",
 "log type {1}":"ログ種別 {1}",
 "Remove {1}":"{1} を外す",
@@ -1629,5 +1627,14 @@ LB_PACK("ja",{
 "Logbell itself has a fault":"Logbell 自体に障害があります",
 "{1} received since start":"起動後の受信 {1} 件",
 "{1} logs could not be saved; alerts were not affected":"{1} 件のログを保存できませんでした(アラートには影響なし)",
-"Program disk space":"プログラムのディスク空き容量"
+"Program disk space":"プログラムのディスク空き容量",
+"Or pick a common fault":"またはよくある障害を選ぶ",
+"Fold repeats":"繰り返しをまとめる",
+"Enable":"有効にする",
+"Disable":"無効にする",
+"Set level":"レベルを設定",
+"{1} rules changed":"{1} 件のルールを変更しました",
+"How serious is it?":"どのくらい重大ですか？",
+"More settings: devices, how often, name":"詳細設定：機器、回数、名前",
+"Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.":"行の中はどれもクリックできます：重要な語、機器、ログの種類。灰色の語は数字を含み、毎回変わるのが普通です。"
 });

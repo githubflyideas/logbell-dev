@@ -1503,7 +1503,6 @@ LB_PACK("hi",{
 "Add a device":"डिवाइस जोड़ें",
 "Add a device…":"डिवाइस जोड़ें…",
 "All faults":"सभी खराबियाँ",
-"Pick a recent log":"हाल का लॉग चुनें",
 "Which devices?":"कौन-से डिवाइस?",
 "Only these devices":"केवल ये डिवाइस",
 "How should it notify?":"सूचना कैसे दी जाए?",
@@ -1521,7 +1520,6 @@ LB_PACK("hi",{
 "Words in the log":"लॉग के शब्द",
 "Ready-made rules":"तैयार नियम",
 "Click a log like the one you want to hear about":"जिस तरह के लॉग की सूचना चाहिए, वैसे लॉग पर क्लिक करें",
-"Click the words that matter. Grey ones contain digits and usually differ each time.":"महत्वपूर्ण शब्दों पर क्लिक करें। धूसर शब्दों में अंक होते हैं और वे आमतौर पर हर बार अलग होते हैं।",
 "Choose something else":"कुछ और चुनें",
 "log type {1}":"लॉग प्रकार {1}",
 "Remove {1}":"{1} हटाएँ",
@@ -1629,5 +1627,14 @@ LB_PACK("hi",{
 "Logbell itself has a fault":"Logbell में ही ख़राबी है",
 "{1} received since start":"शुरू होने से अब तक {1} प्राप्त",
 "{1} logs could not be saved; alerts were not affected":"{1} लॉग सहेजे नहीं जा सके; अलर्ट पर असर नहीं पड़ा",
-"Program disk space":"प्रोग्राम की डिस्क में स्थान"
+"Program disk space":"प्रोग्राम की डिस्क में स्थान",
+"Or pick a common fault":"या कोई आम खराबी चुनें",
+"Fold repeats":"दोहराव समेटें",
+"Enable":"चालू करें",
+"Disable":"बंद करें",
+"Set level":"स्तर तय करें",
+"{1} rules changed":"{1} नियम बदले गए",
+"How serious is it?":"यह कितना गंभीर है?",
+"More settings: devices, how often, name":"और सेटिंग: डिवाइस, कितनी बार, नाम",
+"Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.":"पंक्ति की हर चीज़ पर क्लिक कर सकते हैं: ज़रूरी शब्द, डिवाइस, लॉग का प्रकार। धूसर शब्दों में अंक हैं और वे आम तौर पर हर बार बदलते हैं।"
 });

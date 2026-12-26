@@ -4,5 +4,8 @@
 /cmd/logbell/logbell
 /cmd/logbell/logbell.exe
 /dist/
+# The release workflow writes here before it builds; a file Git does not ignore marks the binaries as "modified".
+/out/
+/notes/
 *.test
 node_modules/

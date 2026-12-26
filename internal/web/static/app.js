@@ -104,8 +104,26 @@ const ICON={
 const tt=s=>{const d=new Date(s);if(isNaN(d))return '-';const n=new Date();return d.toDateString()===n.toDateString()?`${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`:ltr(`${p2(d.getMonth()+1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`)};
 // Alert raw text often carries a <189>Dec 10 15:10:16-style header, which is noise on the card, so strip it; opening the alert still shows the full raw text.
 const cleanLine=s=>String(s||'').replace(/(^|: )<\d+>\s*(?:[A-Z][a-z]{2}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+)?/gm,'$1').replace(/^[A-Z][a-z]{2}\s+\d{1,2}\s+\d\d:\d\d:\d\d\s+/gm,'');
-function lrow(m,fresh){LOGS.set(m.id,m);
- return `<div class="lrow${fresh?' new':''}${m.light?' light':''}" tabindex="0" id="lr${m.id}" data-click="logRow" data-arg="${m.id}"><span class="t" title="${t(m.received)}">${tt(m.received)}</span><span class="h" translate="no">${logHost(m)}</span><span class="l">${lvm(m)}</span><span class="m" title="${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}">${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}</span><span class="x">${rowBadges(m)}<span translate="no">${esc(m.message)}</span></span></div>`}
+// Lines that say the same differ in numbers, addresses and port names only.
+const logKind=m=>(m.module||'')+'/'+(m.mnemonic||'')+'/'+String(m.message).replace(/\S*\d\S*/g,'#');
+// In the log stream, what one device keeps saying is one row, so that the other devices stay in sight: the newest line and how often.
+// ROWS holds what each row stands for, the oldest row first; of the earlier lines the newest are kept.
+const ROWS=new Map(),KEPT=50;
+function foldIn(m){const k=$('fold').checked?(m.host||m.source)+'\x00'+m.level+'\x00'+logKind(m):m.id,g=ROWS.get(k)||{older:[],n:0},was=g.m;
+ ROWS.delete(k);ROWS.set(k,g); // to the end: it is the newest now
+ if(was){g.older.unshift(was);g.older.length=Math.min(g.older.length,KEPT);LOGS.delete(was.id)}
+ g.m=m;g.n++;return{g,was}}
+function trimRows(){for(const[k,g]of ROWS){if(ROWS.size<=MAXROWS)break;ROWS.delete(k);LOGS.delete(g.m.id);g.gone=true;const r=$('lr'+g.m.id);if(r)r.remove()}}
+function lrow(m,fresh,g){LOGS.set(m.id,m);
+ const often=g&&g.n>1?`<button type="button" class="agrp" data-click="logRepeats" data-arg="${m.id}" aria-expanded="false" aria-label="${esc(LBF('Details {1}',g.n))}" translate="no">×${g.n} ▾</button>`:'';
+ return `<div class="lrow${fresh?' new':''}${m.light?' light':''}" tabindex="0" id="lr${m.id}" data-click="logRow" data-arg="${m.id}"><span class="t" title="${t(m.received)}">${tt(m.received)}</span><span class="h" translate="no">${logHost(m)}</span><span class="l">${lvm(m)}</span><span class="m" title="${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}">${esc([m.module,m.mnemonic].filter(Boolean).join(' / '))}</span><span class="x">${often}${rowBadges(m)}<span translate="no">${esc(m.message)}</span></span></div>`}
+// The earlier lines of a row, opened below it.
+const markRepeats=(b,open)=>{b.setAttribute('aria-expanded',open);b.textContent=b.textContent.slice(0,-1)+(open?'▴':'▾')};
+function closeRepeats(){for(const e of $('logs').querySelectorAll('.lrep'))e.remove();for(const b of $('logs').querySelectorAll('.agrp[aria-expanded=true]'))markRepeats(b,false)}
+function logRepeats(id){const was=!!$('logs').querySelector('.lrep[data-of="'+id+'"]'),g=[...ROWS.values()].find(g=>g.m.id===id);closeRepeats();
+ const r=$('lr'+id);if(!was&&r&&g){const at=r.classList.contains('open')?r.nextElementSibling:r;
+  at.insertAdjacentHTML('afterend',`<div class="lrep" data-of="${id}">${g.older.map(m=>lrow(m)).join('')}</div>`);markRepeats(r.querySelector('.agrp'),true)}
+ updateHold()}
 function logDetail(m,prefix='ld'){const mod=[m.module,m.mnemonic].filter(Boolean).join(' / ')||'-';
  const f=(k,v)=>`<div><dt>${k}</dt><dd>${v}</dd></div>`;
  const kws=(m.matches||[]).flatMap(x=>x.keywords||[]);
@@ -146,8 +164,8 @@ function copyRaw(id){const m=LOGS.get(id);if(m&&navigator.clipboard)navigator.cl
 function tryRaw(id){const m=LOGS.get(id);if(!m)return;location.hash='#mon';$('tline').value=m.raw;tryLine();$('tline').scrollIntoView({block:'center'})}
 function clearLogFilter(){$('q').value='';$('host').value='';$('sev').value='7';$('log_rule').value='';loadLogs()}
 // When the reader has scrolled down, expanded an entry, or paused, new logs no longer insert at the top and push content away; they only count up, and are filled in on returning to the top or clicking "back to latest".
-const held=()=>{const s=$('logs');return !$('follow').checked||s.scrollTop>6||!!s.querySelector('.lrow.open')};
-function updateHold(){const b=$('pausebar'),paused=!$('follow').checked,open=!!$('logs').querySelector('.lrow.open'),scrolled=$('logs').scrollTop>6;
+const held=()=>{const s=$('logs');return !$('follow').checked||s.scrollTop>6||!!s.querySelector('.lrow.open,.lrep')};
+function updateHold(){const b=$('pausebar'),paused=!$('follow').checked,open=!!$('logs').querySelector('.lrow.open,.lrep'),scrolled=$('logs').scrollTop>6;
  if(!(paused||open||scrolled)){b.classList.remove('on');if(BUF||GAP)loadLogs();return}
  b.classList.add('on');
  $('pauseTxt').innerHTML='<span>'+(paused?'Paused':open?'A log is expanded':'Browsing older logs')+'</span> · '+(BUF?'<b>'+BUF+'</b> <span>new logs</span>':'<span>new logs are held back</span>')}
@@ -156,47 +174,63 @@ function logTop(){const s=$('logs');s.querySelectorAll('.lrow.open').forEach(e=>
 let LOGS_SEQ=0,LOGS_TIMER=0;
 function searchLogs(){clearTimeout(LOGS_TIMER);LOGS_TIMER=setTimeout(loadLogs,250)}
 async function loadLogs(){clearTimeout(LOGS_TIMER);const seq=++LOGS_SEQ,p=new URLSearchParams({q:$('q').value,host:$('host').value,max_severity:$('sev').value,rule:$('log_rule').value});BUF=0;GAP=false;
+ if($('fold').checked)p.set('limit','1000'); // enough lines that a device repeating itself does not use up the list
  const got=await get('/api/v1/logs?'+p);if(seq!==LOGS_SEQ)return;
- const rows=got.slice(0,MAXROWS);LOGS=new Map();BUF=0;
- $('logs').innerHTML=rows.map(m=>lrow(m)).join('')||`<div class="lempty">${$('q').value||$('host').value||$('sev').value!=='7'||$('log_rule').value?'No logs match':'No logs yet'}</div>`;
+ LOGS=new Map();ROWS.clear();BUF=0;
+ for(let i=got.length-1;i>=0;i--)foldIn(got[i]);
+ trimRows();
+ $('logs').innerHTML=[...ROWS.values()].reverse().map(g=>lrow(g.m,false,g)).join('')||`<div class="lempty">${$('q').value||$('host').value||$('sev').value!=='7'||$('log_rule').value?'No logs match':'No logs yet'}</div>`;
  $('logs').scrollTop=0;updateHold()}
-function flushLogs(){RAF=0;const batch=INQ.splice(0).slice(-MAXROWS),box=$('logs');if(!batch.length)return;
+function flushLogs(){RAF=0;const batch=INQ.splice(0),box=$('logs');if(!batch.length)return;
  const e=box.querySelector('.lempty');if(e)e.remove();
- box.insertAdjacentHTML('afterbegin',batch.reverse().map(m=>lrow(m,batch.length<10)).join(''));
- while(box.children.length>MAXROWS){const r=box.lastElementChild;if(r.id&&r.id.startsWith('lr'))LOGS.delete(+r.id.slice(2));r.remove()}}
+ if(box.querySelector('.lrep'))closeRepeats();
+ const touched=new Set();
+ for(const m of batch){const{g,was}=foldIn(m),r=was&&$('lr'+was.id);if(r)r.remove();touched.delete(g);touched.add(g)}
+ trimRows();
+ box.insertAdjacentHTML('afterbegin',[...touched].reverse().filter(g=>!g.gone).map(g=>lrow(g.m,batch.length<10,g)).join(''))}
 const alertSelKey=x=>x.rule+'\x00'+x.key+'\x00'+x.time;
 const canAckAlert=x=>ME.role!=='viewer'&&isLive(x)&&!x.acked_by;
 // Permanent ack ("never send this kind again") gets its own wording wherever the ack tag shows.
 const ackTag=x=>x.acked_by?'<span class="tag">'+esc(LBF(x.ack_permanent?'Acknowledged (this type muted): {1}':'Acknowledged by {1}',x.acked_by))+(x.ack_comment?' ('+esc(x.ack_comment)+')':'')+'</span>':(x.ack_permanent?'<span class="tag">Never send this kind again</span>':'');
-function alertCard(x,i){const rec=x.recovered,over=x.recovered_at;
+// One row for what one rule keeps saying about one device, so that the other devices stay in sight. Its ports or objects and every time are behind the count.
+const alertGroupKey=x=>x.rule+'\x00'+(x.host||x.addr||x.key),AOPEN=new Set();let AGROUPS=new Map(); // without a device name the address tells devices apart, not the key with its port
+// groupOf gives the alerts of the row that alert i stands for.
+const groupOf=i=>{const x=ALERTS[i];return x?(AGROUPS.get(alertGroupKey(x))||[[x,i]]).map(p=>p[0]):[]};
+const eventKeys=list=>[...new Map(list.map(a=>[a.rule+'\x00'+a.key,a])).values()];
+function alertCard(x,i,group){const rec=x.recovered,over=x.recovered_at,members=group.map(p=>p[0]),keys=eventKeys(members),open=AOPEN.has(alertGroupKey(x));
  const pill=rec?'<span class="sv-ok">Recovered</span>':x.severity?`<span class="sv-${esc(x.severity)}">${SVN[x.severity]||esc(x.severity)}</span>`:lv(x.level);
  const act=ME.role==='viewer'||x.shadow||x.no_notify||rec||over?'':(x.acked_by?`<button data-click="unackAlert" data-arg="${i}">Un-ack</button>`:`<button data-click="ackAlert" data-arg="${i}">Ack</button>`);
  const tags=(x.merged?`<span class="tag">${LBF('Related incident: {1} (notified separately)',esc(x.merged))}</span>`:'')+(x.muted?'<span class="tag">Muted (maintenance window, not notified)</span>':'')+
   (over?'<span class="tag"><span class="ok">'+LBF('Over since {1}',tt(over))+'</span></span>':'')+ackTag(x)+(x.shadow?'<span class="tag">Shadow (record only, not notified)</span>':'')+(x.no_notify?'<span class="tag">Info (recorded only, not pushed)</span>':'');
  const det=x.details&&x.details.length?`<div class="alert-details"><div class="hint">${LBF('Details {1}',x.details.length)}</div>${x.details.map(d=>'<div>'+esc(d)+'</div>').join('')}</div>`:'';
  const portLink=x.source==='traffic'?`<a class="tag" href="#monitored">${LB.tr('SNMP port poll')} · ${LB.tr('View port')}</a>`:'';
- const who=x.host&&x.key&&x.key!==x.host?esc(x.key)+' '+alertHost(x.host,''):alertHost(x.key||x.host);
- const cnt=!SRC[x.source]&&x.count>1?`<span class="acnt">${x.count} / ${esc(x.window)}</span>`:'';
- const selable=canAckAlert(x),checked=selable&&ASEL.has(alertSelKey(x));
+ const who=(x.host&&x.key&&x.key!==x.host?esc(x.key)+' '+alertHost(x.host,''):alertHost(x.key||x.host))+(keys.length>1?' <span class="hint">+'+(keys.length-1)+'</span>':'');
+ const cnt=members.length>1?`<button type="button" class="agrp" data-click="alertOpen" data-arg="${i}" aria-expanded="${open}" aria-label="${esc(LBF('Details {1}',members.length))}" translate="no">×${members.length} ${open?'▴':'▾'}</button>`:
+  !SRC[x.source]&&x.count>1?`<span class="acnt">${x.count} / ${esc(x.window)}</span>`:'';
+ const can=members.filter(canAckAlert),selable=can.length>0,checked=selable&&can.every(a=>ASEL.has(alertSelKey(a)));
+ const all=open&&members.length>1?'<div class="alist">'+members.slice(0,100).map(a=>`<div><time title="${t(a.time)}">${tt(a.time)}</time><b translate="no">${esc(a.key||a.host)}</b><span translate="no">${esc(cleanLine(a.text||a.message))}</span>${ackTag(a)}</div>`).join('')+'</div>':'';
  const chk=selable?`<input type="checkbox" class="achk"${checked?' checked':''} data-change="toggleAlertSel" data-arg="${i}" aria-label="Select alert (batch acknowledge)" title="Select to acknowledge in batches">`:'';
  return `<div class="acard ${rec||over?'recovered':'s-'+esc(x.severity||'info')}${x.shadow?' dim':''}${checked?' checked':''}"><span>${chk}</span><span class="ap">${pill}</span><b class="ar" title="${esc(x.rule)}">${esc(x.rule)}</b>
  <div class="am">${SRC[x.source]?'<span class="tag">'+SRC[x.source]+'</span> ':''}${portLink?portLink+' ':''}<span translate="no">${esc(cleanLine(x.text||x.message))}</span>${tags?' <span class="atags">'+tags+'</span>':''}</div>
- <span class="aw">${who}</span>${cnt||'<span></span>'}<time title="${t(x.time)}">${ago(x.time)}</time><span class="aa">${act}</span>${det?'<div class="ad">'+det+'</div>':''}</div>`}
+ <span class="aw">${who}</span>${cnt||'<span></span>'}<time title="${t(x.time)}">${ago(x.time)}</time><span class="aa">${act}</span>${det||all?'<div class="ad">'+det+all+'</div>':''}</div>`}
 function updateBatchBar(){const wrap=$('aBatchWrap'),btn=$('aBatchBtn'),allChk=$('aSelAll');if(!wrap||!btn)return;
  if((location.hash||'#mon')!=='#mon'){wrap.style.display='none';btn.style.display='none';return}
  const selable=ASHOW.filter(([x])=>canAckAlert(x));
  if(!selable.length){wrap.style.display='none';btn.style.display='none';return}
  wrap.style.display='inline-flex';
- const selCnt=selable.filter(([x])=>ASEL.has(alertSelKey(x))).length;
+ const chosen=selable.filter(([x])=>ASEL.has(alertSelKey(x))),selCnt=chosen.length;
  if(allChk){allChk.checked=selCnt===selable.length;allChk.indeterminate=selCnt>0&&selCnt<selable.length}
- btn.style.display=selCnt?'':'none';btn.textContent=LBF('Batch acknowledge ({1})',selCnt)}
-function renderAlerts(){const all=ALERTS.map((x,i)=>[x,i]),pick=AFILTER==='new'?all.filter(([x])=>isLive(x)&&!x.muted&&!x.acked_by):all,show=pick.slice(0,60);ASHOW=show;
+ btn.style.display=selCnt?'':'none';btn.textContent=LBF('Batch acknowledge ({1})',eventKeys(chosen.map(p=>p[0])).length)}
+function renderAlerts(){const all=ALERTS.map((x,i)=>[x,i]),pick=AFILTER==='new'?all.filter(([x])=>isLive(x)&&!x.muted&&!x.acked_by):all;
+ AGROUPS=new Map();for(const p of pick){const k=alertGroupKey(p[0]);AGROUPS.has(k)?AGROUPS.get(k).push(p):AGROUPS.set(k,[p])}
+ const groups=[...AGROUPS.values()],show=groups.slice(0,60);ASHOW=show.flat();
  const validKeys=new Set(all.filter(([x])=>canAckAlert(x)).map(([x])=>alertSelKey(x)));
  for(const k of[...ASEL])if(!validKeys.has(k))ASEL.delete(k);
  $('afNew').classList.toggle('on',AFILTER==='new');$('afAll').classList.toggle('on',AFILTER==='all');
- $('alerts').innerHTML=show.length?show.map(([x,i])=>alertCard(x,i)).join(''):
+ // The row shows the newest alert that still asks for somebody, else the newest one.
+ $('alerts').innerHTML=show.length?show.map(g=>alertCard(...(g.find(([x])=>canAckAlert(x))||g[0]),g)).join(''):
   `<div class="empty" style="grid-column:1/-1">${ICON.ok}<b>${AFILTER==='new'?'No unacknowledged alerts':'No alerts'}</b><span class="hint">${AFILTER==='new'?'Acknowledged, muted and recovered alerts are under “All”.':'Alerts appear here when a rule matches.'}</span></div>`;
- $('aMore').textContent=pick.length>show.length?LBF('Showing the latest {1} of {2}',show.length,pick.length):'';
+ $('aMore').textContent=groups.length>show.length?LBF('Showing the latest {1} of {2}',show.length,groups.length):'';
  updateBatchBar()}
 function alertFilter(a){AFILTER=a;renderAlerts()}
 const isLive=x=>!x.recovered&&!x.recovered_at&&!x.shadow&&!x.no_notify;
@@ -316,7 +350,11 @@ function latestUnackedTime(rule,key,fallback){let maxT=fallback;
  for(const a of ALERTS)if(a.rule===rule&&a.key===key&&isLive(a)&&!a.acked_by&&a.time&&(!maxT||new Date(a.time)>new Date(maxT)))maxT=a.time;
  return maxT}
 const ACK_SILENCE=[[0,'No silence (default, keep sending)'],[10,'Hold for 10 minutes'],[30,'Hold for 30 minutes'],[60,'Hold for 1 hour'],[240,'Hold for 4 hours']];
-async function ackAlert(i){const x=ALERTS[i];if(!x)return;
+// One answer for a whole row: every port or object of it that still asks for somebody.
+async function ackRow(list){const items=eventKeys(list).map(x=>({rule:x.rule,key:x.key,since:latestUnackedTime(x.rule,x.key,x.time)}));
+ const r=await dlg({title:LBF('Batch acknowledge {1} alerts',items.length),body:'The selected alerts are acknowledged together, and each one also clears all current alerts of its same event (same rule and key). By default nothing is silenced and later alerts of the same events still notify; choose a silence period or tick "Never send this kind again" if needed.',field:'Note (optional)',select:{label:'Silence repeat notifications',options:ACK_SILENCE},check:'Never send this kind again (permanent, until manually unacknowledged)',ok:'Batch acknowledge'});
+ if(r===null)return;try{await api('POST','/api/v1/alerts/ack/batch',{items,comment:r.value,silence_minutes:+r.select,permanent:!!r.check});refresh();toast(LBF('Acknowledged {1} alerts',items.length))}catch(e){toast(e.message,'bad')}}
+async function ackAlert(i){const open=groupOf(i).filter(canAckAlert);if(eventKeys(open).length>1)return ackRow(open);const x=ALERTS[i];if(!x)return;
  const r=await dlg({title:'Acknowledge this alert',body:'All current alerts of this same event (same rule and key) are acknowledged together. By default nothing is silenced and later alerts of the same event still notify; choose a silence period or tick "Never send this kind again" if needed.',field:'Note (optional)',select:{label:'Silence repeat notifications',options:ACK_SILENCE},check:'Never send this kind again (permanent, until manually unacknowledged)',sub:x.rule+' / '+x.key,ok:'Ack'});
  if(r===null)return;try{await api('POST','/api/v1/alerts/ack',{rule:x.rule,key:x.key,since:latestUnackedTime(x.rule,x.key,x.time),comment:r.value,silence_minutes:+r.select,permanent:!!r.check});refresh();toast('Acknowledged')}catch(e){toast(e.message,'bad')}}
 async function batchAckAlerts(){const items=[],seen=new Set();
@@ -326,7 +364,7 @@ async function batchAckAlerts(){const items=[],seen=new Set();
  const r=await dlg({title:LBF('Batch acknowledge {1} alerts',items.length),body:'The selected alerts are acknowledged together, and each one also clears all current alerts of its same event (same rule and key). By default nothing is silenced and later alerts of the same events still notify; choose a silence period or tick "Never send this kind again" if needed.',field:'Note (optional)',select:{label:'Silence repeat notifications',options:ACK_SILENCE},check:'Never send this kind again (permanent, until manually unacknowledged)',ok:'Batch acknowledge'});
  if(r===null)return;try{await api('POST','/api/v1/alerts/ack/batch',{items,comment:r.value,silence_minutes:+r.select,permanent:!!r.check});
   ASEL.clear();refresh();toast(LBF('Acknowledged {1} alerts',items.length))}catch(e){toast(e.message,'bad')}}
-async function unackAlert(i){const x=ALERTS[i];try{await api('DELETE','/api/v1/alerts/ack?rule='+encodeURIComponent(x.rule)+'&key='+encodeURIComponent(x.key));refresh()}catch(e){toast(e.message,'bad')}}
+async function unackAlert(i){try{for(const x of eventKeys(groupOf(i).filter(a=>a.acked_by||a.ack_permanent)))await api('DELETE','/api/v1/alerts/ack?rule='+encodeURIComponent(x.rule)+'&key='+encodeURIComponent(x.key));refresh()}catch(e){toast(e.message,'bad')}}
 async function createMute(){const v=$('m_dur').value;let mins;
  if(v==='tonight'){const e=new Date();e.setDate(e.getDate()+1);e.setHours(8,0,0,0);mins=Math.max(1,Math.round((e-Date.now())/6e4))}else mins=+v*60;
  const rule=$('m_rule').value.trim(),host=$('m_host').value.trim(),all=!rule&&!host;
@@ -353,7 +391,9 @@ function stream(){
 $('follow').addEventListener('change',()=>{if($('follow').checked){BUF=0;loadLogs()}else updateHold()});
 document.addEventListener('visibilitychange',stream);
 $('logs').addEventListener('scroll',()=>{if(!held()&&(BUF||GAP))loadLogs();else if(BUF)updateHold()},{passive:true});
-$('logs').addEventListener('keydown',e=>{const r=e.target.closest&&e.target.closest('.lrow');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggleLog(+r.id.slice(2))}});
+$('fold').checked=localStorage.getItem('logbell.fold')!=='0';
+$('fold').addEventListener('change',()=>{localStorage.setItem('logbell.fold',$('fold').checked?'1':'0');loadLogs()});
+$('logs').addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('button'))return;const r=e.target.closest&&e.target.closest('.lrow');if(r&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggleLog(+r.id.slice(2))}});
 
 // ---------- Page switching ----------
 // System sub-pages (overview, receive, ...) share one page element: route() shows
@@ -416,15 +456,33 @@ function ruleSortVal(x,idx,k){switch(k){
  case 'health':return (RULE_HEALTH[x.name]&&RULE_HEALTH[x.name].matches_7d)||0;
  default:return idx}}
 function sortRules(k){if(RULE_SORT.key===k)RULE_SORT.dir=-RULE_SORT.dir;else{RULE_SORT.key=k;RULE_SORT.dir=1}renderRules()}
+// The list can be narrowed to one level, and the rules ticked in it switched on or off or given another level together.
+let RLV='';const RSEL=new Set(),LEVELS=['critical','warning','info'],ruleLevel=x=>x.mode==='drop'?'':x.severity||'warning';
+const shownRules=()=>RULES.filter(x=>!RLV||ruleLevel(x)===RLV);
+function ruleBar(ro){const tab=(l,name,n)=>`<button type="button" class="${RLV===l?'on':''}" aria-pressed="${RLV===l}" data-click="showLevel" data-arg="${l}"><span>${name}</span> <b>${n}</b></button>`;
+ const set=(what,label)=>`<button type="button" data-click="bulkRules" data-arg="${what}">${label}</button>`;
+ $('ruleBar').innerHTML='<div class="seg" role="group" aria-label="Level">'+tab('','All rules',RULES.length)+LEVELS.map(l=>tab(l,SVN[l],RULES.filter(x=>ruleLevel(x)===l).length)).join('')+'</div>'+
+  (ro||!RSEL.size?'':'<span class="rule-bulk"><b>'+LBF('{1} selected',RSEL.size)+'</b>'+set('on','Enable')+set('off','Disable')+'<span class="hint">Set level</span>'+LEVELS.map(l=>set(l,`<span class="lv sv-${l}">${SVN[l]}</span>`)).join('')+'</span>')}
+function showLevel(l){RLV=l;RSEL.clear();renderRules()}
+function selRule(i,on){on?RSEL.add(RULES[i].name):RSEL.delete(RULES[i].name);renderRules()}
+function selAllRules(on){for(const x of shownRules())on?RSEL.add(x.name):RSEL.delete(x.name);renderRules()}
+async function bulkRules(what){const sel=new Set(RSEL);let n=0;
+ const change=what==='on'?r=>!r.enabled&&{...r,enabled:true}:what==='off'?r=>r.enabled&&{...r,enabled:false}:r=>r.mode!=='drop'&&ruleLevel(r)!==what&&{...r,severity:what};
+ try{await saveRules(rs=>{n=0;return rs.map(r=>{const next=sel.has(r.name)&&change(r);if(!next)return r;n++;return next})});toast(LBF('{1} rules changed',n))}catch(e){toast(e.message,'bad')}}
 function renderRules(){const ro=ME.role==='viewer';$('tplBtn').hidden=$('newRule').hidden=ro; // a viewer can look, and gets no buttons that would be refused
+ const names=new Set(RULES.map(r=>r.name));for(const n of RSEL)if(!names.has(n))RSEL.delete(n);
+ if(RULE_NEW)RLV=''; // the rule just saved has to be there to be shown
+ ruleBar(ro);
+ const shown=shownRules(),pick=x=>ro?'':`<td class="mg pick-rule"><input type="checkbox" aria-label="${esc(LB.tr(x.name))}" ${RSEL.has(x.name)?'checked':''} data-change="selRule" data-arg="${RULES.indexOf(x)}" data-checked></td>`;
  const th=(k,lbl,st='')=>{const on=RULE_SORT.key===k;return `<th class="sortable${on?' on':''}"${st?' style="'+st+'"':''} data-click="sortRules" data-arg="${k}" title="Click to sort">${LB.tr(lbl)}${on?(RULE_SORT.dir>0?' ▲':' ▼'):''}</th>`};
- const rows=RULES.map((x,i)=>({x,i})).sort((a,b)=>{
+ const rows=RULES.map((x,i)=>({x,i})).filter(({x})=>!RLV||ruleLevel(x)===RLV).sort((a,b)=>{
   const va=ruleSortVal(a.x,a.i,RULE_SORT.key),vb=ruleSortVal(b.x,b.i,RULE_SORT.key);
   let c=(typeof va==='number'&&typeof vb==='number')?va-vb:String(va).localeCompare(String(vb),'zh-CN');
   if(c===0)c=a.i-b.i;
   return c*RULE_SORT.dir});
- $('ruleTbl').innerHTML='<tr>'+th('seq','No.','width:52px')+th('enabled','Enabled','width:50px')+th('name','Name')+th('mode','Mode')+th('severity','Level')+th('cond','Conditions')+th('trig','Trigger')+th('cooldown','Cooldown')+th('health','Health (7d)')+'<th style="width:110px"></th></tr>'+
- rows.map(({x,i})=>`<tr class="${x.enabled?'':'row-off'}"><td><span class="rule-idx">#${i+1}</span></td><td><input type="checkbox" ${x.enabled?'checked':''} ${ro?'disabled':''} data-change="toggleRule" data-arg="${i}" data-checked></td>
+ const all=shown.length>0&&shown.every(x=>RSEL.has(x.name));
+ $('ruleTbl').innerHTML='<tr>'+(ro?'':`<th style="width:34px"><input type="checkbox" aria-label="Select all" ${all?'checked':''} data-change="selAllRules" data-checked></th>`)+th('seq','No.','width:52px')+th('enabled','Enabled','width:50px')+th('name','Name')+th('mode','Mode')+th('severity','Level')+th('cond','Conditions')+th('trig','Trigger')+th('cooldown','Cooldown')+th('health','Health (7d)')+'<th style="width:110px"></th></tr>'+
+ rows.map(({x,i})=>`<tr class="${x.enabled?'':'row-off'}">${pick(x)}<td class="mg"><span class="rule-idx">#${i+1}</span></td><td><input type="checkbox" class="switch" aria-label="Enabled" ${x.enabled?'checked':''} ${ro?'disabled':''} data-change="toggleRule" data-arg="${i}" data-checked></td>
  <td class="main">${esc(LB.tr(x.name))}</td><td class="mg"><span class="tag mode-${ruleModeOf(x)}">${MODE_SHORT[ruleModeOf(x)]}</span></td><td>${x.mode==='drop'?'-':`<span class="lv sv-${esc(x.severity||'warning')}">${SVN[x.severity||'warning']}</span>`}</td><td class="wide">${condHtml(x)}</td><td class="mg">${x.mode==='drop'?'Drop on match':trig(x)}</td><td class="mg">${x.mode==='drop'?'-':(!x.cooldown||x.cooldown==='0s'?'<span class="hint">No silence</span>':esc(durText(x.cooldown)))}</td><td>${healthCell(RULE_HEALTH[x.name])}</td>
  <td>${ro?'':`<button data-click="openRule" data-arg="${i}">Edit</button> <button class="btn-d mg" data-click="delRule" data-arg="${i}">Delete</button>`}</td></tr>`).join('');
  if(TPL&&!$('tplBox').hidden)renderTpl();
@@ -537,12 +595,14 @@ async function openWiz(old,log){await catalog();
  $('wz_title').textContent=old?'Edit rule':log?'Create rule from log':'New rule';$('wz_save').textContent=old?'Save':'Save and enable';
  $('wz_q').value='';$('wz_err').textContent='';$('wz_name').value=old?old.name:'';
  $('dlgWiz').querySelector(`[name=wz_dev][value=${W.hosts.length?'some':'all'}]`).checked=true;
+ $('wz_more').open=!!old; // a new rule needs nothing from there: what it will do is said below
  wizDefaults(old);if(log)wizLog(log);wizDraw();$('dlgWiz').showModal();$('dlgWiz').querySelectorAll('form,.wz-body').forEach(e=>{e.scrollTop=0});
  if(!log&&!old)$('wz_q').focus()}
 
 // ---- what to look for
 function wizFind(){const q=$('wz_q').value.trim(),ql=q.toLowerCase(),pick=(a,text,cls)=>`<button type="button" class="pick ${cls||''}" data-click="wizAdd" data-arg="${esc(a)}" translate="no">${esc(text)}</button>`;
  const events=ids=>ids.map(id=>pick('ev:'+id,(W.ev.has(id)?'✓ ':'')+LB.tr(evName(id)),W.ev.has(id)?'on':'')).join('');let h='';
+ const logs=list=>list.length?'<h4>Click a log like the one you want to hear about</h4><div class="wz-logs">'+list.map(([m,i])=>pick('log:'+i,(m.host||m.source)+'  '+m.message)).join('')+'</div>':'';
  if(q){const named=e=>(LB.tr(e.name)+'\n'+e.name).toLowerCase().includes(ql),found=CAT.events.filter(e=>evText(e).includes(ql)).sort((a,b)=>named(b)-named(a)).slice(0,8);
   const ready=(TPL||[]).map((x,i)=>[x,i]).filter(([x])=>x.rule.match&&(LB.tr(x.rule.name)+'\n'+x.rule.name).toLowerCase().includes(ql)).slice(0,4);
   const faults=found.length?'<h4>Faults Logbell recognises</h4><div class="picks">'+events(found.map(e=>e.id))+'</div>':'',words='<h4>Words in the log</h4><div class="picks">'+pick('word:',LBF('Logs that contain “{1}”',q))+'</div>';
@@ -551,16 +611,18 @@ function wizFind(){const q=$('wz_q').value.trim(),ql=q.toLowerCase(),pick=(a,tex
    (ready.length?'<h4>Ready-made rules</h4><div class="picks">'+ready.map(([x,i])=>pick('tpl:'+i,LB.tr(x.rule.name))).join('')+'</div>':'');
   h=h.replace('class="pick ','class="pick first ')} // what Enter takes
  else if(W.panel==='all')h='<div class="evp">'+evBoxes('',W.ev,'wizTog')+'</div>';
- else if(W.panel==='recent')h=!W.recent?'<p class="hint">Loading…</p>':W.recent.length?'<h4>Click a log like the one you want to hear about</h4><div class="wz-logs">'+W.recent.map((m,i)=>pick('log:'+i,(m.host||m.source)+'  '+m.message)).join('')+'</div>':'<p class="hint">No logs yet</p>';
- else if(!W.chosen)h='<div class="picks">'+events(COMMON)+'</div>';
+ // What arrived comes first; the common faults are folded away as long as there is a log to click.
+ else if(!W.chosen){const common='<div class="picks wz-faults">'+events(COMMON)+'</div>';
+  h=!W.recent?'<p class="hint">Loading…</p>':W.recent.length?logs(W.recent.map((m,i)=>[m,i]))+'<details class="wz-common"><summary>Or pick a common fault</summary>'+common+'</details>':'<h4>Or pick a common fault</h4>'+common}
+ if(q){const hit=(W.recent||[]).map((m,i)=>[m,i]).filter(([m])=>((m.host||m.source)+' '+m.message).toLowerCase().includes(ql));h+=logs(hit)}
  $('wz_q').placeholder=LB.tr(W.chosen?'Add another fault, or words the log must also contain (optional)':'Search a fault, or type words from a log: port, power, login failed…');
- $('wz_res').innerHTML=h;['all','recent'].forEach(k=>{$('wz_'+k).setAttribute('aria-expanded',!q&&W.panel===k);$('wz_'+k).classList.toggle('on',!q&&W.panel===k)})}
-async function wizPanel(k){W.panel=W.panel===k&&!$('wz_q').value?'':k;$('wz_q').value='';wizFind();
- if(W.panel!=='recent'||W.recent)return;const w=W,seen=new Set();
- // One log of each kind: numbers, addresses and names of ports differ in logs that say the same.
+ $('wz_res').innerHTML=h;$('wz_all').setAttribute('aria-expanded',!q&&W.panel==='all');$('wz_all').classList.toggle('on',!q&&W.panel==='all')}
+function wizPanel(k){W.panel=W.panel===k&&!$('wz_q').value?'':k;$('wz_q').value='';wizFind()}
+// The logs to start from, fetched once per window: one of each kind, because numbers, addresses and names of ports differ in logs that say the same.
+async function wizRecent(){const w=W;if(w.recent||w.loading)return;w.loading=true;const seen=new Set();
  const rows=await get('/api/v1/logs?limit=500').catch(()=>[]);
- w.recent=rows.filter(m=>{const k=m.module+'/'+m.mnemonic+'/'+m.message.replace(/\S*\d\S*/g,'#');return m.message&&!seen.has(k)&&seen.add(k)}).slice(0,12);
- if(w===W)wizFind()}
+ w.recent=(rows||[]).filter(m=>{const k=logKind(m);return m.message&&!seen.has(k)&&seen.add(k)}).slice(0,12);
+ if(w===W&&!w.log)wizFind()}
 const isLog=q=>/^<\d{1,3}>|%[\w-]+-\d-\w+/.test(q)||q.length>60&&q.split(/\s+/).length>6;
 async function wizAdd(a){const i=a.indexOf(':'),kind=a.slice(0,i),v=a.slice(i+1),q=$('wz_q').value.trim();
  if(kind==='ev')wizEvent(v,!W.ev.has(v));
@@ -575,7 +637,7 @@ function wizEvent(id,on){on?W.ev.add(id):W.ev.delete(id);if(!W.old)wizDefaults()
 // wizDrop takes one chosen condition out again.
 function wizDrop(a){const i=a.indexOf(':'),kind=a.slice(0,i),v=a.slice(i+1);
  if(kind==='ev')return wizEvent(v,false);
- if(kind==='word')W.words.splice(+v,1);else if(kind==='host')W.hosts.splice(+v,1);else v.split(',').forEach(k=>delete W.base[k]);
+ if(kind==='picked')wizRuns()[+v].of.forEach(k=>W.log.on.delete(k));else if(kind==='word')W.words.splice(+v,1);else if(kind==='host')W.hosts.splice(+v,1);else v.split(',').forEach(k=>delete W.base[k]);
  wizDraw()}
 
 // ---- a log to start from: what kind it is, and its words to click on
@@ -587,9 +649,10 @@ function wizLog(m){W.words=[];W.ev=new Set((m.events||[]).filter(e=>!byLevel(e))
  else if(!W.ev.size){let best=[],run=[];words.forEach((w,i)=>{if(w.varies||!w.core)run=[];else if(run.length<5)run.push(i);if(run.length>best.length)best=[...run]});W.log.on=new Set(best)}
  const h=m.host||m.source;if(h&&!W.hosts.length)W.hosts=[h];wizDefaults()}
 // wizPhrases puts words that stand next to each other in the log back together.
-function wizPhrases(){const{m,words,on}=W.log,out=[];let last=-2;
- [...on].sort((a,b)=>a-b).filter(i=>words[i].core).forEach(i=>{const w=words[i],end=w.from+w.core.length;if(i===last+1)out[out.length-1].end=end;else out.push({from:w.from,end});last=i});
- return out.map(p=>m.message.slice(p.from,p.end))}
+function wizRuns(){const{words,on}=W.log,out=[];let last=-2;
+ [...on].sort((a,b)=>a-b).filter(i=>words[i].core).forEach(i=>{const w=words[i],end=w.from+w.core.length;if(i===last+1){const r=out[out.length-1];r.end=end;r.of.push(i)}else out.push({from:w.from,end,of:[i]});last=i});
+ return out}
+const wizPhrases=()=>wizRuns().map(p=>W.log.m.message.slice(p.from,p.end));
 function wizUnlog(){W.log=null;W.ev.clear();W.words=[];W.base={enabled:true,group_by:'host'};wizDefaults();wizDraw();$('wz_q').focus()}
 
 // ---- the settings, and what they start with
@@ -618,7 +681,7 @@ const wizEmpty=r=>!(r.events||r.conds||r.match||r.module||r.mnemonic||r.max_seve
 function wizWhat(r){const out=(r.events||[]).map(id=>['ev:'+id,LB.tr(evName(id))]);
  if(r.match)out.push(['base:match',W.tpl?LB.tr(W.tpl):LBF('text matches regex {1}',r.match)]);
  if(r.module||r.mnemonic)out.push(['base:module,mnemonic',LBF('log type {1}',[r.module,r.mnemonic].filter(Boolean).join('/'))]);
- (r.conds||[]).forEach((c,i)=>out.push([W.log?'':'word:'+i,LBF('“{1}”',c.value),c.value]));
+ (r.conds||[]).forEach((c,i)=>out.push([(W.log?'picked:':'word:')+i,LBF('“{1}”',c.value),c.value]));
  if(r.max_severity!=null)out.push(['base:max_severity',LBF('{1} and above',LB.tr(LVN[SEV[r.max_severity]]))]);
  if(r.exclude)out.push(['base:exclude',LBF('excluding logs that match {1}',r.exclude)]);
  return out}
@@ -631,10 +694,11 @@ function wizDraw(){const some=wizSome();
  $('wz_sel').innerHTML=what.filter(([a])=>a).map(wizChip).join('');
  W.chosen=what.length>0;$('wz_find').hidden=!!W.log;$('wz_log').hidden=!W.log;
  if(W.log){const{m,words,on}=W.log;
-  $('wz_log').innerHTML='<p class="hint">Click the words that matter. Grey ones contain digits and usually differ each time.</p><div class="wz-line" translate="no">'+(m.host||m.source?'<span class="mut">'+esc(m.host||m.source)+'</span> ':'')+
+  const dev=m.host||m.source,type=[m.module,m.mnemonic].filter(Boolean).join(' / '),tok=(change,checked,text)=>`<label class="kwc tok"><input type="checkbox" ${checked?'checked':''} data-change="${change}">${esc(text)}</label> `;
+  $('wz_log').innerHTML='<p class="hint">Click anything in the line: the words that matter, the device, the type of log. Grey words contain digits and usually differ each time.</p><div class="wz-line" translate="no">'+(dev?tok('wizDevTok',wizSome()&&W.hosts.includes(dev),dev):'')+(type?tok('wizTypeTok',!!(W.base.module||W.base.mnemonic),type):'')+
    words.map((w,i)=>w.core?`<label class="kwc${w.varies?' var':''}"><input type="checkbox" ${on.has(i)?'checked':''} data-change="wizWord" data-arg="${i}">${esc(w.text)}</label>`:esc(w.text)).join(' ')+'</div>'+
    (W.old?'':'<div class="wz-tabs"><button type="button" data-click="wizUnlog">Choose something else</button></div>')}
- else wizFind();
+ else{wizRecent();wizFind()}
  if(!W.named){const list=what.map(x=>x[2]||x[1]),n=(list.length>2?LBF('{1} and more',list.slice(0,2).join(', ')):list.join(', ')).slice(0,60)+(r.hosts?' · '+r.hosts[0]+(r.hosts.length>1?'…':''):'');
   let name=n.slice(0,76);for(let i=2;n&&W.names.has(name);i++)name=n.slice(0,76)+' '+i;$('wz_name').value=name}
  $('wz_err').textContent='';wizSee()}
@@ -655,7 +719,8 @@ async function wizCheck(r){const w=W,ask=wizAsk=new AbortController();
  try{w.seen=(await call('POST','/api/v1/rules/preview',{rule:r,editing:w.old?w.old.name:''},null,ask.signal)).d;if(w===W&&ask===wizAsk)wizTell(false)}
  catch(e){if(e.name!=='AbortError'&&w===W)$('wz_see').innerHTML='<p class="bad">'+esc(e.message)+'</p>'}}
 function wizTell(busy){const p=W.seen,warn=(text,act,arg,label)=>`<div class="wz-warn"><span translate="no">${esc(text)}</span>${act?`<button type="button" data-click="${act}" data-arg="${esc(arg)}" translate="no">${esc(label)}</button>`:''}</div>`;
- let h='<p translate="no">'+esc(W.say)+'</p>';
+ const sv=$('dlgWiz').querySelector('[name=wz_lv]:checked').value;
+ let h='<p translate="no"><span class="lv sv-'+esc(sv)+'">'+esc(LB.tr(SVN[sv]))+'</span> '+esc(W.say)+'</p>';
  if(p){const none=W.ev.size||W.base.match?LB.tr('It did not happen. The rule waits for it.'):LB.tr('No log looks like this. Check the words, or pick a recent log.');
   h+='<p class="'+(busy?'busy':'')+'"><b>'+(p.hours===1?'Last 1 hour':'Last 24 hours')+'</b> <span translate="no">'+esc(p.matched?LBF('{1} alerts from {2} logs',p.alerts,p.matched):none)+(p.partial?' '+esc(LB.tr('Many logs arrive here, so only a part of them was checked.')):'')+'</span></p>';
   if(p.samples.length&&!W.log)h+='<details'+(W.open?' open':'')+'><summary>Show examples</summary>'+p.samples.map(s=>'<code>'+esc(s)+'</code>').join('')+'</details>';
@@ -675,8 +740,8 @@ async function wizSave(){const err=$('wz_err'),q=$('wz_q').value.trim();
  if(q&&!W.log){await wizAdd(isLog(q)?'line:':'word:');err.textContent=LBF('“{1}” was added. Check what the rule will do, then save.',q.slice(0,60));return}
  const r=wizRule();
  if(wizEmpty(r)){err.textContent='Choose a fault or type some words first';if(!W.log)$('wz_q').focus();return}
- if(wizSome()&&!r.hosts){err.textContent='Choose at least one device, or switch to all devices';$('wz_host').focus();return}
- if(!r.name){err.textContent='Enter a name';$('wz_name').focus();return}
+ if(wizSome()&&!r.hosts){$('wz_more').open=true;err.textContent='Choose at least one device, or switch to all devices';$('wz_host').focus();return}
+ if(!r.name){$('wz_more').open=true;err.textContent='Enter a name';$('wz_name').focus();return}
  try{await putRule(r,W.old);$('dlgWiz').close();toast(r.enabled?'Rule saved and enabled':'Saved')}catch(e){err.textContent=e.message}}
 // The full editor goes on with everything chosen here.
 async function wizAdv(){const r=wizRule(),old=W.old;$('dlgWiz').close();location.hash='#rules';await editRule(-1,r);
@@ -1051,7 +1116,8 @@ const ACT={
  filterHost:a=>{$('host').value=a;loadLogs();$('logCard').scrollIntoView({block:'start'})},
  logRow:(a,el,ev)=>{if(!ev.target.closest('a'))toggleLog(a)},
  toggleHistLog:(a,el,ev)=>{if(!ev.target.closest('a,button'))toggleHistLog(a)},
- toggleAlertSel:(i,el)=>{const x=ALERTS[i];if(!x)return;const k=alertSelKey(x);el.checked?ASEL.add(k):ASEL.delete(k);
+ alertOpen:i=>{const x=ALERTS[i];if(!x)return;const k=alertGroupKey(x);AOPEN.has(k)?AOPEN.delete(k):AOPEN.add(k);renderAlerts()},
+ toggleAlertSel:(i,el)=>{for(const x of groupOf(i).filter(canAckAlert)){const k=alertSelKey(x);el.checked?ASEL.add(k):ASEL.delete(k)}
   const card=el.closest('.acard');if(card)card.classList.toggle('checked',el.checked);updateBatchBar()},
  toggleAllAlerts:(a,el)=>{ASHOW.forEach(([x])=>{if(canAckAlert(x)){const k=alertSelKey(x);el.checked?ASEL.add(k):ASEL.delete(k)}});renderAlerts()},
  copyLinuxCmd,watchLinux,
@@ -1059,6 +1125,8 @@ const ACT={
  closeDlg:a=>$(a).close(),
  wizTog:(a,el)=>wizEvent(a,el.checked),
  wizWord:(i,el)=>{el.checked?W.log.on.add(i):W.log.on.delete(i);wizDraw()},
+ wizDevTok:(a,el)=>{const h=W.log.m.host||W.log.m.source;W.hosts=el.checked?[h]:W.hosts.filter(x=>x!==h);$('dlgWiz').querySelector(`[name=wz_dev][value=${W.hosts.length?'some':'all'}]`).checked=true;wizDraw()},
+ wizTypeTok:(a,el)=>{const{module,mnemonic}=W.log.m;if(el.checked)Object.assign(W.base,{module,mnemonic});else{delete W.base.module;delete W.base.mnemonic}wizDraw()},
 };
 function dispatch(type,ev){
  const el=ev.target.closest&&ev.target.closest('[data-'+type+']');if(!el)return;
@@ -1864,7 +1932,7 @@ document.addEventListener('keydown',e=>{
   const rows=[...$('logs').querySelectorAll('.lrow')];
   if(e.key==='j'||e.key==='k'){const i=rows.indexOf(document.activeElement.closest&&document.activeElement.closest('.lrow')),n=e.key==='j'?i+1:(i<0?0:i-1);if(rows[n]){e.preventDefault();rows[n].setAttribute('tabindex','0');rows[n].focus();rows[n].scrollIntoView({block:'nearest'})}return}
   if(e.key==='p'){$('follow').checked=!$('follow').checked;$('follow').dispatchEvent(new Event('change',{bubbles:true}));toast($('follow').checked?'Live scrolling resumed':'Paused','ok');return}
-  if(e.key==='Escape'){const o=$('logs').querySelector('.lrow.open');if(o)toggleLog(+o.id.slice(2));return}
+  if(e.key==='Escape'){const o=$('logs').querySelector('.lrow.open');if(o)toggleLog(+o.id.slice(2));else{closeRepeats();updateHold()}return}
  }
  if(e.key==='/'){e.preventDefault();const h=(location.hash||'#mon').slice(1);if(h==='history')$('hQ').focus();else{if(h!=='mon')location.hash='#mon';$('q').focus()}}
 });
